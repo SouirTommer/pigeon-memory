@@ -8,6 +8,7 @@ import android.os.Vibrator
 import android.widget.Toast
 import com.tommer.pigeonmemory.PigeonApp
 import com.tommer.pigeonmemory.analysis.LocalAnalyzer
+import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
 import com.tommer.pigeonmemory.analysis.NanoAnalyzer
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.util.OcrUtil
@@ -112,13 +113,25 @@ object CaptureCoordinator {
             LiveUpdateManager.showProgress(context, itemId, "本機 AI 分析中", 75, "分析中")
             // 分類完全動態：餵實際用過嘅分類樹；一個都冇就交俾 AI 自己作
             val categoryTree = app.repository.categoryTree()
+            // 分析引擎跟用戶設定：auto = Nano 優先、背景用本地模型；nano / mediapipe = 只用嗰個
+            val engine = Prefs(context).analyzerEngine
             // 直接俾圖 Nano 睇，唔經 OCR；唔得先用 OCR 文字版
-            val nanoResult = (bmp?.let { NanoAnalyzer.analyzeImage(it, item.sourceLabel, categoryTree) })
-                ?: NanoAnalyzer.analyze(item.rawText, ocrText, item.sourceLabel, categoryTree)
+            val nanoResult = if (engine == "mediapipe") null else
+                (bmp?.let { NanoAnalyzer.analyzeImage(it, item.sourceLabel, categoryTree) })
+                    ?: NanoAnalyzer.analyze(item.rawText, ocrText, item.sourceLabel, categoryTree)
+            // Nano 背景被 AICore 擋（或用戶揀咗本地模型）時，MediaPipe 本地模型接手（可背景行）
+            val mpResult = if (nanoResult == null && engine != "nano" && MediaPipeAnalyzer.isReady(context)) {
+                MediaPipeAnalyzer.analyze(context, item.rawText, ocrText, item.sourceLabel, categoryTree)
+            } else null
             when {
                 nanoResult != null -> {
                     applyResult(app, itemId, ocrText, nanoResult, "nano")
                     maybeShowDone(context, app, itemId, nanoResult.category)
+                    maybeShowPickupCode(context, app, itemId)
+                }
+                mpResult != null -> {
+                    applyResult(app, itemId, ocrText, mpResult, "mediapipe")
+                    maybeShowDone(context, app, itemId, mpResult.category)
                     maybeShowPickupCode(context, app, itemId)
                 }
                 else -> {

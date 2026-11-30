@@ -123,6 +123,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
+import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
 import com.tommer.pigeonmemory.analysis.NanoAnalyzer
 import kotlinx.coroutines.launch
 import coil.compose.AsyncImage
@@ -1076,6 +1077,7 @@ private fun SectionCard(
 
 private fun analyzerLabel(analyzer: String): String = when (analyzer) {
     "nano" -> "本機 AI"
+    "mediapipe" -> "本地模型"
     "muse" -> "Muse"
     "local" -> "本地規則"
     else -> analyzer
@@ -1175,6 +1177,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     val prefs = remember { Prefs(context) }
     var watch by remember { mutableStateOf(prefs.snapKeyWatch) }
     var removeOriginal by remember { mutableStateOf(prefs.removeOriginalAfterAnalyze) }
+    var analyzerEngine by remember { mutableStateOf(prefs.analyzerEngine) }
     var showGuide by remember { mutableStateOf(false) }
     val guideRotation by animateFloatAsState(
         targetValue = if (showGuide) 180f else 0f,
@@ -1385,6 +1388,85 @@ fun SettingsScreen(onBack: () -> Unit) {
                                     }
                                 }
                             }) { Text("下載本機 AI 模型") }
+                        }
+                    }
+                }
+            }
+
+            // 分析引擎：用戶揀用邊個本地 AI 分析（本地模型可背景行）
+            item {
+                SettingsSection("分析引擎") {
+                    val mpState by MediaPipeAnalyzer.downloadState.collectAsState()
+                    var mpReady by remember { mutableStateOf(MediaPipeAnalyzer.isReady(context)) }
+                    val scope = rememberCoroutineScope()
+                    LaunchedEffect(mpState) {
+                        mpReady = MediaPipeAnalyzer.isReady(context)
+                    }
+                    val mpStatus = when (val st = mpState) {
+                        is MediaPipeAnalyzer.DownloadState.Downloading ->
+                            "下載中 ${st.percent}%（${st.downloadedMb}/${st.totalMb} MB）"
+                        is MediaPipeAnalyzer.DownloadState.Error -> "下載失敗：${st.message}"
+                        else -> if (mpReady) "已就緒（Qwen2.5-1.5B，約 1.6GB）"
+                                else "未下載（約 1.6GB，下載後背景分析唔使等開 App）"
+                    }
+                    ListItem(
+                        leadingContent = { TonalIcon(Icons.Filled.AutoAwesome) },
+                        headlineContent = { Text("自動（推薦）") },
+                        supportingContent = { Text("本機 AI 優先；背景擷取時改用本地模型") },
+                        trailingContent = {
+                            RadioButton(
+                                selected = analyzerEngine == "auto",
+                                onClick = { analyzerEngine = "auto"; prefs.analyzerEngine = "auto" }
+                            )
+                        }
+                    )
+                    ListItem(
+                        leadingContent = { TonalIcon(Icons.Filled.AutoAwesome) },
+                        headlineContent = { Text("只用本機 AI") },
+                        supportingContent = { Text("背景分析唔到嘅會等開 App 先補分析") },
+                        trailingContent = {
+                            RadioButton(
+                                selected = analyzerEngine == "nano",
+                                onClick = { analyzerEngine = "nano"; prefs.analyzerEngine = "nano" }
+                            )
+                        }
+                    )
+                    ListItem(
+                        leadingContent = { TonalIcon(Icons.Filled.AutoAwesome) },
+                        headlineContent = { Text("只用本地模型（MediaPipe）") },
+                        supportingContent = { Text("完全離線、可背景分析；質素一般過本機 AI") },
+                        trailingContent = {
+                            RadioButton(
+                                selected = analyzerEngine == "mediapipe",
+                                onClick = { analyzerEngine = "mediapipe"; prefs.analyzerEngine = "mediapipe" }
+                            )
+                        }
+                    )
+                    ListItem(
+                        leadingContent = { TonalIcon(Icons.Filled.AutoAwesome) },
+                        headlineContent = { Text("本地模型") },
+                        supportingContent = { Text(mpStatus) }
+                    )
+                    if (mpState is MediaPipeAnalyzer.DownloadState.Downloading) {
+                        LinearProgressIndicator(
+                            progress = { (mpState as MediaPipeAnalyzer.DownloadState.Downloading).percent / 100f },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        if (mpReady) {
+                            OutlinedButton(onClick = {
+                                MediaPipeAnalyzer.deleteModel(context)
+                                mpReady = false
+                            }) { Text("刪除模型") }
+                        } else {
+                            FilledTonalButton(
+                                onClick = { scope.launch { MediaPipeAnalyzer.download(context) } },
+                                enabled = mpState !is MediaPipeAnalyzer.DownloadState.Downloading
+                            ) { Text("下載本地模型") }
                         }
                     }
                 }

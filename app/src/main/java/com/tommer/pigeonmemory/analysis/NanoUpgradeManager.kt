@@ -5,6 +5,7 @@ import android.util.Log
 import com.google.mlkit.genai.common.FeatureStatus
 import com.tommer.pigeonmemory.PigeonApp
 import com.tommer.pigeonmemory.capture.CaptureCoordinator
+import com.tommer.pigeonmemory.util.Prefs
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -18,6 +19,8 @@ object NanoUpgradeManager {
     private val running = AtomicBoolean(false)
 
     suspend fun upgradePending(context: Context, limit: Int = 10) {
+        // 用戶揀咗只用本地模型就唔好用 Nano 升級佢哋嘅結果
+        if (Prefs(context).analyzerEngine == "mediapipe") return
         if (!running.compareAndSet(false, true)) return
         try {
             if (NanoAnalyzer.status() != FeatureStatus.AVAILABLE) return

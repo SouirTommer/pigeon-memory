@@ -5,7 +5,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tommer.pigeonmemory.PigeonApp
 import com.tommer.pigeonmemory.analysis.LocalAnalyzer
+import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
 import com.tommer.pigeonmemory.analysis.NanoAnalyzer
+import com.tommer.pigeonmemory.util.Prefs
 import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import com.tommer.pigeonmemory.capture.LiveUpdateManager
 import com.tommer.pigeonmemory.data.MemoryItem
@@ -115,9 +117,14 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
         // 先標記分析中，詳情頁即刻有進度顯示，唔好撳完冇反應
         repo.update(item.copy(status = "analyzing"))
         val bmp = item.screenshotPath?.let { android.graphics.BitmapFactory.decodeFile(it) }
-        val nano = (bmp?.let { NanoAnalyzer.analyzeImage(it, item.sourceLabel, currentCategoryTree()) }
-            ?: NanoAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel, currentCategoryTree()))
-        val result = nano ?: LocalAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel)
+        val engine = Prefs(getApplication<Application>()).analyzerEngine
+        val nano = if (engine == "mediapipe") null else
+            (bmp?.let { NanoAnalyzer.analyzeImage(it, item.sourceLabel, currentCategoryTree()) }
+                ?: NanoAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel, currentCategoryTree()))
+        val mp = if (nano == null && engine != "nano" && MediaPipeAnalyzer.isReady(getApplication<Application>())) {
+            MediaPipeAnalyzer.analyze(getApplication<Application>(), item.rawText, item.ocrText, item.sourceLabel, currentCategoryTree())
+        } else null
+        val result = nano ?: mp ?: LocalAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel)
         repo.update(
             item.copy(
                 title = result.title,
@@ -128,7 +135,7 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
                 entitiesJson = JSONObject(result.entities).toString(),
                 actionItemsCsv = result.actionItems.joinToString("\n"),
                 status = "done",
-                analyzer = if (nano != null) "nano" else "local"
+                analyzer = if (nano != null) "nano" else if (mp != null) "mediapipe" else "local"
             )
         )
     }

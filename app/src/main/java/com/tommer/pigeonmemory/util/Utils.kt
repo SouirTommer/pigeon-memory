@@ -58,6 +58,11 @@ class Prefs(context: Context) {
     var removeOriginalAfterAnalyze: Boolean
         get() = sp.getBoolean("remove_original_after_analyze", false)
         set(v) = sp.edit().putBoolean("remove_original_after_analyze", v).apply()
+
+    /** 分析引擎："auto"（Nano 優先，背景用本地模型）/ "nano" / "mediapipe"。 */
+    var analyzerEngine: String
+        get() = sp.getString("analyzer_engine", "auto") ?: "auto"
+        set(v) = sp.edit().putString("analyzer_engine", v).apply()
 }
 
 /** 解析 "yyyy-MM-dd HH:mm" 成 epoch millis；解析唔到回 null。 */
