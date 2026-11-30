@@ -1,58 +1,74 @@
-# 鴿子記憶倉（Pigeon Memory）
+# Pigeon Memory
 
-取代 OPPO「AI 記憶倉 / AI Mind Space」（`com.oplus.aimemory`）嘅個人 App。
-行為同原版一樣：撳 Snap Key 即擷取畫面、自動摘要同分類、之後可以搜尋返；
-分別係分析以本機 AI 為主、資料預設只存本機、介面用 Material 3 Expressive。
+A personal, on-device replacement for OPPO's AI Mind Space (`com.oplus.aimemory`) on ColorOS 16, built with Material Design 3 Expressive.
 
-## 功能
+Take a screenshot and it becomes a structured, searchable memory: title, summary, two-level category, tags, follow-up items, and extracted facts (codes, dates, amounts, places, people, phone numbers, calendar events). Everything is analyzed and stored on the phone — nothing leaves the device.
 
-| 原記憶倉 | 鴿子記憶倉 |
+## How capture works
+
+- **Screenshot watch (primary path):** set the native Snap Key to "Screenshot". The app watches MediaStore for new screenshots (JobScheduler content trigger, no persistent notification, no foreground service) and saves each one as a pending memory. Pressing Snap Key twice in quick succession opens the app instead of capturing twice.
+- **Pending Live Update:** a new capture shows a promoted Live Update (Fluid Cloud on ColorOS) with **Analyze** / **Cancel** actions. Analyze runs in the background without opening the app; Cancel, swipe-away, or 10 seconds of inaction discards the capture. Only the newest pending capture is kept.
+- **Done Live Update:** after analysis, a promoted Live Update shows "Saved to Pigeon Memory" with a **View** button that opens the memory's detail page.
+- **Pickup codes:** when a memory contains a pickup/collection code （取餐號/取件號）, a persistent Live Update shows the code in the Fluid Cloud capsule with Copy / Done actions.
+
+Original screenshots in the gallery are kept by default (the app stores its own private copy). An optional setting deletes the gallery original after analysis; the detail page can save the screenshot back to the gallery.
+
+## Analysis engines
+
+Selectable in Settings → **Analysis engine**:
+
+| Mode | Behavior |
 |---|---|
-| Snap Key 一鍵閃記 | 原生 Snap Key 設「截圖」，App 監聽新截圖自動入倉；2.5 秒內雙按開倉 |
-| 三指上滑擷取 | 系統手勢無法攔截，改用：快捷設定磚、App 內 + 按鈕（每次擷取先彈系統授權，拎到畫面即釋放） |
-| 長按隨口記（語音） | 未做，列入後續 |
-| AI 摘要／分類 | 本機 Gemini Nano（ML Kit GenAI Prompt API，經系統 AICore）即時分析：標題／摘要／分類／標籤／跟進事項／實體（日期・金額・地點・人物）；不可用時自動改用 Muse 通知橋接（只傳 OCR 文字），再唔得就用本地規則 |
-| 擷取提示 | 擷取即喺流體雲（Live Updates）顯示「AI 正在分析圖片」，完成顯示「已存入 · 分類」 |
-| 搜尋／集合 | 全文搜尋（標題／摘要／文字／標籤）＋分類篩選＋釘選 |
-| AI 問答 | 詳情頁「分享俾 Muse 深入分析」：將記憶分享去 Muse 對話再問 |
+| **Auto (recommended)** | Gemini Nano first; when AICore blocks background use, the local MediaPipe model takes over |
+| **Nano only** | Gemini Nano only; captures that can't be analyzed in the background wait for the next app open |
+| **Local model only** | MediaPipe (Qwen2.5-1.5B) only; fully offline, works in the background |
 
-分類：行程活動／賬單收據／購物／餐飲美食／旅行／文章知識／工作／個人備忘／其他。
+- **Gemini Nano** via the ML Kit GenAI Prompt API (system AICore). It reads the screenshot image directly — OCR is only used for search text and as a fallback. AICore only allows foreground use, so background captures fall back and are automatically re-analyzed with Nano when the app is opened.
+- **MediaPipe LLM Inference** (`tasks-genai`) with Qwen2.5-1.5B-Instruct (q8, ~1.6 GB, downloaded on demand in Settings). Runs in the background, no AICore restriction.
+- **Local rules** are the last-resort fallback: title from the first OCR line plus code extraction (for pickup-code notifications). No provisional summary — the summary is filled in by AI analysis.
 
-## 技術
+Categories are fully dynamic: the AI reuses existing top-level categories and subcategories first, and only creates new ones when nothing fits. Extraction is deliberately conservative — dates only when they need follow-up (end/deadline dates, not start dates), amounts only when they are the point of the content, places only for physical venues/addresses, codes copied verbatim.
 
-- Kotlin + Jetpack Compose + Material 3 Expressive（material3 1.4.0，`MaterialExpressiveTheme` + `MotionScheme.expressive()`），Room 儲存
-- 文字辨識：ML Kit 中文 OCR（內置模型）
-- 本機 AI：Gemini Nano（離線推理，唔上網、冇 web search；模型經系統 AICore 下載同儲存，所有 App 共用）
-- 銀行安全設計：唔用無障礙服務、唔用 READ_LOGS、唔用懸浮窗
-- minSdk 30 / targetSdk 35，Find X9 Pro（ColorOS 16）實測
+## Features
 
-## 安裝同設定（Find X9 Pro / ColorOS 16）
+- Two-level dynamic categories with subcategory filter chips
+- Favorites （最愛）: star items individually or via long-press multi-select; dedicated favorites filter
+- Full-text search (title / summary / OCR text / tags), filter by category, subcategory, and source app
+- Calendar: memories with a detected event time appear in a "pending events" section; one tap adds them to the calendar; places open in Google Maps
+- Detail page: screenshot, AI summary, extracted info with tap-to-copy codes, clickable places/phones/links, personal notes, share the screenshot image
+- Live Updates throughout: pending → analyzing (progress) → saved
+- Bank-safe by design: no AccessibilityService, no `READ_LOGS`, no overlay windows, no always-on screen capture
 
-1. 安裝 APK（允許「未知來源」；出現 Play Protect 提示時揀「仍要安裝」）。
-2. 設定 > Snap Key 設為「截圖」。
-3. App 內「設定」頁跟住做：
-   - 撳「允許讀取相片」
-   - 開啟「Snap Key 監聽」
-   - 本機 AI 狀態顯示「支援但未下載模型」嘅話，撳「下載本機 AI 模型」（由系統 AICore 排程下載，設定頁會顯示已下載 MB 數）
-   - 電池設為「不受限制」，並喺最近使用鎖定 App
-4. 停用原記憶倉：設定 > 應用程式管理 > AI 記憶倉 > 停用（`com.oplus.aimemory`，連同 `com.oplus.dmp` 一齊停）。
-5. 流體雲唔出 Live Update 嘅話，檢查 `com.coloros.ocs.opencapabilityservice` 有冇被停用。
+## Tech stack
 
-## 編譯
+- Kotlin + Jetpack Compose + Material 3 Expressive, Android dynamic color
+- Room (v4) for storage
+- ML Kit Chinese OCR (bundled) for search text / fallback
+- ML Kit GenAI Prompt API (`genai-prompt:1.0.0-beta4`) for Gemini Nano
+- MediaPipe Tasks GenAI (`tasks-genai:0.10.35`) for the local LLM
+- minSdk 30 / targetSdk 35, tested on Oppo Find X9 Pro (ColorOS 16)
 
-GitHub Actions 會自動編譯（Build APK workflow），喺 Actions 頁下載 artifact `pigeon-memory-debug-apk` 覆蓋安裝即可。
+## Build
 
-本機編譯需要 JDK 17 + Android SDK 35：
+CI builds the debug APK on every push to `main` (`.github/workflows/build.yml`, stable signing via a GitHub secret, so builds overlay-install). Download the `pigeon-memory-debug-apk` artifact from the Actions run.
 
-```bash
-export ANDROID_HOME=$HOME/Android/Sdk
-gradle :app:assembleDebug
-# APK: app/build/outputs/apk/debug/app-debug.apk
-```
+## Testing
 
-另有 Smoke Test workflow：喺模擬器安裝 APK、啟動 App、經 `START_WATCH` intent 啟動監聽服務，檢查有冇 crash（模擬器冇 AICore，驗證唔到本機 AI）。
+- **Unit tests** (`app/src/test`): parser filters, summary cleanup, local code extraction, event-time validation. Run with `./gradlew :app:testDebugUnitTest`.
+- **Emulator smoke test** (`.github/workflows/smoke-test.yml`): installs the APK, launches the app, grants permissions, pushes a test screenshot into `Pictures/Screenshots`, and verifies the screenshot watcher posts the pending notification; also fails on any fatal crash in logcat.
+- Not covered by CI (needs a real device): Gemini Nano via AICore, MediaPipe inference quality, Fluid Cloud rendering, Snap Key behavior, and ColorOS background restrictions.
 
-## 私隱
+## Device setup (Find X9 Pro / ColorOS 16)
 
-截圖、文字、分析結果預設只存喺本機 Room 資料庫同 App 私有目錄。
-本機 AI 推理完全離線。只有本機 AI 不可用而改用 Muse 橋接時，OCR 文字（上限 4000 字）會經通知傳去 Muse；主動分享時先會將內容交俾對話處理。
+1. Install the APK (overlay installs work after the first stable-signed install).
+2. Grant photo access (screenshot watch) and notification permission; set battery to unrestricted so the watcher isn't killed.
+3. Set Snap Key to "Screenshot" in system settings.
+4. Optional: grant usage access so memories are labeled with the source app's name.
+5. Optional: download the Gemini Nano model (Settings → On-device AI) and/or the MediaPipe local model (Settings → Analysis engine).
+
+## Roadmap
+
+- Memory collections and bill aggregation
+- Semantic Q&A over saved memories （記憶顧問）
+- Voice quick-capture
+- Retiring the stock Mind Space packages once feature parity is confirmed
