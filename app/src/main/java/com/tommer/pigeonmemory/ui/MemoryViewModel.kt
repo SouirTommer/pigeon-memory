@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.tommer.pigeonmemory.PigeonApp
 import com.tommer.pigeonmemory.analysis.LocalAnalyzer
 import com.tommer.pigeonmemory.analysis.NanoAnalyzer
+import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import com.tommer.pigeonmemory.data.MemoryItem
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,6 +39,13 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
         repo.usedCategories()
 
     fun delete(item: MemoryItem) = viewModelScope.launch { repo.delete(item) }
+
+    /** 首頁底部輸入條：直接存入一句文字（由 CaptureCoordinator 用本地規則分析）。 */
+    fun saveText(text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        CaptureCoordinator.saveText(getApplication<Application>(), trimmed, "隨手記")
+    }
 
     fun togglePin(item: MemoryItem) = viewModelScope.launch {
         repo.update(item.copy(pinned = !item.pinned))
