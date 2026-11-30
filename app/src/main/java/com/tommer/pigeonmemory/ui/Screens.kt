@@ -83,7 +83,6 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
@@ -105,9 +104,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
@@ -116,7 +112,6 @@ import kotlinx.coroutines.launch
 import coil.compose.AsyncImage
 import com.tommer.pigeonmemory.PigeonApp
 import com.tommer.pigeonmemory.capture.CaptureCoordinator
-import com.tommer.pigeonmemory.capture.SnapKeyAccessibilityService
 import com.tommer.pigeonmemory.capture.SnapKeyService
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.util.Prefs
@@ -781,19 +776,6 @@ private fun shareToMuse(context: Context, item: MemoryItem) {
 fun SettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
-    var snapKeyA11yEnabled by remember {
-        mutableStateOf(SnapKeyAccessibilityService.isEnabled(context))
-    }
-    val lifecycleOwner = context as? LifecycleOwner
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                snapKeyA11yEnabled = SnapKeyAccessibilityService.isEnabled(context)
-            }
-        }
-        lifecycleOwner?.lifecycle?.addObserver(observer)
-        onDispose { lifecycleOwner?.lifecycle?.removeObserver(observer) }
-    }
     var watch by remember { mutableStateOf(prefs.snapKeyWatch) }
     var analyzerMode by remember { mutableStateOf(prefs.analyzerMode) }
     var showGuide by remember { mutableStateOf(false) }
@@ -863,15 +845,6 @@ fun SettingsScreen(onBack: () -> Unit) {
                                 prefs.snapKeyWatch = v
                                 if (v) SnapKeyService.start(context) else SnapKeyService.stop(context)
                             })
-                        }
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    SettingsRow(
-                        icon = Icons.Filled.Lock,
-                        title = "Snap Key 按鍵偵測（無障礙）",
-                        supporting = if (snapKeyA11yEnabled) "已開啟" else "未開啟",
-                        onClick = {
-                            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                         }
                     )
                 }
