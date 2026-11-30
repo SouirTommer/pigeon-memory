@@ -8,14 +8,18 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import com.tommer.pigeonmemory.MainActivity
 
 /**
  * Android 16 Live Updates（即時活動）支援：
  * ColorOS 16 流體雲完整接入原生 Live Updates API，跟 Google 規範發 promoted ongoing
- * 通知就會喺流體雲顯示「Muse 分析中」進度。
+ * 通知就會喺流體雲（Dynamic Island）顯示「AI 分析中」進度。
  * ProgressStyle / setRequestPromotedOngoing 係 API 36 先有，專案 compileSdk 35，
  * 所以用反射呼叫，API 36 以下自動退返普通通知，唔影響編譯。
+ *
+ * 流程（跟原記憶倉一致）：截圖 -> 流體雲即時顯示 AI 分析進度 -> 分析完顯示已存入分類。
  */
 object LiveUpdateManager {
     private const val CHANNEL_ID = "live_analysis"
@@ -23,8 +27,37 @@ object LiveUpdateManager {
 
     private fun notifId(itemId: Long) = NOTIF_BASE + (itemId % 1000).toInt()
 
-    /** 擷取完成、等 Muse 分析期間顯示。progress 0–100。 */
+    /** 分析進行中：流體雲顯示階段文字同進度。progress 0–100。 */
+    fun showProgress(context: Context, itemId: Long, stageText: String, progress: Int, shortText: String) {
+        post(context, itemId, title = stageText, text = "鴿子記憶倉", progress = progress,
+            shortText = shortText, ongoing = true)
+    }
+
+    /** 擷取完成、等 Muse 分析期間顯示。 */
     fun showAnalyzing(context: Context, itemId: Long, title: String) {
+        showProgress(context, itemId, "Muse 深入分析中", 85, "分析中")
+    }
+
+    /** 分析完成：流體雲顯示已存入分類，4 秒後自動收起。 */
+    fun showDone(context: Context, itemId: Long, category: String) {
+        post(context, itemId, title = "已存入鴿子記憶倉", text = "分類：$category", progress = 100,
+            shortText = "已存入", ongoing = false)
+        Handler(Looper.getMainLooper()).postDelayed({
+            val nm = context.getSystemService(NotificationManager::class.java)
+            nm?.cancel(notifId(itemId))
+        }, 4000)
+    }
+
+    /** Muse 分析寫返完成後收起。 */
+    fun finish(context: Context, itemId: Long) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        nm.cancel(notifId(itemId))
+    }
+
+    private fun post(
+        context: Context, itemId: Long, title: String, text: String,
+        progress: Int, shortText: String, ongoing: Boolean
+    ) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "分析進度", NotificationManager.IMPORTANCE_DEFAULT)
@@ -36,24 +69,18 @@ object LiveUpdateManager {
         )
         val builder = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_camera)
-            .setContentTitle("Muse 分析中")
-            .setContentText(title)
+            .setContentTitle(title)
+            .setContentText(text)
             .setContentIntent(openIntent)
-            .setOngoing(true)
+            .setOngoing(ongoing)
             .setOnlyAlertOnce(true)
-        applyLiveUpdateStyle(builder, progress = 75)
+        applyLiveUpdateStyle(builder, progress, shortText)
         try {
             nm.notify(notifId(itemId), builder.build())
         } catch (e: SecurityException) { /* 未授權通知權限就跳過 */ }
     }
 
-    /** Muse 分析寫返完成後收起。 */
-    fun finish(context: Context, itemId: Long) {
-        val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        nm.cancel(notifId(itemId))
-    }
-
-    private fun applyLiveUpdateStyle(builder: Notification.Builder, progress: Int) {
+    private fun applyLiveUpdateStyle(builder: Notification.Builder, progress: Int, shortText: String) {
         if (Build.VERSION.SDK_INT < 36) return
         try {
             val styleClass = Class.forName("android.app.Notification\$ProgressStyle")
@@ -87,7 +114,7 @@ object LiveUpdateManager {
             builder.javaClass.getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType)
                 .invoke(builder, true)
             builder.javaClass.getMethod("setShortCriticalText", String::class.java)
-                .invoke(builder, "分析中")
+                .invoke(builder, shortText)
         } catch (e: Exception) {
             // 反射失敗就當普通 ongoing 通知出，唔好 crash
         }

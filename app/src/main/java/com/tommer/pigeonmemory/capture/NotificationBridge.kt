@@ -101,7 +101,13 @@ class MuseReplyReceiver : BroadcastReceiver() {
             }
             val nm = context.getSystemService(NotificationManager::class.java)
             nm?.cancel(2000 + (itemId % 1000).toInt())
-            LiveUpdateManager.finish(context, itemId)
+            // 流體雲顯示 Muse 分析完成嘅最終分類
+            val updated = app.repository.getById(itemId)
+            if (updated != null) {
+                LiveUpdateManager.showDone(context, itemId, updated.category)
+            } else {
+                LiveUpdateManager.finish(context, itemId)
+            }
         }
     }
 }

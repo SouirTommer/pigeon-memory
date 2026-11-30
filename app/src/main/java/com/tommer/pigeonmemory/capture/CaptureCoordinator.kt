@@ -20,13 +20,17 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 
-/** 統一擷取流程：截圖＋畫面文字 -> OCR -> 分析 -> 入庫 -> 提示。 */
+/**
+ * 統一擷取流程（跟原記憶倉一致）：
+ * 截圖 -> 流體雲即時顯示 AI 分析進度 -> OCR -> 分析分類 -> 圖片連結果入庫 -> 流體雲顯示已存入分類。
+ */
 object CaptureCoordinator {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun captureNow(context: Context, bitmap: Bitmap?, windowText: String, sourcePackage: String) {
         val app = context.applicationContext as PigeonApp
         scope.launch {
+            var itemId = -1L
             try {
                 val label = try {
                     val pm = context.packageManager
@@ -45,10 +49,26 @@ object CaptureCoordinator {
                     shotPath = file.absolutePath
                 }
 
+                // 先入庫一則「分析中」佔位，流體雲即時顯示 AI 分析進度
+                itemId = app.repository.insert(
+                    MemoryItem(
+                        sourcePackage = sourcePackage,
+                        sourceLabel = label,
+                        screenshotPath = shotPath,
+                        rawText = windowText,
+                        title = "分析中…",
+                        status = "analyzing"
+                    )
+                )
+                LiveUpdateManager.showProgress(context, itemId, "AI 正在分析圖片", 15, "分析中")
+                vibrate(context)
+
                 val ocrText = if (bitmap != null && windowText.length < 40) {
+                    LiveUpdateManager.showProgress(context, itemId, "辨識文字中", 45, "分析中")
                     OcrUtil.recognize(bitmap)
                 } else ""
 
+                LiveUpdateManager.showProgress(context, itemId, "分類整理中", 75, "分析中")
                 val prefs = Prefs(context)
                 val geminiResult = if (prefs.useGemini && prefs.geminiKey.isNotBlank()) {
                     GeminiAnalyzer.analyze(prefs.geminiKey, windowText, ocrText, label)
@@ -57,33 +77,33 @@ object CaptureCoordinator {
                 val result = geminiResult
                     ?: LocalAnalyzer.analyze(windowText, ocrText, label)
 
-                val item = MemoryItem(
-                    sourcePackage = sourcePackage,
-                    sourceLabel = label,
-                    screenshotPath = shotPath,
-                    rawText = windowText,
-                    ocrText = ocrText,
-                    title = result.title,
-                    summary = result.summary,
-                    category = result.category,
-                    tagsCsv = result.tags.joinToString(","),
-                    entitiesJson = JSONObject(result.entities).toString(),
-                    actionItemsCsv = result.actionItems.joinToString("\n"),
-                    status = "done",
-                    analyzer = if (geminiResult != null) "gemini" else "local"
-                )
-                val newId = app.repository.insert(item)
+                val saved = app.repository.getById(itemId)
+                if (saved != null) {
+                    app.repository.update(
+                        saved.copy(
+                            ocrText = ocrText,
+                            title = result.title,
+                            summary = result.summary,
+                            category = result.category,
+                            tagsCsv = result.tags.joinToString(","),
+                            entitiesJson = JSONObject(result.entities).toString(),
+                            actionItemsCsv = result.actionItems.joinToString("\n"),
+                            status = "done",
+                            analyzer = if (geminiResult != null) "gemini" else "local"
+                        )
+                    )
+                }
                 if (prefs.museBridge) {
                     val bridgeText = listOf(windowText, ocrText)
                         .filter { it.isNotBlank() }.joinToString("\n")
-                    NotificationBridge.postForAnalysis(context, newId, result.title, bridgeText)
-                    LiveUpdateManager.showAnalyzing(context, newId, result.title)
-                }
-                withContext(Dispatchers.Main) {
-                    vibrate(context)
-                    Toast.makeText(context, "已存入鴿子記憶倉：${result.title}", Toast.LENGTH_SHORT).show()
+                    NotificationBridge.postForAnalysis(context, itemId, result.title, bridgeText)
+                    // 流體雲留住，等 Muse 深入分析完成先顯示已存入
+                    LiveUpdateManager.showAnalyzing(context, itemId, result.title)
+                } else {
+                    LiveUpdateManager.showDone(context, itemId, result.category)
                 }
             } catch (e: Exception) {
+                if (itemId > 0) LiveUpdateManager.finish(context, itemId)
                 withContext(Dispatchers.Main) {
                     Toast.makeText(context, "擷取失敗：${e.message}", Toast.LENGTH_SHORT).show()
                 }
