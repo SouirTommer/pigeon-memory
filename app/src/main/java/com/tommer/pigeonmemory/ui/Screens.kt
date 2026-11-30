@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -196,6 +197,26 @@ fun HomeScreen(
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var showDeleteSelectedDialog by remember { mutableStateOf(false) }
     fun exitSelection() { selectionMode = false; selectedIds = emptySet() }
+
+    // 返回鍵：多選中先退出多選 → 有篩選先清除篩選 → 雙撳先退出 App，避免誤觸返桌面
+    var lastBackAt by remember { mutableStateOf(0L) }
+    BackHandler {
+        when {
+            selectionMode -> exitSelection()
+            query.isNotBlank() || category != "全部" || subcategory != "全部" || appFilter != "全部" -> {
+                vm.query.value = ""
+                vm.category.value = "全部"
+                vm.subcategory.value = "全部"
+                vm.appFilter.value = "全部"
+            }
+            System.currentTimeMillis() - lastBackAt < 2000 ->
+                (context as? android.app.Activity)?.finish()
+            else -> {
+                lastBackAt = System.currentTimeMillis()
+                Toast.makeText(context, "再撳一次返回退出", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     if (showDeleteSelectedDialog) {
         AlertDialog(
