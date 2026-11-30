@@ -1482,7 +1482,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     ListItem(
                         leadingContent = { TonalIcon(Icons.Filled.AutoAwesome) },
                         headlineContent = { Text("自動（推薦）") },
-                        supportingContent = { Text("本機 AI 優先；背景擷取時改用本地模型") },
+                        supportingContent = { Text("擷取時用本地模型即時分析；開 App 時本機 AI 再升級結果") },
                         trailingContent = {
                             RadioButton(
                                 selected = analyzerEngine == "auto",
@@ -1493,7 +1493,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     ListItem(
                         leadingContent = { TonalIcon(Icons.Filled.AutoAwesome) },
                         headlineContent = { Text("只用本機 AI") },
-                        supportingContent = { Text("背景分析唔到嘅會等開 App 先補分析") },
+                        supportingContent = { Text("擷取時只出基本資料，開 App 先用本機 AI 完整分析") },
                         trailingContent = {
                             RadioButton(
                                 selected = analyzerEngine == "nano",
