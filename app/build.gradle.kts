@@ -16,6 +16,10 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
     }
 
     // 穩定簽名：CI 設了 KEYSTORE_FILE 就用固定 keystore，否則維持預設 debug 簽名
@@ -38,9 +42,16 @@ android {
             if (!keystoreFile.isNullOrBlank()) {
                 signingConfig = signingConfigs.getByName("stable")
             }
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
