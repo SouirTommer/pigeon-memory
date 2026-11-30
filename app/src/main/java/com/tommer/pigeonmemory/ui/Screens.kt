@@ -85,6 +85,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -157,28 +158,18 @@ fun HomeScreen(onOpenItem: (Long) -> Unit, onOpenSettings: () -> Unit) {
 
 
     Scaffold(
-    ) { padding ->
-        Column(modifier = Modifier.padding(padding).fillMaxSize()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "鴿子記憶倉",
-                    style = MaterialTheme.typography.headlineSmall,
-                    modifier = Modifier.weight(1f)
-                )
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh
-                ) {
+        topBar = {
+            TopAppBar(
+                title = { Text("鴿子記憶倉") },
+                actions = {
                     IconButton(onClick = onOpenSettings) {
                         Icon(Icons.Filled.Settings, contentDescription = "設定")
                     }
                 }
-            }
+            )
+        }
+    ) { padding ->
+        Column(modifier = Modifier.padding(padding).fillMaxSize()) {
 
             // M3 搜尋欄：全圓角、surfaceContainerHigh 底色、無底線
             TextField(
@@ -488,54 +479,49 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
             }
         },
         topBar = {
-            CenterAlignedTopAppBar(
-                title = {},
+            TopAppBar(
+                title = {
+                    Text(
+                        item?.title ?: "",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
                 navigationIcon = {
-                    FilledTonalIconButton(
-                        onClick = onBack,
-                        modifier = Modifier.padding(start = 8.dp)
-                    ) {
+                    IconButton(onClick = onBack) {
                         Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
                     }
                 },
                 actions = {
                     item?.let { current ->
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(end = 8.dp)
+                        IconButton(onClick = { vm.togglePin(current) }) {
+                            Icon(
+                                if (current.pinned) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                                contentDescription = "釘選"
+                            )
+                        }
+                        IconButton(
+                            onClick = { vm.reanalyze(current) },
+                            enabled = current.status != "analyzing"
                         ) {
-                            FilledTonalIconButton(onClick = { vm.togglePin(current) }) {
-                                Icon(
-                                    if (current.pinned) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                                    contentDescription = "釘選"
+                            if (current.status == "analyzing") {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp
                                 )
+                            } else {
+                                Icon(Icons.Filled.Refresh, contentDescription = "重新分析")
                             }
-                            FilledTonalIconButton(
-                                onClick = { vm.reanalyze(current) },
-                                enabled = current.status != "analyzing"
-                            ) {
-                                if (current.status == "analyzing") {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        strokeWidth = 2.dp
-                                    )
-                                } else {
-                                    Icon(Icons.Filled.Refresh, contentDescription = "重新分析")
-                                }
-                            }
-                            FilledTonalIconButton(onClick = { shareItem(context, current) }) {
-                                Icon(Icons.Filled.Share, contentDescription = "分享")
-                            }
-                            FilledTonalIconButton(
-                                onClick = { showDeleteDialog = true },
-                                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                                    contentColor = MaterialTheme.colorScheme.onErrorContainer
-                                )
-                            ) {
-                                Icon(Icons.Filled.Delete, contentDescription = "刪除")
-                            }
+                        }
+                        IconButton(onClick = { shareItem(context, current) }) {
+                            Icon(Icons.Filled.Share, contentDescription = "分享")
+                        }
+                        IconButton(onClick = { showDeleteDialog = true }) {
+                            Icon(
+                                Icons.Filled.Delete,
+                                contentDescription = "刪除",
+                                tint = MaterialTheme.colorScheme.error
+                            )
                         }
                     }
                 }
@@ -624,7 +610,6 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(current.title, style = MaterialTheme.typography.headlineSmall)
                     Text(
                         listOf(displaySourceLabel(context, current), formatTime(current.createdAt))
                             .filter { it.isNotBlank() }.joinToString("  "),
@@ -1036,7 +1021,7 @@ fun SettingsScreen(onBack: () -> Unit) {
 
     Scaffold(
         topBar = {
-            CenterAlignedTopAppBar(
+            TopAppBar(
                 title = { Text("設定", style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
