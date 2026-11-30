@@ -8,6 +8,12 @@ import com.tommer.pigeonmemory.analysis.LocalAnalyzer
 import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
 import com.tommer.pigeonmemory.analysis.NanoAnalyzer
 import com.tommer.pigeonmemory.util.Prefs
+import com.tommer.pigeonmemory.util.decodeBitmapDownsampled
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.withContext
 import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import com.tommer.pigeonmemory.capture.LiveUpdateManager
 import com.tommer.pigeonmemory.data.MemoryItem
@@ -23,7 +29,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class MemoryViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = (app as PigeonApp).repository
 
@@ -33,7 +39,7 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
     val appFilter = MutableStateFlow("全部")
 
     val items: StateFlow<List<MemoryItem>> =
-        combine(category, subcategory, query, appFilter) { c, s, q, a -> listOf(c, s, q, a) }
+        combine(category, subcategory, query.debounce(300), appFilter) { c, s, q, a -> listOf(c, s, q, a) }
             .flatMapLatest { vals ->
                 val c = vals[0]
                 repo.observeFiltered(if (c == "最愛") "全部" else c, vals[1], vals[2], vals[3])
@@ -44,11 +50,14 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
     init {
         // App 開住見到「待本機 AI 補分析」嘅條目就即刻自動補分析，唔使等下次 onResume
         viewModelScope.launch {
-            items.collect { list ->
-                if (list.any { it.analyzer == "local" && it.status == "done" }) {
-                    com.tommer.pigeonmemory.analysis.NanoUpgradeManager.upgradePending(getApplication<Application>())
+            items
+                .map { list -> list.filter { it.analyzer == "local" && it.status == "done" }.map { it.id }.toSet() }
+                .distinctUntilChanged()
+                .collect { ids ->
+                    if (ids.isNotEmpty()) {
+                        com.tommer.pigeonmemory.analysis.NanoUpgradeManager.upgradePending(getApplication<Application>())
+                    }
                 }
-            }
         }
     }
 
@@ -116,7 +125,9 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
     fun reanalyze(item: MemoryItem) = viewModelScope.launch {
         // 先標記分析中，詳情頁即刻有進度顯示，唔好撳完冇反應
         repo.update(item.copy(status = "analyzing"))
-        val bmp = item.screenshotPath?.let { android.graphics.BitmapFactory.decodeFile(it) }
+        val bmp = item.screenshotPath?.let { path ->
+            withContext(Dispatchers.IO) { decodeBitmapDownsampled(path) }
+        }
         val engine = Prefs(getApplication<Application>()).analyzerEngine
         val nano = if (engine == "mediapipe") null else
             (bmp?.let { NanoAnalyzer.analyzeImage(it, item.sourceLabel, currentCategoryTree()) }

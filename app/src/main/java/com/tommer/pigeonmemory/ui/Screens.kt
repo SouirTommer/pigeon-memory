@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.animation.AnimatedVisibility
@@ -97,7 +98,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -112,6 +113,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -145,8 +149,17 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private fun formatTime(ms: Long): String =
-    SimpleDateFormat("MM/dd HH:mm", Locale.getDefault()).format(Date(ms))
+private fun formatTime(ms: Long): String {
+    val diffMin = (System.currentTimeMillis() - ms) / 60_000
+    return when {
+        diffMin < 1 -> "剛剛"
+        diffMin < 60 -> "${diffMin} 分鐘前"
+        diffMin < 24 * 60 -> "${diffMin / 60} 小時前"
+        diffMin < 48 * 60 -> "昨日"
+        diffMin < 7 * 24 * 60 -> "${diffMin / (24 * 60)} 日前"
+        else -> SimpleDateFormat("MM/dd HH:mm", Locale.getDefault()).format(Date(ms))
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -157,22 +170,23 @@ fun HomeScreen(
     onQueryConsumed: () -> Unit = {}
 ) {
     val vm: MemoryViewModel = viewModel()
-    val items by vm.items.collectAsState()
-    val query by vm.query.collectAsState()
-    val category by vm.category.collectAsState()
-    val subcategory by vm.subcategory.collectAsState()
-    val subcategories by vm.subcategories.collectAsState()
-    val appFilter by vm.appFilter.collectAsState()
+    val items by vm.items.collectAsStateWithLifecycle()
+    val query by vm.query.collectAsStateWithLifecycle()
+    val category by vm.category.collectAsStateWithLifecycle()
+    val subcategory by vm.subcategory.collectAsStateWithLifecycle()
+    val subcategories by vm.subcategories.collectAsStateWithLifecycle()
+    val appFilter by vm.appFilter.collectAsStateWithLifecycle()
     LaunchedEffect(initialQuery) {
         if (!initialQuery.isNullOrBlank()) {
             vm.query.value = initialQuery
             onQueryConsumed()
         }
     }
-    val usedCategories by vm.categories.collectAsState()
-    val sourceApps by vm.sourceApps.collectAsState()
+    val usedCategories by vm.categories.collectAsStateWithLifecycle()
+    val sourceApps by vm.sourceApps.collectAsStateWithLifecycle()
     val allCategories = usedCategories
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
 
     // 分類數量：由現有清單計（未篩選時即全量）
     val counts = remember(items) { items.groupingBy { it.category }.eachCount() }
@@ -215,8 +229,14 @@ fun HomeScreen(
                     actions = {
                         val allPinned = selectedIds.isNotEmpty() &&
                             items.filter { it.id in selectedIds }.all { it.pinned }
+                        TextButton(onClick = {
+                            selectedIds = if (selectedIds.size == items.size) emptySet()
+                            else items.map { it.id }.toSet()
+                            if (selectedIds.isEmpty()) selectionMode = false
+                        }) { Text(if (selectedIds.size == items.size && items.isNotEmpty()) "取消全選" else "全選") }
                         IconButton(
                             onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 vm.setPinnedAll(selectedIds.toList(), !allPinned)
                             },
                             enabled = selectedIds.isNotEmpty()
@@ -258,6 +278,13 @@ fun HomeScreen(
                 onValueChange = { vm.query.value = it },
                 placeholder = { Text("搜尋記憶") },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = if (query.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { vm.query.value = "" }) {
+                            Icon(Icons.Filled.Close, contentDescription = "清除搜尋")
+                        }
+                    }
+                } else null,
                 singleLine = true,
                 shape = MaterialTheme.shapes.extraLarge,
                 colors = TextFieldDefaults.colors(
@@ -358,10 +385,12 @@ fun HomeScreen(
                     set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
                 }.timeInMillis
             }
-            val pendingEvents = items.mapNotNull { item ->
-                val millis = eventTimeOf(item.entitiesJson)?.let { parseEventTimeMillis(it) }
-                if (millis != null && millis >= startOfToday && item.id !in addedIds) item to millis else null
-            }.sortedBy { it.second }
+            val pendingEvents = remember(items, addedIds) {
+                items.mapNotNull { item ->
+                    val millis = eventTimeOf(item.entitiesJson)?.let { parseEventTimeMillis(it) }
+                    if (millis != null && millis >= startOfToday && item.id !in addedIds) item to millis else null
+                }.sortedBy { it.second }
+            }
             if (pendingEvents.isNotEmpty()) {
                 Column(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -423,18 +452,37 @@ fun HomeScreen(
                             }
                         }
                         Spacer(Modifier.height(16.dp))
-                        Text("未有記憶", style = MaterialTheme.typography.titleMedium)
+                        val filtering = query.isNotBlank() || category != "全部" || subcategory != "全部" || appFilter != "全部"
+                        Text(
+                            if (filtering) "搵唔到符合嘅記憶" else "未有記憶",
+                            style = MaterialTheme.typography.titleMedium
+                        )
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "截圖（例如用實體鍵），或者開快捷磚擷取，就會自動入倉。",
+                            if (filtering) "試下改搜尋字眼，或者清除篩選。"
+                            else "截圖（例如用實體鍵），或者開快捷磚擷取，就會自動入倉。",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
+                        if (filtering) {
+                            Spacer(Modifier.height(16.dp))
+                            Button(onClick = {
+                                vm.query.value = ""
+                                vm.category.value = "全部"
+                                vm.subcategory.value = "全部"
+                                vm.appFilter.value = "全部"
+                            }) { Text("清除篩選") }
+                        }
                     }
                 }
             } else {
+                val listState = rememberLazyListState()
+                LaunchedEffect(category, subcategory, appFilter, query) {
+                    listState.scrollToItem(0)
+                }
                 LazyColumn(
+                    state = listState,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
@@ -453,6 +501,7 @@ fun HomeScreen(
                                 }
                             },
                             onLongClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 selectionMode = true
                                 selectedIds = selectedIds + item.id
                             }
@@ -475,7 +524,7 @@ private fun MemoryCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val actions = item.actionItems()
+    val actions = remember(item.id, item.actionItemsCsv) { item.actionItems() }
 
     Card(
         shape = RoundedCornerShape(28.dp),
@@ -540,7 +589,7 @@ private fun MemoryCard(
                             color = MaterialTheme.colorScheme.tertiary
                         )
                     }
-                    val cardTags = item.tags().take(2)
+                    val cardTags = remember(item.id, item.tagsCsv) { item.tags().take(2) }
                     if (cardTags.isNotEmpty()) {
                         Spacer(Modifier.height(6.dp))
                         Text(
@@ -598,7 +647,9 @@ private fun MemoryCard(
                         }
                     }
                 }
-                val shot = item.screenshotPath?.takeIf { File(it).exists() }
+                val shot = remember(item.id, item.screenshotPath) {
+                    item.screenshotPath?.takeIf { File(it).exists() }
+                }
                 if (shot != null) {
                     Spacer(Modifier.size(12.dp))
                     AsyncImage(
@@ -620,8 +671,8 @@ private fun MemoryCard(
 fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit = {}) {
     val vm: MemoryViewModel = viewModel()
     val context = LocalContext.current
-    val item by remember(itemId) { vm.observeItem(itemId) }.collectAsState(initial = null)
-    val usedCategories by vm.categories.collectAsState()
+    val item by remember(itemId) { vm.observeItem(itemId) }.collectAsStateWithLifecycle(initialValue = null)
+    val usedCategories by vm.categories.collectAsStateWithLifecycle()
     val clipboard = LocalClipboardManager.current
     var showCategoryPicker by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -688,6 +739,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
             item { Spacer(Modifier.height(4.dp)) }
             if (shot != null && File(shot).exists()) {
                 item {
+                    var showFullImage by remember { mutableStateOf(false) }
                     Surface(
                         shape = RoundedCornerShape(24.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -695,12 +747,25 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                     ) {
                         AsyncImage(
                             model = File(shot),
-                            contentDescription = null,
+                            contentDescription = "截圖，撳嚟睇大圖",
                             contentScale = ContentScale.FillWidth,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(24.dp))
+                                .clickable { showFullImage = true }
                         )
+                    }
+                    if (showFullImage) {
+                        Dialog(onDismissRequest = { showFullImage = false }) {
+                            AsyncImage(
+                                model = File(shot),
+                                contentDescription = "截圖大圖",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { showFullImage = false }
+                            )
+                        }
                     }
                 }
             }
@@ -791,7 +856,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                 item {
                     // 現有分類編輯 UI（結構保留）
                     val detailSubs by remember(current.category) { vm.subcategoriesFor(current.category) }
-                        .collectAsState(initial = emptyList())
+                        .collectAsStateWithLifecycle(initialValue = emptyList())
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items((usedCategories + current.category).distinct()) { c ->
@@ -1085,12 +1150,17 @@ private fun analyzerLabel(analyzer: String): String = when (analyzer) {
 }
 
 /** 來源顯示名：舊資料可能存咗 package 名，顯示時即時 resolve 成 app 名。 */
+private val appLabelCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
 private fun displaySourceLabel(context: Context, rawLabel: String): String {
     if (rawLabel.isBlank() || !rawLabel.contains(".")) return rawLabel
-    return try {
+    appLabelCache[rawLabel]?.let { return it }
+    val resolved = try {
         val pm = context.packageManager
         pm.getApplicationLabel(pm.getApplicationInfo(rawLabel, 0)).toString()
     } catch (e: Exception) { rawLabel }
+    appLabelCache[rawLabel] = resolved
+    return resolved
 }
 
 private fun displaySourceLabel(context: Context, item: MemoryItem): String {
@@ -1396,7 +1466,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             // 分析引擎：用戶揀用邊個本地 AI 分析（本地模型可背景行）
             item {
                 SettingsSection("分析引擎") {
-                    val mpState by MediaPipeAnalyzer.downloadState.collectAsState()
+                    val mpState by MediaPipeAnalyzer.downloadState.collectAsStateWithLifecycle()
                     var mpReady by remember { mutableStateOf(MediaPipeAnalyzer.isReady(context)) }
                     val scope = rememberCoroutineScope()
                     LaunchedEffect(mpState) {

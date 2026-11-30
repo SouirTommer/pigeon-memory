@@ -6,6 +6,9 @@ import com.google.mlkit.genai.common.FeatureStatus
 import com.tommer.pigeonmemory.PigeonApp
 import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import com.tommer.pigeonmemory.util.Prefs
+import com.tommer.pigeonmemory.util.decodeBitmapDownsampled
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -33,7 +36,9 @@ object NanoUpgradeManager {
                 val categoryTree = app.repository.categoryTree()
                 var failed = 0
                 for (item in pending) {
-                    val bmp = item.screenshotPath?.let { android.graphics.BitmapFactory.decodeFile(it) }
+                    val bmp = item.screenshotPath?.let { path ->
+                        withContext(Dispatchers.IO) { decodeBitmapDownsampled(path) }
+                    }
                     val result = (bmp?.let { NanoAnalyzer.analyzeImage(it, item.sourceLabel, categoryTree) }
                         ?: NanoAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel, categoryTree))
                     if (result == null) {
