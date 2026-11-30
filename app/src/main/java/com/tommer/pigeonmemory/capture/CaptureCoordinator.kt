@@ -3,8 +3,11 @@ package com.tommer.pigeonmemory.capture
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.provider.MediaStore
 import android.widget.Toast
 import com.tommer.pigeonmemory.PigeonApp
 import com.tommer.pigeonmemory.analysis.LocalAnalyzer
@@ -30,7 +33,13 @@ import java.io.FileOutputStream
 object CaptureCoordinator {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    fun captureNow(context: Context, bitmap: Bitmap?, windowText: String, sourcePackage: String) {
+    fun captureNow(
+        context: Context,
+        bitmap: Bitmap?,
+        windowText: String,
+        sourcePackage: String,
+        sourceUri: String? = null
+    ) {
         val app = context.applicationContext as PigeonApp
         scope.launch {
             try {
@@ -59,7 +68,8 @@ object CaptureCoordinator {
                         rawText = windowText,
                         title = "待分析",
                         status = "pending",
-                        analyzer = "none"
+                        analyzer = "none",
+                        sourceUri = sourceUri
                     )
                 )
                 LiveUpdateManager.showPending(context, itemId, label)
@@ -83,6 +93,10 @@ object CaptureCoordinator {
         if (item.status == "done") return
         try {
             app.repository.update(item.copy(status = "analyzing"))
+
+            // 撳咗「分析」= 用戶確認要入倉：即刻試刪圖庫原圖（私有副本仍然留住）。
+            // 未授權 MANAGE_MEDIA 就留住 sourceUri，等 MainActivity 開 App 時批量彈窗清。
+            removeGalleryOriginal(context, itemId)
 
             var ocrText = item.ocrText
             if (ocrText.isBlank() && item.rawText.length < 40 && item.screenshotPath != null) {
@@ -155,6 +169,31 @@ object CaptureCoordinator {
             val nm = context.getSystemService(android.app.NotificationManager::class.java)
             nm?.cancel(2000 + (itemId % 1000).toInt())
             LiveUpdateManager.showDone(context, itemId, result.category)
+        }
+    }
+
+    /**
+     * 刪走圖庫原圖（app 私有副本照留）。
+     * 只有 Android 12+ 而且已授權 MANAGE_MEDIA 先可以無彈窗直接刪；
+     * 任何失敗都唔好影響分析，sourceUri 會留低俾 MainActivity 批量清理。
+     */
+    private fun removeGalleryOriginal(context: Context, itemId: Long) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        scope.launch {
+            try {
+                val app = context.applicationContext as PigeonApp
+                val uriString = app.repository.getById(itemId)?.sourceUri ?: return@launch
+                if (!MediaStore.canManageMedia(context)) return@launch
+                val request = MediaStore.createDeleteRequest(
+                    context.contentResolver, listOf(Uri.parse(uriString))
+                )
+                context.startIntentSender(request.intentSender, null, 0, 0, 0)
+                app.repository.getById(itemId)?.let { saved ->
+                    app.repository.update(saved.copy(sourceUri = null))
+                }
+            } catch (e: Exception) {
+                // 刪唔到就算，唔影響分析；sourceUri 留返俾 MainActivity 批量清
+            }
         }
     }
 

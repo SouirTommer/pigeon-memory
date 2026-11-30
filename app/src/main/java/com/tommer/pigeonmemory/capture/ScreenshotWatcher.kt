@@ -102,7 +102,7 @@ class ScreenshotWatcher(private val context: Context) {
                     BitmapFactory.decodeStream(input)
                 }
                 if (bitmap != null) {
-                    CaptureCoordinator.captureNow(context, bitmap, "", "")
+                    CaptureCoordinator.captureNow(context, bitmap, "", "", uri.toString())
                 }
             }
         } catch (e: Exception) {

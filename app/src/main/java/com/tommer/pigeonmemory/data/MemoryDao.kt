@@ -61,4 +61,8 @@ interface MemoryDao {
 
     @Query("SELECT DISTINCT category FROM memory_items WHERE status != 'pending'")
     fun observeCategories(): Flow<List<String>>
+
+    /** 已分析完成但圖庫原圖仲未刪到嘅條目（等授權 MANAGE_MEDIA 後清）。 */
+    @Query("SELECT * FROM memory_items WHERE status = 'done' AND sourceUri IS NOT NULL AND sourceUri != ''")
+    suspend fun getDoneWithSourceUri(): List<MemoryItem>
 }

@@ -15,4 +15,5 @@ class MemoryRepository(private val dao: MemoryDao) {
     suspend fun staleAnalyzing(cutoff: Long): List<MemoryItem> = dao.getStaleAnalyzing(cutoff)
     suspend fun usedCategories(): List<String> = dao.usedCategories()
     fun observeCategories(): Flow<List<String>> = dao.observeCategories()
+    suspend fun doneWithSourceUri(): List<MemoryItem> = dao.getDoneWithSourceUri()
 }

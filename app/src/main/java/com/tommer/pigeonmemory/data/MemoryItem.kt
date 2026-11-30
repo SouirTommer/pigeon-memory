@@ -20,7 +20,9 @@ data class MemoryItem(
     val actionItemsCsv: String = "",
     val status: String = "done", // pending | done | failed
     val analyzer: String = "local", // local | nano | muse
-    val pinned: Boolean = false
+    val pinned: Boolean = false,
+    /** 圖庫原圖嘅 MediaStore URI（MediaProjection 擷取冇原圖，所以係 null）。 */
+    val sourceUri: String? = null
 ) {
     fun tags(): List<String> = tagsCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
     fun actionItems(): List<String> =

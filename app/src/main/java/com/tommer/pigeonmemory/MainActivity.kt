@@ -3,9 +3,13 @@ package com.tommer.pigeonmemory
 import android.app.Activity
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
@@ -24,6 +28,9 @@ import com.tommer.pigeonmemory.capture.MediaProjectionCapture
 import kotlinx.coroutines.launch
 import com.tommer.pigeonmemory.capture.SnapKeyPressHandler
 import com.tommer.pigeonmemory.capture.SnapKeyService
+import com.tommer.pigeonmemory.data.MemoryItem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.tommer.pigeonmemory.ui.DetailScreen
 import com.tommer.pigeonmemory.ui.HomeScreen
 import com.tommer.pigeonmemory.ui.PigeonTheme
@@ -38,6 +45,27 @@ class MainActivity : ComponentActivity() {
 
     private var pendingCapture = false
     private var pendingNavItemId by mutableStateOf<Long?>(null)
+
+    /** 未授權 MANAGE_MEDIA 時嘅批量刪原圖：彈過一次就唔好每次 resume 都彈。 */
+    private var mediaDeletePrompted = false
+    private var mediaCleanupRunning = false
+    private var pendingDeleteItems: List<MemoryItem> = emptyList()
+
+    private val mediaDeleteLauncher =
+        registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+            if (result.resultCode == Activity.RESULT_OK) {
+                val items = pendingDeleteItems
+                pendingDeleteItems = emptyList()
+                mediaDeletePrompted = false
+                lifecycleScope.launch(Dispatchers.IO) {
+                    val repo = (application as PigeonApp).repository
+                    items.forEach { item ->
+                        repo.getById(item.id)?.let { repo.update(it.copy(sourceUri = null)) }
+                    }
+                }
+            }
+            // 用戶拒絕咗就唔再彈（要等下次撳分析或者重開 app）
+        }
 
     private val projectionLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -96,6 +124,57 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             CaptureCoordinator.cleanupStale(this@MainActivity)
             NanoUpgradeManager.upgradePending(this@MainActivity)
+        }
+        cleanupGalleryOriginals()
+    }
+
+    /**
+     * 已分析完成但仲留住圖庫原圖嘅條目：
+     * 已授權 MANAGE_MEDIA 就背景靜靜刪；未授權就一次過彈一個批量確認。
+     */
+    private fun cleanupGalleryOriginals() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return // createDeleteRequest 要 API 30+
+        if (mediaCleanupRunning) return
+        mediaCleanupRunning = true
+        lifecycleScope.launch {
+            try {
+                val repo = (application as PigeonApp).repository
+                val targets = repo.doneWithSourceUri()
+                if (targets.isEmpty()) return@launch
+
+                val canManage =
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && MediaStore.canManageMedia(this@MainActivity)
+                if (canManage) {
+                    withContext(Dispatchers.IO) {
+                        targets.forEach { item ->
+                            val uriString = item.sourceUri ?: return@forEach
+                            try {
+                                val request = MediaStore.createDeleteRequest(
+                                    contentResolver, listOf(Uri.parse(uriString))
+                                )
+                                startIntentSender(request.intentSender, null, 0, 0, 0)
+                                repo.getById(item.id)?.let { repo.update(it.copy(sourceUri = null)) }
+                            } catch (e: Exception) {
+                                // 單張失敗唔理，下次 resume 再試
+                            }
+                        }
+                    }
+                } else if (!mediaDeletePrompted) {
+                    val uris = targets.mapNotNull { it.sourceUri?.let { s -> Uri.parse(s) } }
+                    if (uris.isNotEmpty()) {
+                        mediaDeletePrompted = true
+                        pendingDeleteItems = targets
+                        val request = MediaStore.createDeleteRequest(contentResolver, uris)
+                        mediaDeleteLauncher.launch(
+                            IntentSenderRequest.Builder(request.intentSender).build()
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                // 刪相失敗唔好影響開 app
+            } finally {
+                mediaCleanupRunning = false
+            }
         }
     }
 
