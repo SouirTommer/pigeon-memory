@@ -25,9 +25,9 @@ data class AnalysisResult(
 object LocalAnalyzer {
 
     private val categoryKeywords: Map<String, List<String>> = mapOf(
-        "行程活動" to listOf("預約", "活動", "會議", "展覽", "演出", "門票", "日期", "時間", "地點", "報名"),
+        "行程活動" to listOf("預約", "活動", "會議", "展覽", "演出", "門票", "報名", "入場", "講座", "課程"),
         "賬單收據" to listOf("賬單", "收據", "金額", "付款", "到期", "HK$", "$", "總計", "發票", "繳費"),
-        "購物" to listOf("購物", "訂單", "優惠", "折扣", "價格", "加入購物車", "送貨", "退貨"),
+        "購物" to listOf("購物", "訂單", "優惠", "優惠碼", "折扣", "買一送一", "促銷", "特價", "限時", "價格", "加入購物車", "送貨", "退貨"),
         "餐飲美食" to listOf("餐廳", "菜單", "美食", "訂座", "外賣", "咖啡", "食評", "推薦"),
         "旅行" to listOf("旅行", "航班", "酒店", "機票", "行程", "景點", "簽證", "機場"),
         "文章知識" to listOf("文章", "教學", "指南", "研究", "新聞", "知識", "筆記"),
@@ -37,7 +37,7 @@ object LocalAnalyzer {
 
     private val urlRegex = Regex("""https?://[^\s]+""")
     private val phoneRegex = Regex("""(\+?\d[\d\s\-]{7,}\d)""")
-    private val dateRegex = Regex("""\d{4}[-/年]\d{1,2}[-/月]\d{1,2}日?|\d{1,2}月\d{1,2}日""")
+    private val dateRegex = Regex("""\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?|\d{1,2}月\d{1,2}日""")
     private val moneyRegex = Regex("""(HK\$|HKD|¥|US\$|\$)\s?\d[\d,]*(\.\d+)?""")
 
     fun analyze(rawText: String, ocrText: String, sourceLabel: String): AnalysisResult {
@@ -91,6 +91,8 @@ object LocalAnalyzer {
  */
 object NanoAnalyzer {
 
+    private const val TAG = "NanoAnalyzer"
+
     suspend fun status(): Int = try {
         Generation.getClient().checkStatus()
     } catch (e: Exception) {
@@ -105,12 +107,17 @@ object NanoAnalyzer {
         if (text.isBlank()) return null
         return try {
             val model = Generation.getClient()
-            if (model.checkStatus() != FeatureStatus.AVAILABLE) return null
+            val status = model.checkStatus()
+            if (status != FeatureStatus.AVAILABLE) {
+                android.util.Log.w(TAG, "Nano not available at analyze time, status=$status")
+                return null
+            }
             val response = model.generateContent(buildPrompt(text, sourceLabel))
             val raw = response.candidates.firstOrNull()?.text ?: return null
             parse(raw)
         } catch (e: Exception) {
-            // 背景被 AICore 擋、配額、模型未就緒等一律回 null 交後備
+            // 背景被 AICore 擋、配額、模型未就緒等一律回 null 交後備；原因寫 log 方便排查
+            android.util.Log.e(TAG, "Nano analyze failed", e)
             null
         }
     }

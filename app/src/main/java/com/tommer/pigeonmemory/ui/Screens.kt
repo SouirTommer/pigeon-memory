@@ -257,6 +257,14 @@ private fun MemoryCard(item: MemoryItem, onClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            if (item.status != "analyzing" && item.analyzer == "local") {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "待本機 AI 補分析",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
             Spacer(Modifier.height(12.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,

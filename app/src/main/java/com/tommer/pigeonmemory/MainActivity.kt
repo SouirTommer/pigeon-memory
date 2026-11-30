@@ -13,7 +13,10 @@ import androidx.compose.ui.Modifier
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.lifecycle.lifecycleScope
+import com.tommer.pigeonmemory.analysis.NanoUpgradeManager
 import com.tommer.pigeonmemory.capture.MediaProjectionCapture
+import kotlinx.coroutines.launch
 import com.tommer.pigeonmemory.capture.SnapKeyPressHandler
 import com.tommer.pigeonmemory.capture.SnapKeyService
 import com.tommer.pigeonmemory.ui.DetailScreen
@@ -67,6 +70,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // AICore 擋背景呼叫：擷取時 Nano 用唔到嘅條目，返到前景就用 Nano 補分析升級
+        lifecycleScope.launch { NanoUpgradeManager.upgradePending(this@MainActivity) }
     }
 
     override fun onNewIntent(intent: Intent) {

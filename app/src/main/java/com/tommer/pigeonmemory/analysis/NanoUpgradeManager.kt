@@ -1,0 +1,48 @@
+package com.tommer.pigeonmemory.analysis
+
+import android.content.Context
+import android.util.Log
+import com.google.mlkit.genai.common.FeatureStatus
+import com.tommer.pigeonmemory.PigeonApp
+import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * AICore 擋背景呼叫：擷取嗰刻 Nano 用唔到，先用本地規則出暫定結果；
+ * App 返到前景（MainActivity.onResume）就喺度逐則用 Nano 補分析升級。
+ * 已用 Nano／Muse 分析嘅條目唔會再郁。
+ */
+object NanoUpgradeManager {
+    private const val TAG = "NanoUpgrade"
+    private val running = AtomicBoolean(false)
+
+    suspend fun upgradePending(context: Context, limit: Int = 10) {
+        if (!running.compareAndSet(false, true)) return
+        try {
+            if (NanoAnalyzer.status() != FeatureStatus.AVAILABLE) return
+            val app = context.applicationContext as PigeonApp
+            val pending = app.repository.pendingNanoUpgrade(limit)
+            for (item in pending) {
+                val result = NanoAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel)
+                    ?: continue
+                app.repository.update(
+                    item.copy(
+                        title = result.title,
+                        summary = result.summary,
+                        category = result.category,
+                        tagsCsv = result.tags.joinToString(","),
+                        entitiesJson = JSONObject(result.entities).toString(),
+                        actionItemsCsv = result.actionItems.joinToString("\n"),
+                        status = "done",
+                        analyzer = "nano"
+                    )
+                )
+                Log.i(TAG, "upgraded item ${item.id} with Nano")
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "upgradePending failed", e)
+        } finally {
+            running.set(false)
+        }
+    }
+}

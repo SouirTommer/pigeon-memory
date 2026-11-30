@@ -10,4 +10,5 @@ class MemoryRepository(private val dao: MemoryDao) {
     suspend fun insert(item: MemoryItem): Long = dao.insert(item)
     suspend fun update(item: MemoryItem) = dao.update(item)
     suspend fun delete(item: MemoryItem) = dao.delete(item)
+    suspend fun pendingNanoUpgrade(limit: Int): List<MemoryItem> = dao.getPendingNanoUpgrade(limit)
 }

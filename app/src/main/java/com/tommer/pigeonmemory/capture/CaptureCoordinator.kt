@@ -69,7 +69,8 @@ object CaptureCoordinator {
                 } else ""
 
                 val prefs = Prefs(context)
-                // 主分析：本機 AI（AICore / Gemini Nano），即時完成、唔使經通知
+                // 主分析：本機 AI（AICore / Gemini Nano）。但 AICore 擋背景呼叫，
+                // 擷取嗰刻通常會失敗跌返本地規則出暫定結果，之後開 App 時 NanoUpgradeManager 補分析升級
                 LiveUpdateManager.showProgress(context, itemId, "本機 AI 分析中", 75, "分析中")
                 val nanoResult = NanoAnalyzer.analyze(windowText, ocrText, label)
                 if (nanoResult != null) {

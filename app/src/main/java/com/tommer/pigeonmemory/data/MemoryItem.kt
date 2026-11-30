@@ -19,7 +19,7 @@ data class MemoryItem(
     val entitiesJson: String = "{}",
     val actionItemsCsv: String = "",
     val status: String = "done", // pending | done | failed
-    val analyzer: String = "local", // local | gemini
+    val analyzer: String = "local", // local | nano | muse
     val pinned: Boolean = false
 ) {
     fun tags(): List<String> = tagsCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }

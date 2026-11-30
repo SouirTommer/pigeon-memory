@@ -43,4 +43,8 @@ interface MemoryDao {
 
     @Query("SELECT COUNT(*) FROM memory_items")
     suspend fun count(): Int
+
+    /** 待本機 AI 補分析：擷取嗰刻 Nano 被 AICore 背景限制擋住、只用本地規則出咗暫定結果嘅條目。 */
+    @Query("SELECT * FROM memory_items WHERE analyzer = 'local' AND status = 'done' ORDER BY createdAt DESC LIMIT :limit")
+    suspend fun getPendingNanoUpgrade(limit: Int): List<MemoryItem>
 }
