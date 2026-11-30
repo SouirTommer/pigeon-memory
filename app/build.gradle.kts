@@ -1,6 +1,6 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
+    // AGP 9 內置 Kotlin，唔可以再 apply org.jetbrains.kotlin.android
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
 }
@@ -30,13 +30,16 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-        // genai-prompt beta4 用較新 Kotlin 編譯，跳過 metadata 版本檢查
-        freeCompilerArgs += "-Xskip-metadata-version-check"
-    }
     buildFeatures {
         compose = true
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        // genai-prompt beta4 用較新 Kotlin 編譯，跳過 metadata 版本檢查
+        freeCompilerArgs.add("-Xskip-metadata-version-check")
     }
 }
 
