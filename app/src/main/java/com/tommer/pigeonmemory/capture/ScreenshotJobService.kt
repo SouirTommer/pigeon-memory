@@ -26,6 +26,14 @@ class ScreenshotJobService : JobService() {
         const val JOB_ID = 4001
 
         fun schedule(context: Context) {
+            // 第一次啟用監聽：記低現有最新 id，唔好將舊截圖全部入倉
+            // （要喺排程時做，唔可以喺 job 執行時做，否則會食咗觸發嗰張截圖）
+            try {
+                val prefs = Prefs(context)
+                if (prefs.lastScreenshotId == 0L) {
+                    prefs.lastScreenshotId = ScreenshotWatcher(context).latestScreenshotId()
+                }
+            } catch (e: Exception) { /* 權限未授予就等下次 */ }
             val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
             val component = ComponentName(context, ScreenshotJobService::class.java)
             val info = JobInfo.Builder(JOB_ID, component)
@@ -53,12 +61,7 @@ class ScreenshotJobService : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         scope.launch {
             try {
-                val prefs = Prefs(applicationContext)
                 val watcher = ScreenshotWatcher(applicationContext)
-                if (prefs.lastScreenshotId == 0L) {
-                    // 第一次：記低現有最新 id，唔好將舊截圖全部入倉
-                    prefs.lastScreenshotId = watcher.latestScreenshotId()
-                }
                 watcher.checkLatest()
             } catch (e: Exception) {
                 // 查詢失敗／權限未授予：靜默等下一次觸發

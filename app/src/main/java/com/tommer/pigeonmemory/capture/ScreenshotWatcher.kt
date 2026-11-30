@@ -78,10 +78,17 @@ class ScreenshotWatcher(private val context: Context) {
                 val path = c.getString(1) ?: ""
                 val dateAddedSec = c.getLong(2)
                 if (id <= prefs.lastScreenshotId) return
+                if (!path.contains("Screenshots", ignoreCase = true)) {
+                    // 唔係截圖：記低 id 唔好重複檢查
+                    prefs.lastScreenshotId = id
+                    return
+                }
+                // 只處理啱啱影嘅截圖（10 分鐘內）：JobScheduler 觸發可以有延遲，唔好用 30 秒窗食咗張圖
+                if (System.currentTimeMillis() / 1000 - dateAddedSec > 600) {
+                    prefs.lastScreenshotId = id
+                    return
+                }
                 prefs.lastScreenshotId = id
-                if (!path.contains("Screenshots", ignoreCase = true)) return
-                // 只處理啱啱影嘅截圖（30 秒內），避免匯入舊圖
-                if (System.currentTimeMillis() / 1000 - dateAddedSec > 30) return
 
                 // 雙按判斷：同上一張已入倉截圖嘅 DATE_ADDED 相差 4 秒內
                 // （ColorOS 存檔／MediaStore 寫入有延遲，唔用 handler 時間）
