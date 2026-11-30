@@ -124,9 +124,7 @@ object MediaPipeAnalyzer {
             LlmInference.LlmInferenceOptions.builder()
                 .setModelPath(modelFile(context).absolutePath)
                 .setMaxTokens(1024)
-                .setTopK(40)
-                .setTemperature(0.2f)
-                .setRandomSeed(101)
+                .setMaxTopK(40)
                 .build()
         ).also { llm = it }
     }
