@@ -21,7 +21,8 @@ class ScreenshotWatcher(private val context: Context) {
 
     private var observer: ContentObserver? = null
     private var thread: HandlerThread? = null
-    private var lastImportAt = 0L
+    /** 上一張已入倉截圖嘅 DATE_ADDED（秒），用嚟判斷 Snap Key 雙按。 */
+    private var lastScreenshotDateAddedSec = 0L
 
     fun start() {
         if (observer != null) return
@@ -84,8 +85,12 @@ class ScreenshotWatcher(private val context: Context) {
                 // 只處理啱啱影嘅截圖（30 秒內），避免匯入舊圖
                 if (System.currentTimeMillis() / 1000 - dateAddedSec > 30) return
 
-                val now = System.currentTimeMillis()
-                if (now - lastImportAt < 2500) {
+                // 雙按判斷：同上一張已入倉截圖嘅 DATE_ADDED 相差 4 秒內
+                // （ColorOS 存檔／MediaStore 寫入有延遲，唔用 handler 時間）
+                val isDoublePress = lastScreenshotDateAddedSec > 0L &&
+                    dateAddedSec >= lastScreenshotDateAddedSec &&
+                    dateAddedSec - lastScreenshotDateAddedSec <= 4L
+                if (isDoublePress) {
                     // 雙按：開記憶倉，唔入第二張
                     val intent = Intent(context, MainActivity::class.java).apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -93,7 +98,7 @@ class ScreenshotWatcher(private val context: Context) {
                     context.startActivity(intent)
                     return
                 }
-                lastImportAt = now
+                lastScreenshotDateAddedSec = dateAddedSec
 
                 val uri = Uri.withAppendedPath(
                     MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id.toString()

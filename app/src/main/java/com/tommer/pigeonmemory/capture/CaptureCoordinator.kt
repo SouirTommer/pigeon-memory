@@ -107,7 +107,7 @@ object CaptureCoordinator {
                     applyResult(app, itemId, ocrText, nanoResult, "nano")
                     LiveUpdateManager.showDone(context, itemId, nanoResult.category)
                 }
-                Prefs(context).museBridge -> {
+                Prefs(context).analyzerMode == "muse" -> {
                     // 橋接唔阻塞：發完通知即刻用本地規則出結果，唔會卡住「分析中」。
                     // Muse 遲啲回覆時，MuseReplyReceiver 會按 id 覆寫升級（analyzer = muse）。
                     LiveUpdateManager.showProgress(context, itemId, "Muse 正在分析圖片", 70, "分析中")

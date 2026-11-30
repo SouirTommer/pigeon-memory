@@ -7,6 +7,7 @@ class MemoryRepository(private val dao: MemoryDao) {
         dao.observeFiltered(category, query)
 
     suspend fun getById(id: Long): MemoryItem? = dao.getById(id)
+    fun observeById(id: Long): Flow<MemoryItem?> = dao.observeById(id)
     suspend fun insert(item: MemoryItem): Long = dao.insert(item)
     suspend fun update(item: MemoryItem) = dao.update(item)
     suspend fun delete(item: MemoryItem) = dao.delete(item)

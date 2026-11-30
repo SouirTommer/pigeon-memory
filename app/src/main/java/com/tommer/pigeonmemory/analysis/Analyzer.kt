@@ -43,8 +43,51 @@ object LocalAnalyzer {
     private val phoneRegex = Regex("""(\+?\d[\d\s\-]{7,}\d)""")
     private val dateRegex = Regex("""\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?|\d{1,2}月\d{1,2}日""")
     private val moneyRegex = Regex("""(HK\$|HKD|¥|US\$|\$)\s?\d[\d,]*(\.\d+)?""")
-    // 優惠碼類代碼：英文字母加數字混合、5 位以上（如 OJG1970、WELCOME7）
-    private val codeRegex = Regex("""(?i)(?<![A-Z0-9])(?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*\d)[A-Z0-9]{5,}(?![A-Z0-9])""")
+    // 候選代碼 token：4-20 位英數；係咪真代碼要再過「上下文關鍵字」閘門先算
+    private val codeTokenRegex = Regex("""(?i)(?<![A-Z0-9])[A-Z0-9]{4,20}(?![A-Z0-9])""")
+    private val yearRegex = Regex("""(19|20)\d{2}""")
+
+    // 代碼上下文關鍵字：token 前後 25 字內要有其中一個先當係代碼
+    private val codeContextKeywords = listOf(
+        "優惠碼", "兌換碼", "取件碼", "取餐碼", "驗證碼", "訂單編號", "序號", "代碼", "編號",
+        "coupon", "promo", "code"
+    )
+    private const val CODE_CONTEXT_WINDOW = 25
+
+    /**
+     * 只抽「真·代碼」：要有數字、要唔係年份、要唔係 URL／電話／日期／金額嘅一部分，
+     * 而且前後 25 字內要出現代碼上下文關鍵字。抽唔到就係空陣列，唔會亂認。
+     */
+    private fun extractCodes(
+        text: String,
+        urls: List<String>,
+        phones: List<String>,
+        dates: List<String>,
+        amounts: List<String>
+    ): List<String> {
+        val excluded = urls + phones + dates + amounts
+        val out = linkedSetOf<String>()
+        for (m in codeTokenRegex.findAll(text)) {
+            val token = m.value
+            val upper = token.uppercase()
+            // 一定要含數字（純字母唔算）
+            if (upper.none { it.isDigit() }) continue
+            // 純數字只收 4-8 位
+            if (upper.all { it.isDigit() } && upper.length !in 4..8) continue
+            // 年份（19xx／20xx）唔算代碼
+            if (yearRegex.matches(upper)) continue
+            // 唔可以係已偵測到嘅 URL／電話／日期／金額嘅一部分
+            if (excluded.any { it.contains(token, ignoreCase = true) }) continue
+            // 前後 25 字內要有代碼上下文關鍵字
+            val from = (m.range.first - CODE_CONTEXT_WINDOW).coerceAtLeast(0)
+            val to = (m.range.last + 1 + CODE_CONTEXT_WINDOW).coerceAtMost(text.length)
+            val window = text.substring(from, to).lowercase()
+            if (codeContextKeywords.none { window.contains(it.lowercase()) }) continue
+            out += upper
+            if (out.size >= 8) break
+        }
+        return out.toList()
+    }
 
     fun analyze(rawText: String, ocrText: String, sourceLabel: String): AnalysisResult {
         val text = listOf(rawText, ocrText).filter { it.isNotBlank() }.joinToString("\n").trim()
@@ -53,7 +96,7 @@ object LocalAnalyzer {
         val title = lines.firstOrNull()?.take(40)
             ?: sourceLabel.ifBlank { "畫面擷取" }
 
-        val summary = lines.take(4).joinToString(" ").take(180)
+        val summary = lines.take(2).joinToString(" ").take(120)
             .ifBlank { "已擷取畫面，暫時未有文字內容。" }
 
         val category = categoryKeywords.entries
@@ -66,17 +109,20 @@ object LocalAnalyzer {
         categoryKeywords[category]?.filter { text.contains(it, ignoreCase = true) }
             ?.take(3)?.let { tags += it }
 
+        val urls = urlRegex.findAll(text).map { it.value }.distinct().take(5).toList()
+        val phones = phoneRegex.findAll(text).map { it.value.trim() }.distinct().take(5).toList()
+        val dates = dateRegex.findAll(text).map { it.value }.distinct().take(5).toList()
+        val amounts = moneyRegex.findAll(text).map { it.value }.distinct().take(5).toList()
+
         val entities = mapOf(
-            "urls" to urlRegex.findAll(text).map { it.value }.distinct().take(5).toList(),
-            "phones" to phoneRegex.findAll(text).map { it.value.trim() }.distinct().take(5).toList(),
-            "dates" to dateRegex.findAll(text).map { it.value }.distinct().take(5).toList(),
-            "amounts" to moneyRegex.findAll(text).map { it.value }.distinct().take(5).toList(),
-            "codes" to codeRegex.findAll(text).map { it.value.uppercase() }.distinct().take(8).toList()
+            "urls" to urls,
+            "phones" to phones,
+            "dates" to dates,
+            "amounts" to amounts,
+            "codes" to extractCodes(text, urls, phones, dates, amounts)
         ).filterValues { it.isNotEmpty() }
 
         val actions = mutableListOf<String>()
-        entities["dates"]?.firstOrNull()?.let { actions += "留意日期：$it" }
-        entities["amounts"]?.firstOrNull()?.let { actions += "涉及金額：$it" }
         if (text.contains("預約") || text.contains("訂座")) actions += "可能需要預約／訂座"
         if (text.contains("到期") || text.contains("繳費")) actions += "可能需要繳費"
 
@@ -142,7 +188,9 @@ object NanoAnalyzer {
         你係一個個人記憶整理助手。用戶啱啱用手機擷取咗一個畫面，來源 App 係「$sourceLabel」。
         請分析以下擷取文字，用繁體中文回覆，只輸出一個 JSON 物件，唔好加任何解釋或 markdown：
         {"title":"一句短標題（20字內）","summary":"2-4句摘要，列明具體項目（邊間店／平台、咩優惠或重點、幾時到期），唔好寫「多個優惠」呢類空泛字句","category":"$categoryInstruction","tags":["最多5個標籤"],"actionItems":["用戶可能要跟進嘅事項，無就空陣列"],"entities":{"dates":[],"amounts":[],"places":[],"people":[],"codes":[]}}
-        codes 放優惠碼、兌換碼、取件碼、訂單編號等用戶可能要複製使用嘅代碼，逐個列出，唔好漏。
+        entities 鐵律：dates／amounts／places／people／codes 只可以放上面「擷取文字」裡面明確寫出嚟嘅項目；文字冇明確寫到就一定要留空陣列 []，絕對唔准估、唔准推斷、唔准用常識補完。
+        冇寫地點（例如只寫「優惠」「訂單」而冇寫店名／地區）→ places 留空；冇寫人物 → people 留空。摘要提到某店／平台都唔等於 places 有嘢，一切以擷取文字本身為準。
+        codes 只放擷取文字明確標示為代碼嘅字串（附近有「碼」「編號」「code」「coupon」「promo」等字眼），逐個照原文照抄，唔好改寫、唔好合併、唔好漏；冇明確標示就留空陣列。
         擷取文字：
         $text
         """.trimIndent()

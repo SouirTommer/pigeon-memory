@@ -35,10 +35,8 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.ContentCopy
@@ -47,13 +45,13 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -74,6 +72,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
@@ -111,11 +110,8 @@ import com.google.mlkit.genai.common.FeatureStatus
 import com.tommer.pigeonmemory.analysis.NanoAnalyzer
 import kotlinx.coroutines.launch
 import coil.compose.AsyncImage
-import com.tommer.pigeonmemory.MainActivity
 import com.tommer.pigeonmemory.PigeonApp
 import com.tommer.pigeonmemory.capture.CaptureCoordinator
-import com.tommer.pigeonmemory.capture.MediaProjectionCapture
-import com.tommer.pigeonmemory.capture.SnapKeyPressHandler
 import com.tommer.pigeonmemory.capture.SnapKeyService
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.util.Prefs
@@ -140,72 +136,12 @@ fun HomeScreen(onOpenItem: (Long) -> Unit, onOpenSettings: () -> Unit) {
     val usedCategories by vm.categories.collectAsState()
     val allCategories = usedCategories
     val context = LocalContext.current
-    var noteText by remember { mutableStateOf("") }
 
     // 分類數量：由現有清單計（未篩選時即全量）
     val counts = remember(items) { items.groupingBy { it.category }.eachCount() }
 
-    val captureNow: () -> Unit = {
-        if (MediaProjectionCapture.isReady()) {
-            SnapKeyPressHandler.captureNow(context.applicationContext)
-        } else {
-            (context as? MainActivity)?.requestProjection(captureAfter = true)
-        }
-    }
 
     Scaffold(
-        bottomBar = {
-            // Yore 式底部輸入條
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = RoundedCornerShape(28.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    BasicTextField(
-                        value = noteText,
-                        onValueChange = { noteText = it },
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(
-                            color = MaterialTheme.colorScheme.onSurface
-                        ),
-                        modifier = Modifier.weight(1f),
-                        decorationBox = { innerTextField ->
-                            Box {
-                                if (noteText.isEmpty()) {
-                                    Text(
-                                        "隨手記一句…",
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                innerTextField()
-                            }
-                        }
-                    )
-                    IconButton(
-                        onClick = {
-                            val text = noteText.trim()
-                            if (text.isNotEmpty()) {
-                                vm.saveText(text)
-                                noteText = ""
-                            }
-                        },
-                        enabled = noteText.isNotBlank()
-                    ) {
-                        Icon(Icons.Filled.Send, contentDescription = "存入")
-                    }
-                    FilledTonalIconButton(onClick = captureNow) {
-                        Icon(Icons.Filled.CameraAlt, contentDescription = "擷取")
-                    }
-                }
-            }
-        }
     ) { padding ->
         Column(modifier = Modifier.padding(padding).fillMaxSize()) {
             Row(
@@ -289,7 +225,7 @@ fun HomeScreen(onOpenItem: (Long) -> Unit, onOpenSettings: () -> Unit) {
                         Text("未有記憶", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "撳 Snap Key 截圖、撳下面相機掣擷取，\n或者直接打一句嘢存入記憶倉。",
+                            "撳 Snap Key 截圖，或者開快捷磚擷取，就會自動入倉。",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -312,11 +248,6 @@ fun HomeScreen(onOpenItem: (Long) -> Unit, onOpenSettings: () -> Unit) {
 
 @Composable
 private fun MemoryCard(item: MemoryItem, onClick: () -> Unit) {
-    val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
-    val codes = remember(item.entitiesJson) {
-        parseEntities(item.entitiesJson).firstOrNull { it.first == "代碼" }?.second.orEmpty()
-    }
     val actions = item.actionItems()
 
     Card(
@@ -435,39 +366,6 @@ private fun MemoryCard(item: MemoryItem, onClick: () -> Unit) {
                     )
                 }
             }
-            if (codes.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.tertiaryContainer
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
-                    ) {
-                        Text(
-                            codes.first(),
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontFamily = FontFamily.Monospace
-                            ),
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        IconButton(onClick = {
-                            clipboard.setText(AnnotatedString(codes.first()))
-                            Toast.makeText(context, "已複製", Toast.LENGTH_SHORT).show()
-                        }) {
-                            Icon(
-                                Icons.Filled.ContentCopy,
-                                contentDescription = "複製代碼",
-                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
-            }
         }
     }
 }
@@ -477,18 +375,11 @@ private fun MemoryCard(item: MemoryItem, onClick: () -> Unit) {
 fun DetailScreen(itemId: Long, onBack: () -> Unit) {
     val vm: MemoryViewModel = viewModel()
     val context = LocalContext.current
-    var item by remember { mutableStateOf<MemoryItem?>(null) }
-
-    LaunchedEffect(itemId) {
-        item = withContext(Dispatchers.IO) {
-            (context.applicationContext as PigeonApp).repository.getById(itemId)
-        }
-    }
-    val items by vm.items.collectAsState()
+    val item by remember(itemId) { vm.observeItem(itemId) }.collectAsState(initial = null)
     val usedCategories by vm.categories.collectAsState()
     val clipboard = LocalClipboardManager.current
     var showCategoryPicker by remember { mutableStateOf(false) }
-    LaunchedEffect(items) { items.firstOrNull { it.id == itemId }?.let { item = it } }
+    var showDeleteDialog by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -532,7 +423,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
                                 Icon(Icons.Filled.Share, contentDescription = "分享")
                             }
                             FilledTonalIconButton(
-                                onClick = { vm.delete(current); onBack() },
+                                onClick = { showDeleteDialog = true },
                                 colors = IconButtonDefaults.filledTonalIconButtonColors(
                                     containerColor = MaterialTheme.colorScheme.errorContainer,
                                     contentColor = MaterialTheme.colorScheme.onErrorContainer
@@ -552,6 +443,27 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
                 Text("載入中…", style = MaterialTheme.typography.bodyMedium)
             }
             return@Scaffold
+        }
+        if (showDeleteDialog) {
+            AlertDialog(
+                onDismissRequest = { showDeleteDialog = false },
+                title = { Text("刪除呢則記憶？") },
+                text = { Text("刪除後無法復原。") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showDeleteDialog = false
+                        vm.delete(current)
+                        onBack()
+                    }) {
+                        Text("刪除")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showDeleteDialog = false }) {
+                        Text("取消")
+                    }
+                }
+            )
         }
         val shot = current.screenshotPath
         val entities = parseEntities(current.entitiesJson)
@@ -585,8 +497,10 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(current.title, style = MaterialTheme.typography.headlineSmall)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item {
-                            SuggestionChip(onClick = {}, label = { Text(current.sourceLabel) })
+                        if (current.sourceLabel.isNotBlank()) {
+                            item {
+                                SuggestionChip(onClick = {}, label = { Text(current.sourceLabel) })
+                            }
                         }
                         item {
                             SuggestionChip(
@@ -618,7 +532,14 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
                         }
                     }
                     if (current.status == "analyzing") {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            Text(
+                                "AI 分析中…",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -729,15 +650,6 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
                             }
                         }
                     }
-                }
-            }
-            item {
-                SectionCard(title = "擷取文字") {
-                    Text(
-                        (current.rawText + "\n" + current.ocrText).trim().ifBlank { "（無文字）" },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
             item {
@@ -865,7 +777,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
     var watch by remember { mutableStateOf(prefs.snapKeyWatch) }
-    var museBridge by remember { mutableStateOf(prefs.museBridge) }
+    var analyzerMode by remember { mutableStateOf(prefs.analyzerMode) }
     var showGuide by remember { mutableStateOf(false) }
     val guideRotation by animateFloatAsState(
         targetValue = if (showGuide) 180f else 0f,
@@ -1029,23 +941,37 @@ fun SettingsScreen(onBack: () -> Unit) {
                 }
             }
 
-            // Muse 分析
+            // 分析方式（本機 AI / Muse 二選一）
             item {
-                SettingsSection("Muse 分析") {
-                    Text(
-                        "本機 AI 不可用時先用：OCR 文字經靜音通知傳俾 Muse 分析，結果自動寫返入記憶並分類。需要手機 Muse App 已配對並允許通知同步。",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp)
+                SettingsSection("分析方式") {
+                    ListItem(
+                        leadingContent = { TonalIcon(Icons.Filled.AutoAwesome) },
+                        headlineContent = { Text("本機 AI") },
+                        supportingContent = { Text("截圖只喺部機分析，唔會離開裝置") },
+                        trailingContent = {
+                            RadioButton(
+                                selected = analyzerMode == "local",
+                                onClick = null
+                            )
+                        },
+                        modifier = Modifier.clickable {
+                            analyzerMode = "local"
+                            prefs.analyzerMode = "local"
+                        }
                     )
                     ListItem(
                         leadingContent = { TonalIcon(Icons.Filled.Share) },
-                        headlineContent = { Text("傳送俾 Muse 分析") },
+                        headlineContent = { Text("Muse") },
+                        supportingContent = { Text("OCR 文字經通知傳俾 Muse，需要已配對 Muse App") },
                         trailingContent = {
-                            Switch(checked = museBridge, onCheckedChange = { v ->
-                                museBridge = v
-                                prefs.museBridge = v
-                            })
+                            RadioButton(
+                                selected = analyzerMode == "muse",
+                                onClick = null
+                            )
+                        },
+                        modifier = Modifier.clickable {
+                            analyzerMode = "muse"
+                            prefs.analyzerMode = "muse"
                         }
                     )
                 }

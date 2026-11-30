@@ -33,6 +33,9 @@ interface MemoryDao {
     @Query("SELECT * FROM memory_items WHERE id = :id")
     suspend fun getById(id: Long): MemoryItem?
 
+    @Query("SELECT * FROM memory_items WHERE id = :id")
+    fun observeById(id: Long): Flow<MemoryItem?>
+
     @Insert
     suspend fun insert(item: MemoryItem): Long
 

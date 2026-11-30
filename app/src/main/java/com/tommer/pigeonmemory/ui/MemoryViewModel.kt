@@ -9,6 +9,7 @@ import com.tommer.pigeonmemory.analysis.NanoAnalyzer
 import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import com.tommer.pigeonmemory.data.MemoryItem
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +38,8 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun currentCategories(): List<String> =
         repo.usedCategories()
+
+    fun observeItem(id: Long): Flow<MemoryItem?> = repo.observeById(id)
 
     fun delete(item: MemoryItem) = viewModelScope.launch { repo.delete(item) }
 

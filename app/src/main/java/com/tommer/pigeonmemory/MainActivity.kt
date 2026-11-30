@@ -1,8 +1,11 @@
 package com.tommer.pigeonmemory
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -14,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.core.content.ContextCompat
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -49,6 +53,10 @@ class MainActivity : ComponentActivity() {
             pendingCapture = false
         }
 
+    /** 一次性權限請求；fire-and-forget，唔阻 UI。 */
+    private val permissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+
     /** 請求螢幕擷取授權（MediaProjection）；captureAfter=true 時授權後即刻擷取。 */
     fun requestProjection(captureAfter: Boolean) {
         pendingCapture = captureAfter
@@ -58,6 +66,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestRuntimePermissionsIfNeeded()
         handleCaptureIntent(intent)
         setContent {
             PigeonTheme {
@@ -87,6 +96,24 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** 首次啟動主動請求 POST_NOTIFICATIONS（API 33+）同 READ_MEDIA_IMAGES；唔阻塞 UI。 */
+    private fun requestRuntimePermissionsIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val missing = mutableListOf<String>()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            missing += Manifest.permission.POST_NOTIFICATIONS
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_IMAGES)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            missing += Manifest.permission.READ_MEDIA_IMAGES
+        }
+        if (missing.isEmpty()) return
+        runCatching { permissionLauncher.launch(missing.toTypedArray()) }
     }
 
     override fun onResume() {
