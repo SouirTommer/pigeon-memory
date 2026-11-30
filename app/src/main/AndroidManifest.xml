@@ -19,7 +19,8 @@
 
     <application
         android:name=".PigeonApp"
-        android:allowBackup="true"
+        android:allowBackup="false"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:label="鴿子記憶倉"
         android:supportsRtl="true"
         android:theme="@style/Theme.PigeonMemory">
@@ -32,10 +33,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <intent-filter>
-                <action android:name="com.tommer.pigeonmemory.CAPTURE" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
+
         </activity>
 
         <activity
