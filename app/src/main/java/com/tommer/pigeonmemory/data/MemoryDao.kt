@@ -63,10 +63,10 @@ interface MemoryDao {
     suspend fun getStaleAnalyzing(cutoff: Long): List<MemoryItem>
 
     /** 已用緊嘅分類（連 AI 動態生成嘅）：俾分析 prompt 同篩選 chip 用。 */
-    @Query("SELECT DISTINCT category FROM memory_items WHERE status != 'pending'")
+    @Query("SELECT DISTINCT category FROM memory_items WHERE status != 'pending' AND category != '待分類'")
     suspend fun usedCategories(): List<String>
 
-    @Query("SELECT DISTINCT category FROM memory_items WHERE status != 'pending'")
+    @Query("SELECT DISTINCT category FROM memory_items WHERE status != 'pending' AND category != '待分類'")
     fun observeCategories(): Flow<List<String>>
 
     /** 已入倉條目用過嘅來源 App（俾「按 App 篩選」chip 用）。 */

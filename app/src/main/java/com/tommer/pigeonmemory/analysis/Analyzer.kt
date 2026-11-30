@@ -99,16 +99,11 @@ object LocalAnalyzer {
         val summary = lines.take(2).joinToString(" ").take(120)
             .ifBlank { "已擷取畫面，暫時未有文字內容。" }
 
-        val category = categoryKeywords.entries
-            .maxByOrNull { (_, kws) -> kws.count { text.contains(it, ignoreCase = true) } }
-            ?.takeIf { (_, kws) -> kws.any { text.contains(it, ignoreCase = true) } }
-            ?.key ?: "其他"
+        // 分類交俾 AI（Nano 補分析時決定）；本地規則唔估分類，暫定用「待分類」
+        val category = "待分類"
 
         val tags = mutableListOf<String>()
         if (sourceLabel.isNotBlank() && !sourceLabel.contains(".")) tags += sourceLabel
-        categoryKeywords[category]
-            ?.filter { kw -> kw.length >= 2 && kw.any { it.isLetter() } && text.contains(kw, ignoreCase = true) }
-            ?.take(3)?.let { tags += it }
 
         val urls = urlRegex.findAll(text).map { it.value }.distinct().take(5).toList()
         val phones = phoneRegex.findAll(text).map { it.value.trim() }.distinct().take(5).toList()
@@ -129,7 +124,7 @@ object LocalAnalyzer {
         return AnalysisResult(
             title = title,
             summary = summary,
-            category = if (category in knownCategories) category else "其他",
+            category = category,
             tags = tags.distinct().take(6),
             actionItems = actions.distinct(),
             entities = entities
