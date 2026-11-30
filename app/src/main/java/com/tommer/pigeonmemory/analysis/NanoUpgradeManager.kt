@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * AICore 擋背景呼叫：擷取嗰刻 Nano 用唔到，先用本地規則出暫定結果；
  * App 返到前景（MainActivity.onResume）就喺度逐則用 Nano 補分析升級。
- * 已用 Nano／Muse 分析嘅條目唔會再郁。
+ * 已用 Nano 分析嘅條目唔會再郁。
  */
 object NanoUpgradeManager {
     private const val TAG = "NanoUpgrade"

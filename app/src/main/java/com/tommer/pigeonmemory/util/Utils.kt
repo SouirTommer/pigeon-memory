@@ -32,16 +32,6 @@ class Prefs(context: Context) {
         get() = sp.getString("gemini_key", "") ?: ""
         set(v) = sp.edit().putString("gemini_key", v).apply()
 
-    var museBridge: Boolean
-        get() = sp.getBoolean("muse_bridge", false)
-        set(v) = sp.edit().putBoolean("muse_bridge", v).apply()
-
-    /** 分析方式二選一："local"（本機 AI）或 "muse"。預設沿用舊 muse_bridge 設定。 */
-    var analyzerMode: String
-        get() = sp.getString("analyzer_mode", null)
-            ?: if (sp.getBoolean("muse_bridge", false)) "muse" else "local"
-        set(v) = sp.edit().putString("analyzer_mode", v).apply()
-
     var debugKeys: Boolean
         get() = sp.getBoolean("debug_keys", false)
         set(v) = sp.edit().putBoolean("debug_keys", v).apply()

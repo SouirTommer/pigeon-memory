@@ -1146,7 +1146,6 @@ fun SettingsScreen(onBack: () -> Unit) {
     val prefs = remember { Prefs(context) }
     var watch by remember { mutableStateOf(prefs.snapKeyWatch) }
     var removeOriginal by remember { mutableStateOf(prefs.removeOriginalAfterAnalyze) }
-    var analyzerMode by remember { mutableStateOf(prefs.analyzerMode) }
     var showGuide by remember { mutableStateOf(false) }
     val guideRotation by animateFloatAsState(
         targetValue = if (showGuide) 180f else 0f,
@@ -1321,7 +1320,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                             FeatureStatus.AVAILABLE -> "可用：截圖會即時喺本機分析分類"
                             FeatureStatus.DOWNLOADABLE -> "支援但未下載模型"
                             FeatureStatus.DOWNLOADING -> "模型下載中"
-                            else -> "不可用：會自動改用 Muse／本地規則"
+                            else -> "不可用：會自動改用本地規則"
                         }
                     }
                     ListItem(
@@ -1362,42 +1361,6 @@ fun SettingsScreen(onBack: () -> Unit) {
                 }
             }
 
-            // 分析方式（本機 AI / Muse 二選一）
-            item {
-                SettingsSection("分析方式") {
-                    ListItem(
-                        leadingContent = { TonalIcon(Icons.Filled.AutoAwesome) },
-                        headlineContent = { Text("本機 AI") },
-                        supportingContent = { Text("截圖只喺部機分析，唔會離開裝置") },
-                        trailingContent = {
-                            RadioButton(
-                                selected = analyzerMode == "local",
-                                onClick = null
-                            )
-                        },
-                        modifier = Modifier.clickable {
-                            analyzerMode = "local"
-                            prefs.analyzerMode = "local"
-                        }
-                    )
-                    ListItem(
-                        leadingContent = { TonalIcon(Icons.Filled.Share) },
-                        headlineContent = { Text("Muse") },
-                        supportingContent = { Text("OCR 文字經通知傳俾 Muse，需要已配對 Muse App") },
-                        trailingContent = {
-                            RadioButton(
-                                selected = analyzerMode == "muse",
-                                onClick = null
-                            )
-                        },
-                        modifier = Modifier.clickable {
-                            analyzerMode = "muse"
-                            prefs.analyzerMode = "muse"
-                        }
-                    )
-                }
-            }
-
             // 私隱
             item {
                 SettingsSection("私隱") {
@@ -1406,8 +1369,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                         headlineContent = { Text("資料只留喺部機") },
                         supportingContent = {
                             Text(
-                                "所有截圖只存喺你部機，分析由本機 AI 做，圖片唔會離開部機；" +
-                                    "只有本機 AI 不可用時，先會將 OCR 文字經通知傳俾 Muse。" +
+                                "所有截圖只存喺你部機，分析由本機 AI 做，圖片唔會離開部機。" +
                                     "停用原記憶倉：設定 > Snap Key 改走，再喺應用程式管理停用「AI 記憶倉」（com.oplus.aimemory）。"
                             )
                         }

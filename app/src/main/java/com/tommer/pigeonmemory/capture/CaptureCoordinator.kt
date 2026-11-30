@@ -91,7 +91,7 @@ object CaptureCoordinator {
         scope.launch { analyzePending(context, itemId) }
     }
 
-    /** 用戶撳咗「分析」：OCR（需要時）-> 本機 AI -> 唔得先本地規則；Muse 橋接只係並行發通知，唔阻塞。 */
+    /** 用戶撳咗「分析」：OCR（需要時）-> 本機 AI -> 唔得先本地規則。 */
     suspend fun analyzePending(context: Context, itemId: Long) {
         val app = context.applicationContext as PigeonApp
         val item = app.repository.getById(itemId) ?: return
@@ -119,18 +119,6 @@ object CaptureCoordinator {
                 nanoResult != null -> {
                     applyResult(app, itemId, ocrText, nanoResult, "nano")
                     maybeShowDone(context, app, itemId, nanoResult.category)
-                    maybeShowPickupCode(context, app, itemId)
-                }
-                Prefs(context).analyzerMode == "muse" -> {
-                    // 橋接唔阻塞：發完通知即刻用本地規則出結果，唔會卡住「分析中」。
-                    // Muse 遲啲回覆時，MuseReplyReceiver 會按 id 覆寫升級（analyzer = muse）。
-                    LiveUpdateManager.showProgress(context, itemId, "Muse 正在分析圖片", 70, "分析中")
-                    val bridgeText = listOf(item.rawText, ocrText)
-                        .filter { it.isNotBlank() }.joinToString("\n")
-                    NotificationBridge.postForAnalysis(context, itemId, "截圖分析", bridgeText)
-                    val result = LocalAnalyzer.analyze(item.rawText, ocrText, item.sourceLabel)
-                    applyResult(app, itemId, ocrText, result, "local")
-                    maybeShowDone(context, app, itemId, result.category)
                     maybeShowPickupCode(context, app, itemId)
                 }
                 else -> {

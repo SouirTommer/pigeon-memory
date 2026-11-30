@@ -92,14 +92,6 @@
         </receiver>
 
         <receiver
-            android:name=".capture.MuseReplyReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="com.tommer.pigeonmemory.MUSE_REPLY" />
-            </intent-filter>
-        </receiver>
-
-        <receiver
             android:name=".capture.BootReceiver"
             android:exported="false">
             <intent-filter>

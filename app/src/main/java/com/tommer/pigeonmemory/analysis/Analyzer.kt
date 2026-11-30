@@ -19,8 +19,8 @@ data class AnalysisResult(
 
 /**
  * 分析器。
- * 主分析由 Muse 經通知橋接做（見 NotificationBridge）。
- * LocalAnalyzer：完全離線、規則式，只做 Muse 無回覆時嘅後備。
+ * 主分析由本機 AI（Nano）做。
+ * LocalAnalyzer：完全離線、規則式，只做本機 AI 不可用時嘅後備。
  */
 object LocalAnalyzer {
 

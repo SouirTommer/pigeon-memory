@@ -103,11 +103,6 @@ object LiveUpdateManager {
             shortText = shortText, ongoing = true)
     }
 
-    /** 等 Muse 分析期間顯示。 */
-    fun showAnalyzing(context: Context, itemId: Long, title: String) {
-        showProgress(context, itemId, "Muse 正在分析圖片", 85, "分析中")
-    }
-
     /** 分析完成：流體雲顯示已存入分類，4 秒後自動收起。 */
     fun showDone(context: Context, itemId: Long, category: String) {
         post(context, itemId, title = "已存入鴿子記憶倉", text = if (category == "待分類") "開 App 自動 AI 分析" else "分類：$category", progress = 100,
@@ -232,7 +227,7 @@ object LiveUpdateManager {
         nm.cancel(NOTIF_ID_CODE)
     }
 
-    /** Muse 分析寫返完成後收起。 */
+    /** 收起分析通知。 */
     fun finish(context: Context, itemId: Long) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.cancel(NOTIF_ID)
