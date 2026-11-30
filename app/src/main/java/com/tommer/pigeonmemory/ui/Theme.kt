@@ -3,7 +3,8 @@ package com.tommer.pigeonmemory.ui
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -18,7 +19,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// 跟 m3.material.io 指引：動態色彩優先，字體層級跟 M3 type scale，形狀用 M3 shape scale。
+// Material 3 Expressive（material3 1.4.0 官方庫）：MaterialExpressiveTheme + 彈性動效 MotionScheme.expressive()，
+// 動態色彩優先，字體層級跟 M3 type scale，形狀用 M3 shape scale。
 private val PigeonTypography = Typography(
     headlineSmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 24.sp, lineHeight = 32.sp),
     titleLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 28.sp),
@@ -71,8 +73,9 @@ fun PigeonTheme(
         darkTheme -> SeedDark
         else -> SeedLight
     }
-    MaterialTheme(
+    MaterialExpressiveTheme(
         colorScheme = colorScheme,
+        motionScheme = MotionScheme.expressive(),
         typography = PigeonTypography,
         shapes = PigeonShapes,
         content = content
