@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val ACTION_ANALYZE_PENDING = "com.tommer.pigeonmemory.ANALYZE_PENDING"
+        const val ACTION_OPEN_DETAIL = "com.tommer.pigeonmemory.OPEN_DETAIL"
         const val EXTRA_ITEM_ID = "item_id"
     }
 
@@ -155,6 +156,11 @@ class MainActivity : ComponentActivity() {
 
     /** 支援由 SnapKey Mapper 等工具以 intent 觸發擷取；START_WATCH 俾自動化測試啟動監聽服務。 */
     private fun handleCaptureIntent(intent: Intent?) {
+        if (intent?.action == ACTION_OPEN_DETAIL) {
+            val itemId = intent.getLongExtra(EXTRA_ITEM_ID, -1)
+            if (itemId > 0) pendingNavItemId = itemId
+            return
+        }
         if (intent?.action == ACTION_ANALYZE_PENDING) {
             val itemId = intent.getLongExtra(EXTRA_ITEM_ID, -1)
             if (itemId > 0) {

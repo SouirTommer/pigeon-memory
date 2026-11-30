@@ -106,7 +106,7 @@ object LiveUpdateManager {
     /** 分析完成：流體雲顯示已存入分類，唔自動收起，留到用戶撳入去或者劃走。 */
     fun showDone(context: Context, itemId: Long, category: String) {
         post(context, itemId, title = "已存入鴿子記憶倉", text = if (category == "待分類") "開 App 自動 AI 分析" else "分類：$category", progress = 100,
-            shortText = "已存入", ongoing = false)
+            shortText = "已存入", ongoing = false, openDetail = true)
     }
 
     /** 分析完成且偵測到行事曆活動：附「加入行事曆」掣，唔自動收起，等用戶撳。 */
@@ -231,7 +231,7 @@ object LiveUpdateManager {
 
     private fun post(
         context: Context, itemId: Long, title: String, text: String,
-        progress: Int, shortText: String, ongoing: Boolean
+        progress: Int, shortText: String, ongoing: Boolean, openDetail: Boolean = false
     ) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(
@@ -239,7 +239,12 @@ object LiveUpdateManager {
         )
         val openIntent = PendingIntent.getActivity(
             context, itemId.toInt(),
-            Intent(context, MainActivity::class.java),
+            Intent(context, MainActivity::class.java).apply {
+                if (openDetail) {
+                    action = MainActivity.ACTION_OPEN_DETAIL
+                    putExtra(MainActivity.EXTRA_ITEM_ID, itemId)
+                }
+            },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val builder = Notification.Builder(context, CHANNEL_ID)
@@ -250,6 +255,11 @@ object LiveUpdateManager {
             .setOngoing(ongoing)
             .setAutoCancel(!ongoing)
             .setOnlyAlertOnce(true)
+        if (openDetail) {
+            builder.addAction(
+                Notification.Action.Builder(null, "查看", openIntent).build()
+            )
+        }
         applyLiveUpdateStyle(builder, progress, shortText)
         try {
             nm.notify(NOTIF_ID, builder.build())

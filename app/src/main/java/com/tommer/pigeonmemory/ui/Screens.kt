@@ -610,14 +610,8 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
     var showDeleteDialog by remember { mutableStateOf(false) }
     Scaffold(
         topBar = {
-            LargeTopAppBar(
-                title = {
-                    Text(
-                        item?.title ?: "",
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
+            TopAppBar(
+                title = {},
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
