@@ -75,7 +75,7 @@ class SnapKeyService : Service() {
         }
         if (resultCode != 0 && data != null) {
             MediaProjectionCapture.init(applicationContext, resultCode, data)
-            if (intent.getBooleanExtra(EXTRA_CAPTURE_AFTER, false)) {
+            if (intent?.getBooleanExtra(EXTRA_CAPTURE_AFTER, false) == true) {
                 SnapKeyPressHandler.captureNow(applicationContext)
             }
         }
