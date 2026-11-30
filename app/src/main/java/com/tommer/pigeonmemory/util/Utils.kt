@@ -63,6 +63,11 @@ class Prefs(context: Context) {
     var lastTriggerDelaySec: Long
         get() = sp.getLong("last_trigger_delay_sec", -1L)
         set(v) = sp.edit().putLong("last_trigger_delay_sec", v).apply()
+
+    /** 分析完成後刪除圖庫原截圖（App 內副本保留）。預設關。 */
+    var removeOriginalAfterAnalyze: Boolean
+        get() = sp.getBoolean("remove_original_after_analyze", false)
+        set(v) = sp.edit().putBoolean("remove_original_after_analyze", v).apply()
 }
 
 /** 解析 "yyyy-MM-dd HH:mm" 成 epoch millis；解析唔到回 null。 */

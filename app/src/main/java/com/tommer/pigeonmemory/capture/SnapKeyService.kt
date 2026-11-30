@@ -126,7 +126,7 @@ class SnapKeyService : Service() {
         // 舊 channel 建立後重要性改唔到，所以用新 id，並刪走舊 channel
         nm?.deleteNotificationChannel("snapkey_watch")
         nm?.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Snap Key 監聽", NotificationManager.IMPORTANCE_MIN)
+            NotificationChannel(CHANNEL_ID, "截圖監聽", NotificationManager.IMPORTANCE_MIN)
         )
     }
 
@@ -137,8 +137,8 @@ class SnapKeyService : Service() {
             PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("鴿子記憶倉監聽緊 Snap Key")
-            .setContentText("Snap Key 截圖自動入倉，雙按開啟記憶倉")
+            .setContentTitle("鴿子記憶倉監聽緊截圖")
+            .setContentText("新截圖自動入倉，連續兩張開啟記憶倉")
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .setContentIntent(openIntent)
             .setOngoing(true)

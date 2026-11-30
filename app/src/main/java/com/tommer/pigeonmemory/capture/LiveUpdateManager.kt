@@ -33,8 +33,10 @@ object LiveUpdateManager {
     private const val NOTIF_ID_CODE = 3100
 
     /**
-     * 擷取完成、等用戶決定：流體雲／通知顯示「分析」同「捨棄」掣。
-     * 撳「分析」（或撳通知本身）喺背景做分析入庫，唔開 App；撳「捨棄」或劃走通知就刪走呢則擷取。
+     * 擷取完成、等用戶決定：流體雲／通知顯示「分析」同「取消」掣。
+     * 撳「分析」（或撳通知本身）喺背景做分析入庫，唔開 App；
+     * 撳「取消」、劃走通知，或者 10 秒內冇撳任何掣就會自動取消，刪走呢則擷取
+     * （只刪 App 內部待分析副本，相簿原圖唔受影響）。
      */
     fun showPending(context: Context, itemId: Long, sourceLabel: String) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
@@ -68,6 +70,7 @@ object LiveUpdateManager {
             .setDeleteIntent(discardPi)
             .setOngoing(true)
             .setAutoCancel(false)
+            .setTimeoutAfter(10_000)
             .addAction(
                 Notification.Action.Builder(
                     android.graphics.drawable.Icon.createWithResource(
@@ -81,13 +84,17 @@ object LiveUpdateManager {
                     android.graphics.drawable.Icon.createWithResource(
                         context, android.R.drawable.ic_menu_close_clear_cancel
                     ),
-                    "捨棄", discardPi
+                    "取消", discardPi
                 ).build()
             )
         applyLiveUpdateStyle(builder, 0, "待分析")
         try {
             nm.notify(NOTIF_ID, builder.build())
         } catch (e: SecurityException) { /* 未授權通知權限就跳過 */ }
+        // 10 秒內冇撳分析／取消就自動取消呢則擷取（receiver 只刪 status=pending，分析中／已完成唔受影響）
+        Handler(Looper.getMainLooper()).postDelayed({
+            try { discardPi.send() } catch (e: Exception) { /* ignore */ }
+        }, 10_000)
     }
 
     /** 分析進行中：流體雲顯示階段文字同進度。progress 0–100。 */

@@ -410,7 +410,7 @@ fun HomeScreen(
                         Text("未有記憶", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "撳 Snap Key 截圖，或者開快捷磚擷取，就會自動入倉。",
+                            "截圖（例如撳 Snap Key），或者開快捷磚擷取，就會自動入倉。",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -689,6 +689,18 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(24.dp))
                         )
+                    }
+                }
+            }
+            if (shot != null && File(shot).exists() && Prefs(context).removeOriginalAfterAnalyze) {
+                item {
+                    OutlinedButton(
+                        onClick = { saveScreenshotToGallery(context, shot) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("存回圖庫")
                     }
                 }
             }
@@ -1098,6 +1110,32 @@ private fun shareItem(context: Context, item: MemoryItem) {
     context.startActivity(Intent.createChooser(intent, "分享記憶"))
 }
 
+/** 將 App 私有截圖副本存返去圖庫（Pictures/Screenshots）。 */
+private fun saveScreenshotToGallery(context: Context, path: String) {
+    try {
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "pigeon_${System.currentTimeMillis()}.jpg")
+            put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Screenshots")
+            put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val uri = context.contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+        if (uri == null) {
+            Toast.makeText(context, "存回失敗", Toast.LENGTH_SHORT).show()
+            return
+        }
+        context.contentResolver.openOutputStream(uri)?.use { out ->
+            File(path).inputStream().use { input -> input.copyTo(out) }
+        }
+        values.clear()
+        values.put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
+        context.contentResolver.update(uri, values, null, null)
+        Toast.makeText(context, "已存回圖庫", Toast.LENGTH_SHORT).show()
+    } catch (e: Exception) {
+        Toast.makeText(context, "存回失敗：${e.message}", Toast.LENGTH_SHORT).show()
+    }
+}
+
 
 
 
@@ -1107,6 +1145,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
     var watch by remember { mutableStateOf(prefs.snapKeyWatch) }
+    var removeOriginal by remember { mutableStateOf(prefs.removeOriginalAfterAnalyze) }
     var analyzerMode by remember { mutableStateOf(prefs.analyzerMode) }
     var showGuide by remember { mutableStateOf(false) }
     val guideRotation by animateFloatAsState(
@@ -1197,13 +1236,35 @@ fun SettingsScreen(onBack: () -> Unit) {
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     ListItem(
-                        headlineContent = { Text("Snap Key 監聽") },
-                        supportingContent = { Text("原生 Snap Key 截圖後自動入倉（背景觸發，唔使常駐通知），雙按開啟記憶倉") },
+                        headlineContent = { Text("截圖監聽") },
+                        supportingContent = { Text("有新截圖就自動入倉（背景觸發，唔使常駐通知），連續兩張截圖開啟記憶倉") },
                         trailingContent = {
                             Switch(checked = watch, onCheckedChange = { v ->
                                 watch = v
                                 prefs.snapKeyWatch = v
                                 if (v) ScreenshotJobService.schedule(context) else ScreenshotJobService.cancel(context)
+                            })
+                        }
+                    )
+                    ListItem(
+                        headlineContent = { Text("分析後移除圖庫原圖") },
+                        supportingContent = { Text("分析完成後刪除圖庫原截圖，App 內副本會保留") },
+                        trailingContent = {
+                            Switch(checked = removeOriginal, onCheckedChange = { v ->
+                                removeOriginal = v
+                                prefs.removeOriginalAfterAnalyze = v
+                                if (v && android.os.Build.VERSION.SDK_INT >= 31 &&
+                                    !android.provider.MediaStore.canManageMedia(context)
+                                ) {
+                                    try {
+                                        context.startActivity(
+                                            Intent(
+                                                Settings.ACTION_REQUEST_MANAGE_MEDIA,
+                                                Uri.parse("package:" + context.packageName)
+                                            )
+                                        )
+                                    } catch (e: Exception) { }
+                                }
                             })
                         }
                     )
@@ -1240,7 +1301,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 GuideStep(1, "設定 > Snap Key，將原生 Snap Key 設為「截圖」，截圖會自動入倉。")
-                                GuideStep(2, "允許讀取相片（監聽新截圖需要），雙按 Snap Key 開啟記憶倉。")
+                                GuideStep(2, "允許讀取相片（監聽新截圖需要），連續影兩張截圖開啟記憶倉。")
                                 GuideStep(3, "快捷磚或 App 內擷取時，系統會即時彈出授權，擷取完即刻結束共享。")
                             }
                         }

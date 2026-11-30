@@ -22,7 +22,6 @@ class MemoryRepository(private val dao: MemoryDao) {
             if (subs.isEmpty()) cat else "$cat（細分類：${subs.joinToString("、")}）"
         }
     }
-```
 
     suspend fun getById(id: Long): MemoryItem? = dao.getById(id)
     fun observeById(id: Long): Flow<MemoryItem?> = dao.observeById(id)
