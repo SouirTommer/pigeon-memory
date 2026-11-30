@@ -55,3 +55,7 @@
 -dontwarn com.google.android.gms.internal.mlkit_**
 -dontwarn com.google.android.aicore.**
 -dontwarn com.google.android.apps.aicore.**
+
+# MediaPipe LLM Inference（JNI + 反射，R8 唔好剝走）
+-keep class com.google.mediapipe.** { *; }
+-dontwarn com.google.mediapipe.**

@@ -8,6 +8,7 @@ import android.os.Vibrator
 import android.widget.Toast
 import com.tommer.pigeonmemory.PigeonApp
 import com.tommer.pigeonmemory.analysis.LocalAnalyzer
+import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
 import com.tommer.pigeonmemory.analysis.NanoAnalyzer
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.util.OcrUtil
@@ -110,10 +111,20 @@ object CaptureCoordinator {
             // 分類完全動態：只餵實際用過嘅分類；一個都冇就交俾 AI 自己作
             val categories = app.repository.usedCategories()
             val nanoResult = NanoAnalyzer.analyze(item.rawText, ocrText, item.sourceLabel, categories)
+            // Nano 背景被 AICore 擋時，MediaPipe 本地模型接手（可背景行）
+            val mpResult = if (nanoResult == null && MediaPipeAnalyzer.isReady(context)) {
+                LiveUpdateManager.showProgress(context, itemId, "本地模型分析中", 80, "分析中")
+                MediaPipeAnalyzer.analyze(context, item.rawText, ocrText, item.sourceLabel, categories)
+            } else null
             when {
                 nanoResult != null -> {
                     applyResult(app, itemId, ocrText, nanoResult, "nano")
                     maybeShowDone(context, app, itemId, nanoResult.category)
+                    maybeShowPickupCode(context, app, itemId)
+                }
+                mpResult != null -> {
+                    applyResult(app, itemId, ocrText, mpResult, "mediapipe")
+                    maybeShowDone(context, app, itemId, mpResult.category)
                     maybeShowPickupCode(context, app, itemId)
                 }
                 Prefs(context).analyzerMode == "muse" -> {
