@@ -124,7 +124,7 @@ object MediaPipeAnalyzer {
             LlmInference.LlmInferenceOptions.builder()
                 .setModelPath(modelFile(context).absolutePath)
                 .setMaxTokens(1024)
-                .setMaxTopK(40)
+                .setMaxTopK(1)
                 .build()
         ).also { llm = it }
     }
