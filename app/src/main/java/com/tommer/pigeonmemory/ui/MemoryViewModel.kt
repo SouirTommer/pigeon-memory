@@ -61,6 +61,15 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
         CaptureCoordinator.saveText(getApplication<Application>(), trimmed, "隨手記")
     }
 
+    fun deleteAll(ids: List<Long>) = viewModelScope.launch {
+        LiveUpdateManager.dismissPickupCode(getApplication())
+        repo.deleteByIds(ids)
+    }
+
+    fun setPinnedAll(ids: List<Long>, pinned: Boolean) = viewModelScope.launch {
+        repo.setPinnedByIds(ids, pinned)
+    }
+
     fun togglePin(item: MemoryItem) = viewModelScope.launch {
         repo.update(item.copy(pinned = !item.pinned))
     }

@@ -44,6 +44,9 @@ import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
@@ -157,17 +160,73 @@ fun HomeScreen(onOpenItem: (Long) -> Unit, onOpenSettings: () -> Unit) {
     // 分類數量：由現有清單計（未篩選時即全量）
     val counts = remember(items) { items.groupingBy { it.category }.eachCount() }
 
+    // 長接多選模式
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var showDeleteSelectedDialog by remember { mutableStateOf(false) }
+    fun exitSelection() { selectionMode = false; selectedIds = emptySet() }
+
+    if (showDeleteSelectedDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteSelectedDialog = false },
+            title = { Text("刪除 ${selectedIds.size} 則記憶？") },
+            text = { Text("刪除後無法復原。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteSelectedDialog = false
+                    vm.deleteAll(selectedIds.toList())
+                    exitSelection()
+                }) { Text("刪除") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteSelectedDialog = false }) { Text("取消") }
+            }
+        )
+    }
+
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("鴿子記憶倉") },
-                actions = {
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = "設定")
+            if (selectionMode) {
+                TopAppBar(
+                    title = { Text("已選 ${selectedIds.size} 項") },
+                    navigationIcon = {
+                        IconButton(onClick = { exitSelection() }) {
+                            Icon(Icons.Filled.Close, contentDescription = "取消選取")
+                        }
+                    },
+                    actions = {
+                        IconButton(
+                            onClick = {
+                                vm.setPinnedAll(selectedIds.toList(), true)
+                                exitSelection()
+                            },
+                            enabled = selectedIds.isNotEmpty()
+                        ) {
+                            Icon(Icons.Filled.Star, contentDescription = "加入最愛")
+                        }
+                        IconButton(
+                            onClick = { showDeleteSelectedDialog = true },
+                            enabled = selectedIds.isNotEmpty()
+                        ) {
+                            Icon(
+                                Icons.Filled.Delete,
+                                contentDescription = "刪除所選",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
                     }
-                }
-            )
+                )
+            } else {
+                TopAppBar(
+                    title = { Text("鴿子記憶倉") },
+                    actions = {
+                        IconButton(onClick = onOpenSettings) {
+                            Icon(Icons.Filled.Settings, contentDescription = "設定")
+                        }
+                    }
+                )
+            }
         }
     ) { padding ->
         Column(modifier = Modifier.padding(padding).fillMaxSize()) {
@@ -325,7 +384,23 @@ fun HomeScreen(onOpenItem: (Long) -> Unit, onOpenSettings: () -> Unit) {
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
                     items(items, key = { it.id }) { item ->
-                        MemoryCard(item, onClick = { onOpenItem(item.id) })
+                        MemoryCard(
+                            item,
+                            selectionMode = selectionMode,
+                            selected = item.id in selectedIds,
+                            onClick = {
+                                if (selectionMode) {
+                                    selectedIds = if (item.id in selectedIds) selectedIds - item.id else selectedIds + item.id
+                                    if (selectedIds.isEmpty()) selectionMode = false
+                                } else {
+                                    onOpenItem(item.id)
+                                }
+                            },
+                            onLongClick = {
+                                selectionMode = true
+                                selectedIds = selectedIds + item.id
+                            }
+                        )
                     }
                 }
             }
@@ -333,23 +408,38 @@ fun HomeScreen(onOpenItem: (Long) -> Unit, onOpenSettings: () -> Unit) {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun MemoryCard(item: MemoryItem, onClick: () -> Unit) {
+private fun MemoryCard(
+    item: MemoryItem,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit = {}
+) {
     val context = LocalContext.current
     val actions = item.actionItems()
 
     Card(
-        onClick = onClick,
         shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
         ),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
             Row {
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (selectionMode) {
+                            Icon(
+                                if (selected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                                contentDescription = null,
+                                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(Modifier.size(8.dp))
+                        }
                         Text(
                             item.title,
                             style = MaterialTheme.typography.titleMedium,

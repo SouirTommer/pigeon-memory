@@ -46,6 +46,12 @@ interface MemoryDao {
     @Delete
     suspend fun delete(item: MemoryItem)
 
+    @Query("DELETE FROM memory_items WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
+
+    @Query("UPDATE memory_items SET pinned = :pinned WHERE id IN (:ids)")
+    suspend fun setPinnedByIds(ids: List<Long>, pinned: Boolean)
+
     @Query("SELECT COUNT(*) FROM memory_items")
     suspend fun count(): Int
 
