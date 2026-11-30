@@ -646,9 +646,10 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
                     }
                 }
             }
+            if (current.summary.isNotBlank()) {
             item {
                 SectionCard(title = "摘要", icon = Icons.Filled.AutoAwesome) {
-                    val summaryText = current.summary.ifBlank { "（無摘要）" }
+                    val summaryText = current.summary
                     val lines = summaryText.lines().map { it.trim() }.filter { it.isNotEmpty() }
                     if (lines.any { it.startsWith("•") }) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -663,6 +664,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
                         Text(summaryText, style = MaterialTheme.typography.bodyLarge)
                     }
                 }
+            }
             }
             if (codes.isNotEmpty() || otherEntities.isNotEmpty()) {
                 item {

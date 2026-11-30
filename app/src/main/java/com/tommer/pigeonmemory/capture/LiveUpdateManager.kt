@@ -103,7 +103,7 @@ object LiveUpdateManager {
 
     /** 分析完成：流體雲顯示已存入分類，4 秒後自動收起。 */
     fun showDone(context: Context, itemId: Long, category: String) {
-        post(context, itemId, title = "已存入鴿子記憶倉", text = "分類：$category", progress = 100,
+        post(context, itemId, title = "已存入鴿子記憶倉", text = if (category == "待分類") "開 App 自動 AI 分析" else "分類：$category", progress = 100,
             shortText = "已存入", ongoing = false)
         Handler(Looper.getMainLooper()).postDelayed({
             val nm = context.getSystemService(NotificationManager::class.java)

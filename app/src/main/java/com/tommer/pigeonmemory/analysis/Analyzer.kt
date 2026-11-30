@@ -96,8 +96,8 @@ object LocalAnalyzer {
         val title = lines.firstOrNull()?.take(40)
             ?: sourceLabel.ifBlank { "畫面擷取" }
 
-        val summary = lines.take(2).joinToString(" ").take(120)
-            .ifBlank { "已擷取畫面，暫時未有文字內容。" }
+        // 唔出暫定摘要：摘要交俾 AI（Nano 補分析）寫，本地只留標題同代碼
+        val summary = ""
 
         // 分類交俾 AI（Nano 補分析時決定）；本地規則唔估分類，暫定用「待分類」
         val category = "待分類"
@@ -110,16 +110,12 @@ object LocalAnalyzer {
         val dates = dateRegex.findAll(text).map { it.value }.distinct().take(5).toList()
         val amounts = moneyRegex.findAll(text).map { it.value }.distinct().take(5).toList()
 
+        // 本地只抽代碼（俾取餐／取件常駐通知用）；其餘實體交俾 AI
         val entities = mapOf(
-            "urls" to urls,
-            "phones" to phones,
-            "dates" to dates,
-            "amounts" to amounts,
             "codes" to extractCodes(text, urls, phones, dates, amounts)
         ).filterValues { it.isNotEmpty() }
 
         val actions = mutableListOf<String>()
-        if ((text.contains("到期") || text.contains("繳費")) && dateRegex.containsMatchIn(text)) actions += "留意到期日／繳費"
 
         return AnalysisResult(
             title = title,
