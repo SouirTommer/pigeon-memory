@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
 import com.tommer.pigeonmemory.analysis.NanoAnalyzer
 import kotlinx.coroutines.launch
@@ -427,7 +428,22 @@ fun SettingsScreen(onBack: () -> Unit) {
                         scope.launch {
                             nanoStatus = "下載中…"
                             try {
-                                NanoAnalyzer.download().collect { }
+                                NanoAnalyzer.download().collect { st ->
+                                    when (st) {
+                                        is DownloadStatus.DownloadProgress -> {
+                                            val total = st.totalBytesToDownload
+                                            nanoStatus = if (total > 0) {
+                                                val pct = (st.bytesDownloaded * 100 / total).toInt()
+                                                "下載中 $pct%（${st.bytesDownloaded / 1048576} / ${total / 1048576} MB）"
+                                            } else {
+                                                "下載中（已下載 ${st.bytesDownloaded / 1048576} MB）"
+                                            }
+                                        }
+                                        is DownloadStatus.DownloadCompleted -> nanoStatus = "下載完成，檢查中…"
+                                        is DownloadStatus.DownloadFailed -> nanoStatus = "下載失敗，請再試"
+                                        else -> { /* DownloadStarted */ }
+                                    }
+                                }
                                 nanoCode = NanoAnalyzer.status()
                                 nanoStatus = if (nanoCode == FeatureStatus.AVAILABLE) {
                                     "可用：截圖會即時喺本機分析分類"

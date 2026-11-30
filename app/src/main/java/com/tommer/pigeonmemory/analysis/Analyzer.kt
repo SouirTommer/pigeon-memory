@@ -1,5 +1,6 @@
 package com.tommer.pigeonmemory.analysis
 
+import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.prompt.Generation
 import com.tommer.pigeonmemory.data.Categories
@@ -96,7 +97,7 @@ object NanoAnalyzer {
         FeatureStatus.UNAVAILABLE
     }
 
-    fun download(): Flow<*> = Generation.getClient().download()
+    fun download(): Flow<DownloadStatus> = Generation.getClient().download()
 
     suspend fun analyze(rawText: String, ocrText: String, sourceLabel: String): AnalysisResult? {
         val text = listOf(rawText, ocrText).filter { it.isNotBlank() }
