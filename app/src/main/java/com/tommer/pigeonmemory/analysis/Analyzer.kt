@@ -1,6 +1,6 @@
 package com.tommer.pigeonmemory.analysis
 
-import com.google.mlkit.genai.prompt.FeatureStatus
+import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.prompt.Generation
 import com.tommer.pigeonmemory.data.Categories
 import kotlinx.coroutines.flow.Flow
@@ -106,7 +106,7 @@ object NanoAnalyzer {
             val model = Generation.getClient()
             if (model.checkStatus() != FeatureStatus.AVAILABLE) return null
             val response = model.generateContent(buildPrompt(text, sourceLabel))
-            val raw = response.text ?: return null
+            val raw = response.candidates.firstOrNull()?.text ?: return null
             parse(raw)
         } catch (e: Exception) {
             // 背景被 AICore 擋、配額、模型未就緒等一律回 null 交後備

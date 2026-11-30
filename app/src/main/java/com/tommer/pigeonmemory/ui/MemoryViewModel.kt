@@ -4,10 +4,9 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tommer.pigeonmemory.PigeonApp
-import com.tommer.pigeonmemory.analysis.GeminiAnalyzer
 import com.tommer.pigeonmemory.analysis.LocalAnalyzer
+import com.tommer.pigeonmemory.analysis.NanoAnalyzer
 import com.tommer.pigeonmemory.data.MemoryItem
-import com.tommer.pigeonmemory.util.Prefs
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -41,11 +40,8 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun reanalyze(item: MemoryItem) = viewModelScope.launch {
-        val prefs = Prefs(getApplication())
-        val gemini = if (prefs.useGemini && prefs.geminiKey.isNotBlank()) {
-            GeminiAnalyzer.analyze(prefs.geminiKey, item.rawText, item.ocrText, item.sourceLabel)
-        } else null
-        val result = gemini ?: LocalAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel)
+        val nano = NanoAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel)
+        val result = nano ?: LocalAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel)
         repo.update(
             item.copy(
                 title = result.title,
@@ -54,7 +50,8 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
                 tagsCsv = result.tags.joinToString(","),
                 entitiesJson = JSONObject(result.entities).toString(),
                 actionItemsCsv = result.actionItems.joinToString("\n"),
-                analyzer = if (gemini != null) "gemini" else "local"
+                status = "done",
+                analyzer = if (nano != null) "nano" else "local"
             )
         )
     }
