@@ -1497,7 +1497,8 @@ fun SettingsScreen(onBack: () -> Unit) {
                         is MediaPipeAnalyzer.DownloadState.Downloading ->
                             "下載中 ${st.percent}%（${st.downloadedMb}/${st.totalMb} MB）"
                         is MediaPipeAnalyzer.DownloadState.Error -> "下載失敗：${st.message}"
-                        else -> if (mpReady) "已就緒（Gemma 4 E4B，約 3.7GB，可直接讀截圖）"
+                        else -> if (mpReady) "已就緒（Gemma 4 E4B，可直接讀截圖）"
+                                else if (MediaPipeAnalyzer.modelSizeMb(context) > 0) "模型檔案不完整（${MediaPipeAnalyzer.modelSizeMb(context)} MB），請刪除後重新下載"
                                 else "未下載（約 3.7GB，下載後背景分析唔使等開 App）"
                     }
                     ListItem(

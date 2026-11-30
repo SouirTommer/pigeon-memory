@@ -35,10 +35,11 @@ object MediaPipeAnalyzer {
         "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it.litertlm"
 
     private const val MODEL_FILE_NAME = "gemma-4-E4B-it.litertlm"
+    private const val MODEL_SIZE_BYTES = 3_659_530_240L
     private const val OLD_MODEL_FILE_NAME = "qwen2.5-1.5b-instruct-q8.task"
     private const val TAG = "MediaPipeAnalyzer"
     private const val MAX_NUM_TOKENS = 4096
-    private const val MAX_IMAGE_PIXELS = 2_400_000L
+    private const val MAX_IMAGE_PIXELS = 1_200_000L
 
     private const val SYSTEM_INSTRUCTION = "你係一個個人記憶整理助手，只輸出 JSON，唔好加任何解釋。"
 
@@ -63,7 +64,12 @@ object MediaPipeAnalyzer {
 
     fun isReady(context: Context): Boolean {
         val f = modelFile(context)
-        return f.exists() && f.length() > 3_000_000_000L
+        return f.exists() && f.length() == MODEL_SIZE_BYTES
+    }
+
+    fun modelSizeMb(context: Context): Long {
+        val f = modelFile(context)
+        return if (f.exists()) f.length() / (1024L * 1024L) else 0L
     }
 
     suspend fun download(context: Context): Boolean = withContext(Dispatchers.IO) {
@@ -113,6 +119,9 @@ object MediaPipeAnalyzer {
                 }
             }
 
+            if (tmp.length() != MODEL_SIZE_BYTES) {
+                throw IOException("模型檔案大小不符：${tmp.length()} / $MODEL_SIZE_BYTES")
+            }
             if (target.exists()) target.delete()
             if (!tmp.renameTo(target)) {
                 tmp.copyTo(target, overwrite = true)
@@ -234,8 +243,13 @@ object MediaPipeAnalyzer {
                     return@withTimeoutOrNull null
                 }
                 try {
-                    getOrCreateEngine(context).createConversation(config).use { conversation ->
-                        conversation.sendMessage(contents)
+                    val eng = getOrCreateEngine(context)
+                    Log.d(TAG, "Engine ready, creating conversation")
+                    eng.createConversation(config).use { conversation ->
+                        Log.d(TAG, "Conversation created, sending message")
+                        val resp = conversation.sendMessage(contents)
+                        Log.d(TAG, "sendMessage returned")
+                        resp
                     }
                 } finally {
                     lock.unlock()
@@ -251,6 +265,7 @@ object MediaPipeAnalyzer {
             val response = message.contents.contents
                 .filterIsInstance<Content.Text>()
                 .joinToString("") { it.text }
+            Log.d(TAG, "Response chars=${response.length}")
 
             NanoAnalyzer.parse(response)
         } catch (e: Exception) {
