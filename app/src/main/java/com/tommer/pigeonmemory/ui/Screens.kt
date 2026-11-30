@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.ContentCopy
@@ -221,7 +222,7 @@ fun HomeScreen(onOpenItem: (Long) -> Unit, onOpenSettings: () -> Unit) {
                         FilterChip(
                             selected = selected,
                             onClick = { vm.appFilter.value = app },
-                            label = { Text(if (app == "全部") "全部 App" else app) },
+                            label = { Text(if (app == "全部") "全部 App" else displaySourceLabel(context, app)) },
                             leadingIcon = if (selected) {
                                 { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
                             } else null,
@@ -334,6 +335,7 @@ fun HomeScreen(onOpenItem: (Long) -> Unit, onOpenSettings: () -> Unit) {
 
 @Composable
 private fun MemoryCard(item: MemoryItem, onClick: () -> Unit) {
+    val context = LocalContext.current
     val actions = item.actionItems()
 
     Card(
@@ -410,7 +412,7 @@ private fun MemoryCard(item: MemoryItem, onClick: () -> Unit) {
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            item.sourceLabel,
+                            displaySourceLabel(context, item),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -466,18 +468,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     var showCategoryPicker by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
-    var showAskDialog by remember { mutableStateOf(false) }
-
     Scaffold(
-        floatingActionButton = {
-            item?.let {
-                ExtendedFloatingActionButton(
-                    onClick = { showAskDialog = true },
-                    icon = { Icon(Icons.Filled.AutoAwesome, contentDescription = null) },
-                    text = { Text("提問記憶內容") }
-                )
-            }
-        },
         topBar = {
             TopAppBar(
                 title = {
@@ -556,30 +547,6 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
                 }
             )
         }
-        if (showAskDialog) {
-            var question by remember { mutableStateOf("") }
-            AlertDialog(
-                onDismissRequest = { showAskDialog = false },
-                title = { Text("提問記憶內容") },
-                text = {
-                    OutlinedTextField(
-                        value = question,
-                        onValueChange = { question = it },
-                        label = { Text("想問咩？") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        showAskDialog = false
-                        shareQuestionToMuse(context, current, question)
-                    }) { Text("問 Muse") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showAskDialog = false }) { Text("取消") }
-                }
-            )
-        }
         val shot = current.screenshotPath
         val entities = parseEntities(current.entitiesJson)
         val codes = entities.firstOrNull { it.first == "代碼" }?.second.orEmpty()
@@ -638,16 +605,14 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
                             FilterChip(
                                 selected = showCategoryPicker,
                                 onClick = { showCategoryPicker = !showCategoryPicker },
-                                label = { Text(current.category) },
-                                leadingIcon = if (current.category.isNotBlank()) {
-                                    {
-                                        Icon(
-                                            Icons.Filled.Check,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                } else null
+                                label = { Text("分類：${current.category}") },
+                                trailingIcon = {
+                                    Icon(
+                                        Icons.Filled.ArrowDropDown,
+                                        contentDescription = "更改分類",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             )
                         }
                     }
@@ -805,7 +770,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
                     }
                 }
             }
-            if (current.tags().isNotEmpty()) {
+            if (current.tags().filter { it != current.category }.isNotEmpty()) {
                 item {
                     Column {
                         Text(
@@ -815,7 +780,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
                         )
                         Spacer(Modifier.height(8.dp))
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(current.tags()) { tag ->
+                            items(current.tags().filter { it != current.category }) { tag ->
                                 SuggestionChip(onClick = {}, label = { Text(tag) })
                             }
                         }
@@ -877,7 +842,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth()
                 )
             }
-            item { Spacer(Modifier.height(88.dp)) }
+            item { Spacer(Modifier.height(24.dp)) }
         }
     }
 }
@@ -926,14 +891,18 @@ private fun analyzerLabel(analyzer: String): String = when (analyzer) {
 }
 
 /** 來源顯示名：舊資料可能存咗 package 名，顯示時即時 resolve 成 app 名。 */
+private fun displaySourceLabel(context: Context, rawLabel: String): String {
+    if (rawLabel.isBlank() || !rawLabel.contains(".")) return rawLabel
+    return try {
+        val pm = context.packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(rawLabel, 0)).toString()
+    } catch (e: Exception) { rawLabel }
+}
+
 private fun displaySourceLabel(context: Context, item: MemoryItem): String {
     val label = item.sourceLabel
     if (label.isBlank() || !label.contains(".")) return label
-    val pkg = item.sourcePackage.ifBlank { label }
-    return try {
-        val pm = context.packageManager
-        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
-    } catch (e: Exception) { label }
+    return displaySourceLabel(context, item.sourcePackage.ifBlank { label })
 }
 
 private fun parseEntities(json: String): List<Pair<String, List<String>>> {
@@ -975,16 +944,6 @@ private fun shareToMuse(context: Context, item: MemoryItem) {
     context.startActivity(Intent.createChooser(intent, "分享俾 Muse"))
 }
 
-private fun shareQuestionToMuse(context: Context, item: MemoryItem, question: String) {
-    val text = buildString {
-        append("關於呢個記憶，我想問：$question\n\n標題：${item.title}\n摘要：${item.summary}\n分類：${item.category}\n\n擷取文字：\n${item.rawText}\n${item.ocrText}")
-    }
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, text)
-    }
-    context.startActivity(Intent.createChooser(intent, "提問記憶內容"))
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

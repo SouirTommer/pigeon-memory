@@ -26,7 +26,9 @@ object NanoUpgradeManager {
             // 分類完全動態：只餵實際用過嘅分類俾 Nano
             val categories = app.repository.usedCategories()
             for (item in pending) {
-                val result = NanoAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel, categories)
+                val bmp = item.screenshotPath?.let { android.graphics.BitmapFactory.decodeFile(it) }
+                val result = (bmp?.let { NanoAnalyzer.analyzeImage(it, item.sourceLabel, categories) }
+                    ?: NanoAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel, categories))
                     ?: continue
                 app.repository.update(
                     item.copy(

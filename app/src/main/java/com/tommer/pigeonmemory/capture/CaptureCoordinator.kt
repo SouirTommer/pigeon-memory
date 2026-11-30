@@ -100,16 +100,21 @@ object CaptureCoordinator {
             app.repository.update(item.copy(status = "analyzing"))
 
             var ocrText = item.ocrText
-            if (ocrText.isBlank() && item.rawText.length < 40 && item.screenshotPath != null) {
+            var bmp: android.graphics.Bitmap? = null
+            if (item.screenshotPath != null) {
+                bmp = BitmapFactory.decodeFile(item.screenshotPath)
+            }
+            if (ocrText.isBlank() && item.rawText.length < 40 && bmp != null) {
                 LiveUpdateManager.showProgress(context, itemId, "辨識文字中", 35, "分析中")
-                val bmp = BitmapFactory.decodeFile(item.screenshotPath)
-                if (bmp != null) ocrText = OcrUtil.recognize(bmp)
+                ocrText = OcrUtil.recognize(bmp)
             }
 
             LiveUpdateManager.showProgress(context, itemId, "本機 AI 分析中", 75, "分析中")
             // 分類完全動態：只餵實際用過嘅分類；一個都冇就交俾 AI 自己作
             val categories = app.repository.usedCategories()
-            val nanoResult = NanoAnalyzer.analyze(item.rawText, ocrText, item.sourceLabel, categories)
+            // 直接俾圖 Nano 睇，唔經 OCR；唔得先用 OCR 文字版
+            val nanoResult = (bmp?.let { NanoAnalyzer.analyzeImage(it, item.sourceLabel, categories) })
+                ?: NanoAnalyzer.analyze(item.rawText, ocrText, item.sourceLabel, categories)
             when {
                 nanoResult != null -> {
                     applyResult(app, itemId, ocrText, nanoResult, "nano")

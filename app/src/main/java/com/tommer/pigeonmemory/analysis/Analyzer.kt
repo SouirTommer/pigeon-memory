@@ -106,7 +106,8 @@ object LocalAnalyzer {
 
         val tags = mutableListOf<String>()
         if (sourceLabel.isNotBlank() && !sourceLabel.contains(".")) tags += sourceLabel
-        categoryKeywords[category]?.filter { text.contains(it, ignoreCase = true) }
+        categoryKeywords[category]
+            ?.filter { kw -> kw.length >= 2 && kw.any { it.isLetter() } && text.contains(kw, ignoreCase = true) }
             ?.take(3)?.let { tags += it }
 
         val urls = urlRegex.findAll(text).map { it.value }.distinct().take(5).toList()
@@ -175,6 +176,66 @@ object NanoAnalyzer {
             android.util.Log.e(TAG, "Nano analyze failed", e)
             null
         }
+    }
+
+    /**
+     * 直接俾圖 Nano 分析（唔經 OCR）：截圖縮到最長邊 1024 先送，避免超出模型限制。
+     * 失敗／背景被擋回 null，交返文字版 analyze／本地規則。
+     */
+    suspend fun analyzeImage(
+        bitmap: android.graphics.Bitmap, sourceLabel: String,
+        categories: List<String> = emptyList()
+    ): AnalysisResult? {
+        return try {
+            val model = Generation.getClient()
+            val status = model.checkStatus()
+            if (status != FeatureStatus.AVAILABLE) {
+                android.util.Log.w(TAG, "Nano not available at analyzeImage time, status=$status")
+                return null
+            }
+            val scaled = scaleDown(bitmap, 1024)
+            val content = com.google.mlkit.genai.prompt.Content.Builder()
+                .image(scaled)
+                .text(buildImagePrompt(sourceLabel, categories))
+                .build()
+            val request = com.google.mlkit.genai.prompt.GenerateContentRequest.Builder(listOf(content)).build()
+            val response = model.generateContent(request)
+            val raw = response.candidates.firstOrNull()?.text ?: return null
+            parse(raw)
+        } catch (e: Exception) {
+            android.util.Log.e(TAG, "Nano analyzeImage failed", e)
+            null
+        }
+    }
+
+    private fun scaleDown(bitmap: android.graphics.Bitmap, maxDim: Int): android.graphics.Bitmap {
+        val w = bitmap.width; val h = bitmap.height
+        val longest = maxOf(w, h)
+        if (longest <= maxDim) return bitmap
+        val ratio = maxDim.toFloat() / longest
+        return android.graphics.Bitmap.createScaledBitmap(
+            bitmap, (w * ratio).toInt().coerceAtLeast(1), (h * ratio).toInt().coerceAtLeast(1), true
+        )
+    }
+
+    internal fun buildImagePrompt(sourceLabel: String, categories: List<String>): String {
+        val categoryInstruction = if (categories.isEmpty()) {
+            "睇內容作一個貼切嘅短分類名（4字內）"
+        } else {
+            "從現有分類揀最啱嘅一個：${categories.joinToString("、")}；全部都唔啱先作一個新分類名（4字內），唔好亂開新分類"
+        }
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd（EEEE）", java.util.Locale.CHINESE).format(java.util.Date())
+        return """
+        你係一個個人記憶整理助手。今日係 $today。用戶截咗一張圖（來源 App 係「$sourceLabel」），請直接閱讀圖片內容，整理成結構化記憶。只可以根據圖片入面睇到嘅內容，唔准估、唔准用常識補完。
+        用繁體中文回覆，只輸出一個 JSON 物件，唔好加任何解釋或 markdown：
+        {"title":"一句短標題（20字內）","summary":"用 • 逐點列出重點，每點一行，格式「• 標籤：內容」（例如 • 預約時間：11月19日 18:00）；只列圖片有寫嘅重點，冇寫嘅唔好作；最多6點","category":"$categoryInstruction","eventTime":"yyyy-MM-dd HH:mm（只限圖片明確寫出嘅預約／活動／會議日期時間；優惠期、推廣活動、航班日期唔算；冇明確日期時間就空字串，絕對唔准用今日日期充數）","tags":["最多5個標籤"],"actionItems":["只放圖片明確要求用戶跟進嘅事項（例如要回覆、要喺期限前付款或報名）；冇明確要求就空陣列，唔好作"],"entities":{"dates":[],"amounts":[],"places":[],"people":[],"phones":[],"codes":[]}}
+        entities 鐵律：dates／amounts／places／people／phones／codes 只可以放圖片裡面明確寫出嚟嘅項目；圖片冇明確寫到就一定要留空陣列 []，絕對唔准估、唔准推斷、唔准用常識補完，寧缺勿濫。
+        dates 只放有數字嘅日期（例如 11月19日、2026-11-19），唔好放「聽日」「今日」「下星期」呢類相對詞。
+        amounts 只放有貨幣符號嘅金額（例如 HK$100、$50、80蚊），冇符號嘅數字唔算金額。
+        places 只放具體地址、店名或場地名；城市名、國家名、航線起訖地（例如香港、首爾）唔算 places。冇寫具體地點 → places 留空。
+        people 只放明確寫出嘅人名；phones 只放明確寫出嘅電話號碼。摘要提到某店／平台都唔等於 places 有嘢，一切以圖片本身為準。
+        codes 只放圖片明確標示為代碼嘅字串（附近有「碼」「編號」「code」「coupon」「promo」等字眼），逐個照原文照抄，唔好改寫、唔好合併、唔好漏；冇明確標示就留空陣列。
+        """.trimIndent()
     }
 
     internal fun buildPrompt(text: String, sourceLabel: String, categories: List<String>): String {

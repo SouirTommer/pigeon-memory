@@ -266,22 +266,10 @@ object LiveUpdateManager {
             val segmentClass = Class.forName("android.app.Notification\$ProgressStyle\$Segment")
             val segCtor = segmentClass.getDeclaredConstructor(Int::class.javaPrimitiveType)
             val setColor = segmentClass.getMethod("setColor", Int::class.javaPrimitiveType)
-            val segments = (1..4).map {
-                val seg = segCtor.newInstance(25)
-                setColor.invoke(seg, Color.parseColor("#3F7CAC"))
-                seg
-            }
+            val segments = listOf(segCtor.newInstance(100).also {
+                setColor.invoke(it, Color.parseColor("#3F7CAC"))
+            })
             styleClass.getMethod("setProgressSegments", List::class.java).invoke(style, segments)
-
-            val pointClass = Class.forName("android.app.Notification\$ProgressStyle\$Point")
-            val pointCtor = pointClass.getDeclaredConstructor(Int::class.javaPrimitiveType)
-            val pointSetColor = pointClass.getMethod("setColor", Int::class.javaPrimitiveType)
-            val points = listOf(25, 50, 75).map {
-                val p = pointCtor.newInstance(it)
-                pointSetColor.invoke(p, Color.parseColor("#3F7CAC"))
-                p
-            }
-            styleClass.getMethod("setProgressPoints", List::class.java).invoke(style, points)
             styleClass.getMethod("setProgress", Int::class.javaPrimitiveType).invoke(style, progress)
             styleClass.getMethod("setStyledByProgress", Boolean::class.javaPrimitiveType)
                 .invoke(style, true)

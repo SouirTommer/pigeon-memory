@@ -76,7 +76,9 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
     fun reanalyze(item: MemoryItem) = viewModelScope.launch {
         // 先標記分析中，詳情頁即刻有進度顯示，唔好撳完冇反應
         repo.update(item.copy(status = "analyzing"))
-        val nano = NanoAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel, currentCategories())
+        val bmp = item.screenshotPath?.let { android.graphics.BitmapFactory.decodeFile(it) }
+        val nano = (bmp?.let { NanoAnalyzer.analyzeImage(it, item.sourceLabel, currentCategories()) }
+            ?: NanoAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel, currentCategories()))
         val result = nano ?: LocalAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel)
         repo.update(
             item.copy(
