@@ -17,6 +17,7 @@ interface MemoryDao {
         SELECT * FROM memory_items
         WHERE status != 'pending'
         AND (:category = '全部' OR category = :category)
+        AND (:sourceLabel = '全部' OR sourceLabel = :sourceLabel)
         AND (:query = '' OR title LIKE '%' || :query || '%'
              OR summary LIKE '%' || :query || '%'
              OR rawText LIKE '%' || :query || '%'
@@ -28,7 +29,7 @@ interface MemoryDao {
         ORDER BY pinned DESC, createdAt DESC
         """
     )
-    fun observeFiltered(category: String, query: String): Flow<List<MemoryItem>>
+    fun observeFiltered(category: String, query: String, sourceLabel: String): Flow<List<MemoryItem>>
 
     @Query("SELECT * FROM memory_items WHERE id = :id")
     suspend fun getById(id: Long): MemoryItem?
@@ -67,6 +68,10 @@ interface MemoryDao {
 
     @Query("SELECT DISTINCT category FROM memory_items WHERE status != 'pending'")
     fun observeCategories(): Flow<List<String>>
+
+    /** 已入倉條目用過嘅來源 App（俾「按 App 篩選」chip 用）。 */
+    @Query("SELECT DISTINCT sourceLabel FROM memory_items WHERE status != 'pending' AND sourceLabel != '' ORDER BY sourceLabel")
+    fun observeSourceLabels(): Flow<List<String>>
 
     /** 已分析完成但圖庫原圖仲未刪到嘅條目（等授權 MANAGE_MEDIA 後清）。 */
     @Query("SELECT * FROM memory_items WHERE status = 'done' AND sourceUri IS NOT NULL AND sourceUri != ''")

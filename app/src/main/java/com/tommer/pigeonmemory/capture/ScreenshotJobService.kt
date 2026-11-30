@@ -1,0 +1,79 @@
+package com.tommer.pigeonmemory.capture
+
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
+import android.content.ComponentName
+import android.content.Context
+import android.provider.MediaStore
+import com.tommer.pigeonmemory.util.Prefs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+
+/**
+ * 用 JobScheduler content trigger 監聽 MediaStore 新截圖（無常駐通知）。
+ * 系統喺 MediaStore 有變化時叫醒 App，檢查一次，再重新排程自己。
+ */
+class ScreenshotJobService : JobService() {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    companion object {
+        const val JOB_ID = 4001
+
+        fun schedule(context: Context) {
+            val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
+            val component = ComponentName(context, ScreenshotJobService::class.java)
+            val info = JobInfo.Builder(JOB_ID, component)
+                .addTriggerContentUri(
+                    JobInfo.TriggerContentUri(
+                        MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                        JobInfo.TriggerContentUri.FLAG_NOTIFY_FOR_DESCENDANTS
+                    )
+                )
+                .setTriggerContentUpdateDelay(1000L)
+                .setTriggerContentMaxDelay(5000L)
+                .build()
+            try {
+                scheduler.schedule(info)
+            } catch (e: Exception) {
+                // 排程失敗唔好 crash
+            }
+        }
+
+        fun cancel(context: Context) {
+            context.getSystemService(JobScheduler::class.java)?.cancel(JOB_ID)
+        }
+    }
+
+    override fun onStartJob(params: JobParameters): Boolean {
+        scope.launch {
+            try {
+                val prefs = Prefs(applicationContext)
+                val watcher = ScreenshotWatcher(applicationContext)
+                if (prefs.lastScreenshotId == 0L) {
+                    // 第一次：記低現有最新 id，唔好將舊截圖全部入倉
+                    prefs.lastScreenshotId = watcher.latestScreenshotId()
+                }
+                watcher.checkLatest()
+            } catch (e: Exception) {
+                // 查詢失敗／權限未授予：靜默等下一次觸發
+            } finally {
+                schedule(applicationContext)
+                jobFinished(params, false)
+            }
+        }
+        return true
+    }
+
+    override fun onStopJob(params: JobParameters): Boolean = true
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+}

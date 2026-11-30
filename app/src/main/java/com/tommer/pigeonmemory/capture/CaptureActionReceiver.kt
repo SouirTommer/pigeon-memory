@@ -24,6 +24,8 @@ class CaptureActionReceiver : BroadcastReceiver() {
                         try { SnapKeyService.start(context) } catch (_: Exception) {}
                         CaptureCoordinator.analyzePending(context, itemId)
                     } finally {
+                        // 分析完即刻收服務，前景通知唔會長駐
+                        try { SnapKeyService.stop(context) } catch (_: Exception) {}
                         pending.finish()
                     }
                 }

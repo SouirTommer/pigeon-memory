@@ -41,7 +41,7 @@ class ShareReceiverActivity : Activity() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED && Prefs(context).snapKeyWatch) {
-            SnapKeyService.start(context)
+            ScreenshotJobService.schedule(context)
         }
     }
 }

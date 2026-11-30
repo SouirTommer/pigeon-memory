@@ -83,6 +83,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
@@ -99,11 +100,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
@@ -112,7 +116,8 @@ import kotlinx.coroutines.launch
 import coil.compose.AsyncImage
 import com.tommer.pigeonmemory.PigeonApp
 import com.tommer.pigeonmemory.capture.CaptureCoordinator
-import com.tommer.pigeonmemory.capture.SnapKeyService
+import com.tommer.pigeonmemory.capture.ForegroundAppResolver
+import com.tommer.pigeonmemory.capture.ScreenshotJobService
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.util.Prefs
 import kotlinx.coroutines.Dispatchers
@@ -133,7 +138,9 @@ fun HomeScreen(onOpenItem: (Long) -> Unit, onOpenSettings: () -> Unit) {
     val items by vm.items.collectAsState()
     val query by vm.query.collectAsState()
     val category by vm.category.collectAsState()
+    val appFilter by vm.appFilter.collectAsState()
     val usedCategories by vm.categories.collectAsState()
+    val sourceApps by vm.sourceApps.collectAsState()
     val allCategories = usedCategories
     val context = LocalContext.current
 
@@ -202,6 +209,30 @@ fun HomeScreen(onOpenItem: (Long) -> Unit, onOpenSettings: () -> Unit) {
                             selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
                         )
                     )
+                }
+            }
+
+            if (sourceApps.isNotEmpty()) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                ) {
+                    items(listOf("全部") + sourceApps) { app ->
+                        val selected = appFilter == app
+                        FilterChip(
+                            selected = selected,
+                            onClick = { vm.appFilter.value = app },
+                            label = { Text(if (app == "全部") "全部 App" else app) },
+                            leadingIcon = if (selected) {
+                                { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                            } else null,
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                        )
+                    }
                 }
             }
 
@@ -791,6 +822,19 @@ fun SettingsScreen(onBack: () -> Unit) {
         ActivityResultContracts.RequestPermission()
     ) { }
 
+    // 使用情況存取權狀態：每次返到前景（ON_RESUME）重新檢查
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var usageAccess by remember { mutableStateOf(ForegroundAppResolver.hasUsageAccess(context)) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                usageAccess = ForegroundAppResolver.hasUsageAccess(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
@@ -835,15 +879,23 @@ fun SettingsScreen(onBack: () -> Unit) {
                             context.startActivity(intent)
                         }
                     )
+                    SettingsRow(
+                        icon = Icons.Filled.Language,
+                        title = "使用情況存取權（按 App 分類）",
+                        supporting = if (usageAccess) "已授權" else "未授權",
+                        onClick = {
+                            context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                        }
+                    )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     ListItem(
                         headlineContent = { Text("Snap Key 監聽") },
-                        supportingContent = { Text("原生 Snap Key 截圖後自動入倉，雙按開啟記憶倉") },
+                        supportingContent = { Text("原生 Snap Key 截圖後自動入倉（背景觸發，唔使常駐通知），雙按開啟記憶倉") },
                         trailingContent = {
                             Switch(checked = watch, onCheckedChange = { v ->
                                 watch = v
                                 prefs.snapKeyWatch = v
-                                if (v) SnapKeyService.start(context) else SnapKeyService.stop(context)
+                                if (v) ScreenshotJobService.schedule(context) else ScreenshotJobService.cancel(context)
                             })
                         }
                     )

@@ -26,8 +26,10 @@ import com.tommer.pigeonmemory.analysis.NanoUpgradeManager
 import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import com.tommer.pigeonmemory.capture.MediaProjectionCapture
 import kotlinx.coroutines.launch
+import com.tommer.pigeonmemory.capture.ScreenshotJobService
 import com.tommer.pigeonmemory.capture.SnapKeyPressHandler
 import com.tommer.pigeonmemory.capture.SnapKeyService
+import com.tommer.pigeonmemory.util.Prefs
 import com.tommer.pigeonmemory.ui.DetailScreen
 import com.tommer.pigeonmemory.ui.HomeScreen
 import com.tommer.pigeonmemory.ui.PigeonTheme
@@ -118,6 +120,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // 自我修復：用戶開咗 Snap Key 監聽但 job 被系統清走／未排程時補排
+        if (Prefs(this).snapKeyWatch) ScreenshotJobService.schedule(this)
         // AICore 擋背景呼叫：擷取時 Nano 用唔到嘅條目，返到前景就用 Nano 補分析升級；
         // 同時清理過期 pending／卡住嘅 analyzing 條目
         lifecycleScope.launch {
@@ -142,7 +146,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (intent?.action == "com.tommer.pigeonmemory.START_WATCH") {
-            SnapKeyService.start(this)
+            ScreenshotJobService.schedule(this)
             return
         }
         if (intent?.action == "com.tommer.pigeonmemory.CAPTURE") {

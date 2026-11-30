@@ -19,7 +19,11 @@ object SnapKeyPressHandler {
                 // 拎到畫面即刻結束共享，唔好長期 share screen
                 MediaProjectionCapture.release()
                 if (bitmap != null) {
-                    CaptureCoordinator.captureNow(context.applicationContext, bitmap, "", "")
+                    val pkg = ForegroundAppResolver.foregroundPackageAt(
+                        context.applicationContext,
+                        System.currentTimeMillis()
+                    )
+                    CaptureCoordinator.captureNow(context.applicationContext, bitmap, "", pkg)
                 } else {
                     toast(context, "擷取失敗：未有畫面幀，請再試一次")
                 }

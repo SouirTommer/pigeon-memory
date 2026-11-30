@@ -42,6 +42,10 @@ class Prefs(context: Context) {
     var lastScreenshotId: Long
         get() = sp.getLong("last_screenshot_id", 0L)
         set(v) = sp.edit().putLong("last_screenshot_id", v).apply()
+
+    var lastScreenshotDateAddedSec: Long
+        get() = sp.getLong("last_screenshot_date_added_sec", 0L)
+        set(v) = sp.edit().putLong("last_screenshot_date_added_sec", v).apply()
 }
 
 object OcrUtil {

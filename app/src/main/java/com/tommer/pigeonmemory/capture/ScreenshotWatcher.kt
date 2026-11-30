@@ -21,8 +21,6 @@ class ScreenshotWatcher(private val context: Context) {
 
     private var observer: ContentObserver? = null
     private var thread: HandlerThread? = null
-    /** 上一張已入倉截圖嘅 DATE_ADDED（秒），用嚟判斷 Snap Key 雙按。 */
-    private var lastScreenshotDateAddedSec = 0L
 
     fun start() {
         if (observer != null) return
@@ -51,7 +49,7 @@ class ScreenshotWatcher(private val context: Context) {
         thread = null
     }
 
-    private fun latestScreenshotId(): Long {
+    fun latestScreenshotId(): Long {
         return try {
             context.contentResolver.query(
                 MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
@@ -63,7 +61,7 @@ class ScreenshotWatcher(private val context: Context) {
         }
     }
 
-    private fun checkLatest() {
+    fun checkLatest() {
         val prefs = Prefs(context)
         try {
             val projection = arrayOf(
@@ -87,9 +85,9 @@ class ScreenshotWatcher(private val context: Context) {
 
                 // 雙按判斷：同上一張已入倉截圖嘅 DATE_ADDED 相差 4 秒內
                 // （ColorOS 存檔／MediaStore 寫入有延遲，唔用 handler 時間）
-                val isDoublePress = lastScreenshotDateAddedSec > 0L &&
-                    dateAddedSec >= lastScreenshotDateAddedSec &&
-                    dateAddedSec - lastScreenshotDateAddedSec <= 4L
+                val isDoublePress = prefs.lastScreenshotDateAddedSec > 0L &&
+                    dateAddedSec >= prefs.lastScreenshotDateAddedSec &&
+                    dateAddedSec - prefs.lastScreenshotDateAddedSec <= 4L
                 if (isDoublePress) {
                     // 雙按：開記憶倉，唔入第二張
                     val intent = Intent(context, MainActivity::class.java).apply {
@@ -98,7 +96,7 @@ class ScreenshotWatcher(private val context: Context) {
                     context.startActivity(intent)
                     return
                 }
-                lastScreenshotDateAddedSec = dateAddedSec
+                prefs.lastScreenshotDateAddedSec = dateAddedSec
 
                 val uri = Uri.withAppendedPath(
                     MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id.toString()
@@ -106,8 +104,10 @@ class ScreenshotWatcher(private val context: Context) {
                 val bitmap = context.contentResolver.openInputStream(uri)?.use { input ->
                     BitmapFactory.decodeStream(input)
                 }
+                // 用 UsageStats 揾截圖嗰刻嘅前景 App（需要「使用情況存取權」）
+                val pkg = ForegroundAppResolver.foregroundPackageAt(context, dateAddedSec * 1000)
                 if (bitmap != null) {
-                    CaptureCoordinator.captureNow(context, bitmap, "", "", uri.toString())
+                    CaptureCoordinator.captureNow(context, bitmap, "", pkg, uri.toString())
                 }
             }
         } catch (e: Exception) {

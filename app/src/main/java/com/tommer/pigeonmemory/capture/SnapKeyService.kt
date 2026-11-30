@@ -19,14 +19,14 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
- * 監聽前台服務（銀行安全版）：
- * - 監聽原生 Snap Key 截圖（ScreenshotWatcher），自動入倉；
- * - 持有 MediaProjection session（用戶授權後），俾快捷磚／App 按鈕擷取。
- * 唔使用無障礙服務、唔讀 log。
+ * 擷取前台服務（銀行安全版）：
+ * - 持有 MediaProjection session（用戶授權後），俾快捷磚／App 按鈕擷取；
+ * - 分析期間保持 process 存活。
+ * Snap Key 截圖監聽已經搬去 ScreenshotJobService（JobScheduler content trigger），
+ * 所以呢個服務只會喺真正擷取／分析時短暫出現。唔使用無障礙服務、唔讀 log。
  */
 class SnapKeyService : Service() {
 
-    private var watcher: ScreenshotWatcher? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     companion object {
@@ -69,11 +69,6 @@ class SnapKeyService : Service() {
         super.onCreate()
         createChannel()
         startForegroundWithTypes(includeProjection = false)
-        try {
-            watcher = ScreenshotWatcher(applicationContext).apply { start() }
-        } catch (e: Exception) {
-            // 監聽啟動失敗唔好 crash，服務照行，等權限授予後重開監聽
-        }
         // 自我修復：服務一起就清理卡住「分析中」嘅條目（用本地規則補完），
         // 用戶唔開 App 都唔會永遠卡住。失敗都唔影響服務。
         scope.launch {
@@ -108,8 +103,6 @@ class SnapKeyService : Service() {
     }
 
     override fun onDestroy() {
-        watcher?.stop()
-        watcher = null
         scope.cancel()
         MediaProjectionCapture.release()
         super.onDestroy()

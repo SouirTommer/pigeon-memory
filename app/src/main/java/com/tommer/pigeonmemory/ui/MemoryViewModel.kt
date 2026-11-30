@@ -25,15 +25,21 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
 
     val query = MutableStateFlow("")
     val category = MutableStateFlow("全部")
+    val appFilter = MutableStateFlow("全部")
 
     val items: StateFlow<List<MemoryItem>> =
-        combine(category, query) { c, q -> c to q }
-            .flatMapLatest { (c, q) -> repo.observeFiltered(c, q) }
+        combine(category, query, appFilter) { c, q, a -> Triple(c, q, a) }
+            .flatMapLatest { (c, q, a) -> repo.observeFiltered(c, q, a) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** 現有分類 = 預設分類 + 資料庫入面用緊嘅（連 AI 動態生成嘅）。 */
     val categories: StateFlow<List<String>> =
         repo.observeCategories()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** 用過嘅來源 App（唔包空字串）。 */
+    val sourceApps: StateFlow<List<String>> =
+        repo.observeSourceLabels()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     suspend fun currentCategories(): List<String> =
