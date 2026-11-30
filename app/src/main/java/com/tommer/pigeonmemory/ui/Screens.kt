@@ -597,13 +597,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                                     NanoAnalyzer.download().collect { st ->
                                         when (st) {
                                             is DownloadStatus.DownloadProgress -> {
-                                                val total = st.totalBytesToDownload
-                                                nanoStatus = if (total > 0) {
-                                                    val pct = (st.bytesDownloaded * 100 / total).toInt()
-                                                    "下載中 $pct%（${st.bytesDownloaded / 1048576} / ${total / 1048576} MB）"
-                                                } else {
-                                                    "下載中（已下載 ${st.bytesDownloaded / 1048576} MB）"
-                                                }
+                                                nanoStatus = "下載中（已下載 ${st.totalBytesDownloaded / 1048576} MB）"
                                             }
                                             is DownloadStatus.DownloadCompleted -> nanoStatus = "下載完成，檢查中…"
                                             is DownloadStatus.DownloadFailed -> nanoStatus = "下載失敗，請再試"
