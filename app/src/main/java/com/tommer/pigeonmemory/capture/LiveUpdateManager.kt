@@ -29,20 +29,19 @@ object LiveUpdateManager {
 
     /**
      * 擷取完成、等用戶決定：流體雲／通知顯示「分析」同「捨棄」掣。
-     * 撳「分析」（或撳通知本身）開 App 做分析；撳「捨棄」或劃走通知就刪走呢則擷取。
+     * 撳「分析」（或撳通知本身）喺背景做分析入庫，唔開 App；撳「捨棄」或劃走通知就刪走呢則擷取。
      */
     fun showPending(context: Context, itemId: Long, sourceLabel: String) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "分析進度", NotificationManager.IMPORTANCE_DEFAULT)
         )
-        val analyzeIntent = Intent(context, MainActivity::class.java).apply {
-            action = MainActivity.ACTION_ANALYZE_PENDING
-            putExtra(MainActivity.EXTRA_ITEM_ID, itemId)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        val analyzeIntent = Intent(context, CaptureActionReceiver::class.java).apply {
+            action = CaptureActionReceiver.ACTION_ANALYZE
+            putExtra(CaptureActionReceiver.EXTRA_ITEM_ID, itemId)
         }
-        val analyzePi = PendingIntent.getActivity(
-            context, itemId.toInt(), analyzeIntent,
+        val analyzePi = PendingIntent.getBroadcast(
+            context, itemId.toInt() + 2_000_000, analyzeIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val discardIntent = Intent(context, CaptureActionReceiver::class.java).apply {

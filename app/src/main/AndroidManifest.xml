@@ -75,6 +75,7 @@
             android:exported="false">
             <intent-filter>
                 <action android:name="com.tommer.pigeonmemory.DISCARD_PENDING" />
+                <action android:name="com.tommer.pigeonmemory.ANALYZE_PENDING_BG" />
             </intent-filter>
         </receiver>
 
