@@ -1,0 +1,42 @@
+package com.tommer.pigeonmemory.util
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.graphics.Bitmap
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+
+class Prefs(context: Context) {
+    private val sp: SharedPreferences =
+        context.getSharedPreferences("pigeon_prefs", Context.MODE_PRIVATE)
+
+    var snapKeyWatch: Boolean
+        get() = sp.getBoolean("snap_key_watch", false)
+        set(v) = sp.edit().putBoolean("snap_key_watch", v).apply()
+
+    var useGemini: Boolean
+        get() = sp.getBoolean("use_gemini", false)
+        set(v) = sp.edit().putBoolean("use_gemini", v).apply()
+
+    var geminiKey: String
+        get() = sp.getString("gemini_key", "") ?: ""
+        set(v) = sp.edit().putString("gemini_key", v).apply()
+
+    var museBridge: Boolean
+        get() = sp.getBoolean("muse_bridge", true)
+        set(v) = sp.edit().putBoolean("muse_bridge", v).apply()
+}
+
+object OcrUtil {
+    suspend fun recognize(bitmap: Bitmap): String = suspendCancellableCoroutine { cont ->
+        val recognizer = TextRecognition.getClient(
+            ChineseTextRecognizerOptions.Builder().build()
+        )
+        recognizer.process(InputImage.fromBitmap(bitmap, 0))
+            .addOnSuccessListener { cont.resume(it.text) }
+            .addOnFailureListener { cont.resume("") }
+    }
+}

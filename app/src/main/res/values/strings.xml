@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">鴿子記憶倉</string>
+    <string name="accessibility_desc">鴿子記憶倉擷取服務：按下 Snap Key 時截取畫面同文字，存入本地記憶倉。所有資料只存喺你部機，唔會自動上傳。</string>
+</resources>
