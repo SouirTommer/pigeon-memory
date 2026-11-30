@@ -18,7 +18,27 @@ android {
         versionName = "1.0.0"
     }
 
+    // 穩定簽名：CI 設了 KEYSTORE_FILE 就用固定 keystore，否則維持預設 debug 簽名
+    // KEYSTORE_FILE=keystore 路徑(相對 app/ 或絕對), KEYSTORE_PASSWORD, KEY_ALIAS(預設 pigeon), KEY_PASSWORD
+    val keystoreFile = System.getenv("KEYSTORE_FILE")
+    signingConfigs {
+        if (!keystoreFile.isNullOrBlank()) {
+            create("stable") {
+                storeType = "PKCS12"
+                storeFile = file(keystoreFile)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS") ?: "pigeon"
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            if (!keystoreFile.isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("stable")
+            }
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
