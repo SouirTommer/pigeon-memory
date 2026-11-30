@@ -26,12 +26,19 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
 
     val query = MutableStateFlow("")
     val category = MutableStateFlow("全部")
+    val subcategory = MutableStateFlow("全部")
     val appFilter = MutableStateFlow("全部")
 
     val items: StateFlow<List<MemoryItem>> =
-        combine(category, query, appFilter) { c, q, a -> Triple(c, q, a) }
-            .flatMapLatest { (c, q, a) -> repo.observeFiltered(c, q, a) }
+        combine(category, subcategory, query, appFilter) { c, s, q, a -> listOf(c, s, q, a) }
+            .flatMapLatest { repo.observeFiltered(it[0], it[1], it[2], it[3]) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** 跟住大分類嘅細分類清單（大分類係「全部」時為空）。 */
+    val subcategories: StateFlow<List<String>> =
+        category.flatMapLatest { c ->
+            if (c == "全部") kotlinx.coroutines.flow.flowOf(emptyList()) else repo.observeSubcategories(c)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** 現有分類 = 預設分類 + 資料庫入面用緊嘅（連 AI 動態生成嘅）。 */
     val categories: StateFlow<List<String>> =
@@ -43,8 +50,10 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
         repo.observeSourceLabels()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    suspend fun currentCategories(): List<String> =
-        repo.usedCategories()
+    suspend fun currentCategoryTree(): String =
+        repo.categoryTree()
+
+    fun subcategoriesFor(category: String): Flow<List<String>> = repo.observeSubcategories(category)
 
     fun observeItem(id: Long): Flow<MemoryItem?> = repo.observeById(id)
 
@@ -75,7 +84,11 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun updateCategory(item: MemoryItem, newCategory: String) = viewModelScope.launch {
-        repo.update(item.copy(category = newCategory))
+        repo.update(item.copy(category = newCategory, subcategory = ""))
+    }
+
+    fun updateSubcategory(item: MemoryItem, newSubcategory: String) = viewModelScope.launch {
+        repo.update(item.copy(subcategory = newSubcategory))
     }
 
     fun updateNote(item: MemoryItem, note: String) = viewModelScope.launch {
@@ -86,14 +99,15 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
         // 先標記分析中，詳情頁即刻有進度顯示，唔好撳完冇反應
         repo.update(item.copy(status = "analyzing"))
         val bmp = item.screenshotPath?.let { android.graphics.BitmapFactory.decodeFile(it) }
-        val nano = (bmp?.let { NanoAnalyzer.analyzeImage(it, item.sourceLabel, currentCategories()) }
-            ?: NanoAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel, currentCategories()))
+        val nano = (bmp?.let { NanoAnalyzer.analyzeImage(it, item.sourceLabel, currentCategoryTree()) }
+            ?: NanoAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel, currentCategoryTree()))
         val result = nano ?: LocalAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel)
         repo.update(
             item.copy(
                 title = result.title,
                 summary = result.summary,
                 category = result.category,
+                subcategory = result.subcategory,
                 tagsCsv = result.tags.joinToString(","),
                 entitiesJson = JSONObject(result.entities).toString(),
                 actionItemsCsv = result.actionItems.joinToString("\n"),

@@ -11,6 +11,7 @@ data class AnalysisResult(
     val title: String,
     val summary: String,
     val category: String,
+    val subcategory: String = "",
     val tags: List<String>,
     val actionItems: List<String>,
     val entities: Map<String, List<String>>
@@ -121,6 +122,7 @@ object LocalAnalyzer {
             title = title,
             summary = summary,
             category = category,
+            subcategory = "",
             tags = tags.distinct().take(6),
             actionItems = actions.distinct(),
             entities = entities
@@ -147,7 +149,7 @@ object NanoAnalyzer {
 
     suspend fun analyze(
         rawText: String, ocrText: String, sourceLabel: String,
-        categories: List<String> = emptyList()
+        categoryTree: String = ""
     ): AnalysisResult? {
         val text = listOf(rawText, ocrText).filter { it.isNotBlank() }
             .joinToString("\n").take(3000)
@@ -159,7 +161,7 @@ object NanoAnalyzer {
                 android.util.Log.w(TAG, "Nano not available at analyze time, status=$status")
                 return null
             }
-            val response = model.generateContent(buildPrompt(text, sourceLabel, categories))
+            val response = model.generateContent(buildPrompt(text, sourceLabel, categoryTree))
             val raw = response.candidates.firstOrNull()?.text ?: return null
             parse(raw)
         } catch (e: Exception) {
@@ -175,7 +177,7 @@ object NanoAnalyzer {
      */
     suspend fun analyzeImage(
         bitmap: android.graphics.Bitmap, sourceLabel: String,
-        categories: List<String> = emptyList()
+        categoryTree: String = ""
     ): AnalysisResult? {
         return try {
             val model = Generation.getClient()
@@ -187,7 +189,7 @@ object NanoAnalyzer {
             val scaled = scaleDown(bitmap, 1024)
             val content = com.google.mlkit.genai.prompt.Content.Builder()
                 .image(scaled)
-                .text(buildImagePrompt(sourceLabel, categories))
+                .text(buildImagePrompt(sourceLabel, categoryTree))
                 .build()
             val request = com.google.mlkit.genai.prompt.GenerateContentRequest.Builder(listOf(content)).build()
             val response = model.generateContent(request)
@@ -209,42 +211,42 @@ object NanoAnalyzer {
         )
     }
 
-    internal fun buildImagePrompt(sourceLabel: String, categories: List<String>): String {
-        val categoryInstruction = if (categories.isEmpty()) {
-            "睇內容作一個貼切嘅短分類名（4字內）"
+    internal fun buildImagePrompt(sourceLabel: String, categoryTree: String): String {
+        val categoryInstruction = if (categoryTree.isBlank()) {
+            "作一個貼切嘅大分類名（2-4字，要夠闊，例如購物、餐飲、行程、賬單、工作、旅行、文章、備忘呢類大方向，唔好太窄）同一個細分類名（2-6字，大分類之下嘅具體類型）"
         } else {
-            "從現有分類揀最啱嘅一個：${categories.joinToString("、")}；全部都唔啱先作一個新分類名（4字內），唔好亂開新分類"
+            "現有分類樹：$categoryTree。大分類必須先從現有大分類揀最啱嘅一個，全部唔啱先作新大分類（2-4字，夠闊）；細分類先從該大分類現有細分類揀，冇啱先作新細分類（2-6字）；睇唔出細分類就留空字串。唔好亂開新分類"
         }
         val today = java.text.SimpleDateFormat("yyyy-MM-dd（EEEE）", java.util.Locale.CHINESE).format(java.util.Date())
         return """
         你係一個個人記憶整理助手。今日係 $today。用戶截咗一張圖（來源 App 係「$sourceLabel」），請直接閱讀圖片內容，整理成結構化記憶。只可以根據圖片入面睇到嘅內容，唔准估、唔准用常識補完。
         用繁體中文回覆，只輸出一個 JSON 物件，唔好加任何解釋或 markdown：
-        {"title":"一句短標題（20字內）","summary":"用 • 逐點列出重點，每點一行，格式「• 標籤：內容」（例如 • 預約時間：11月19日 18:00）；只列圖片有寫嘅重點，冇寫嘅唔好作；最多6點","category":"$categoryInstruction","eventTime":"yyyy-MM-dd HH:mm（只限圖片明確寫出嘅預約／活動／會議日期時間；優惠期、推廣活動、航班日期唔算；冇明確日期時間就空字串，絕對唔准用今日日期充數）","tags":["最多5個標籤"],"actionItems":["只放圖片明確要求用戶跟進嘅事項（例如要回覆、要喺期限前付款或報名）；冇明確要求就空陣列，唔好作"],"entities":{"dates":[],"amounts":[],"places":[],"people":[],"phones":[],"codes":[]}}
+        {"title":"一句短標題（20字內）","summary":"用 • 逐點列出對用戶日後有用嘅重點，每點一行，格式「• 標籤：內容」；最多4點；只列圖片/文字明確寫出嘅事實；數字、金額、日期必須逐字照抄，睇唔清嘅數字寧可唔寫都唔准估；唔好抄推廣口號（例如 follow、DM、留言、推廣網站呢類叫人做嘅宣傳句唔算重點）；唔好重複標題已經講咗嘅嘢；冇值得記嘅重點就留空字串","category":"$categoryInstruction","subcategory":"細分類（2-6字；睇唔出就空字串）","eventTime":"yyyy-MM-dd HH:mm（只限圖片明確寫出嘅預約／活動／會議日期時間；優惠期、推廣活動、航班日期唔算；冇明確日期時間就空字串，絕對唔准用今日日期充數）","tags":["2-4個用戶日後會用嚟搜尋嘅關鍵字（品牌、型號、產品名、地點名、活動名、店名）；唔好用分類名，唔好用「優惠」「價格」「比較」呢類泛詞；冇就空陣列"],"actionItems":["只放用戶本人要跟進嘅事項（例如期限前付款、回覆、報名、取件）；貼文叫讀者 follow／DM／留言呢類宣傳句唔算跟進事項；冇就空陣列"],"entities":{"dates":[],"amounts":[],"places":[],"people":[],"phones":[],"codes":[]}}
         entities 鐵律：dates／amounts／places／people／phones／codes 只可以放圖片裡面明確寫出嚟嘅項目；圖片冇明確寫到就一定要留空陣列 []，絕對唔准估、唔准推斷、唔准用常識補完，寧缺勿濫。
         dates 只放有數字嘅日期（例如 11月19日、2026-11-19），唔好放「聽日」「今日」「下星期」呢類相對詞。
         amounts 只放有貨幣符號嘅金額（例如 HK$100、$50、80蚊），冇符號嘅數字唔算金額。
         places 只放具體地址、店名或場地名；城市名、國家名、航線起訖地（例如香港、首爾）唔算 places。冇寫具體地點 → places 留空。
-        people 只放明確寫出嘅人名；phones 只放明確寫出嘅電話號碼。摘要提到某店／平台都唔等於 places 有嘢，一切以圖片本身為準。
+        people 只放明確寫出嘅人名；帳號名、品牌名、英文縮寫（例如 BF）唔算 people。phones 只放明確寫出嘅電話號碼。摘要提到某店／平台都唔等於 places 有嘢，一切以圖片本身為準。
         codes 只放圖片明確標示為代碼嘅字串（附近有「碼」「編號」「code」「coupon」「promo」等字眼），逐個照原文照抄，唔好改寫、唔好合併、唔好漏；冇明確標示就留空陣列。
         """.trimIndent()
     }
 
-    internal fun buildPrompt(text: String, sourceLabel: String, categories: List<String>): String {
-        val categoryInstruction = if (categories.isEmpty()) {
-            "睇內容作一個貼切嘅短分類名（4字內）"
+    internal fun buildPrompt(text: String, sourceLabel: String, categoryTree: String): String {
+        val categoryInstruction = if (categoryTree.isBlank()) {
+            "作一個貼切嘅大分類名（2-4字，要夠闊，例如購物、餐飲、行程、賬單、工作、旅行、文章、備忘呢類大方向，唔好太窄）同一個細分類名（2-6字，大分類之下嘅具體類型）"
         } else {
-            "從現有分類揀最啱嘅一個：${categories.joinToString("、")}；全部都唔啱先作一個新分類名（4字內），唔好亂開新分類"
+            "現有分類樹：$categoryTree。大分類必須先從現有大分類揀最啱嘅一個，全部唔啱先作新大分類（2-4字，夠闊）；細分類先從該大分類現有細分類揀，冇啱先作新細分類（2-6字）；睇唔出細分類就留空字串。唔好亂開新分類"
         }
         val today = java.text.SimpleDateFormat("yyyy-MM-dd（EEEE）", java.util.Locale.CHINESE).format(java.util.Date())
         return """
         你係一個個人記憶整理助手。今日係 $today。用戶啱啱用手機擷取咗一個畫面，來源 App 係「$sourceLabel」。
         請分析以下擷取文字，用繁體中文回覆，只輸出一個 JSON 物件，唔好加任何解釋或 markdown：
-        {"title":"一句短標題（20字內）","summary":"用 • 逐點列出重點，每點一行，格式「• 標籤：內容」（例如 • 預約時間：11月19日 18:00）；只列文字有寫嘅重點，冇寫嘅唔好作；最多6點","category":"$categoryInstruction","eventTime":"yyyy-MM-dd HH:mm（只限文字明確寫出嘅預約／活動／會議日期時間；優惠期、推廣活動、航班日期唔算；冇明確日期時間就空字串，絕對唔准用今日日期充數）","tags":["最多5個標籤"],"actionItems":["只放文字明確要求用戶跟進嘅事項（例如要回覆、要喺期限前付款或報名）；冇明確要求就空陣列，唔好作"],"entities":{"dates":[],"amounts":[],"places":[],"people":[],"phones":[],"codes":[]}}
+        {"title":"一句短標題（20字內）","summary":"用 • 逐點列出對用戶日後有用嘅重點，每點一行，格式「• 標籤：內容」；最多4點；只列圖片/文字明確寫出嘅事實；數字、金額、日期必須逐字照抄，睇唔清嘅數字寧可唔寫都唔准估；唔好抄推廣口號（例如 follow、DM、留言、推廣網站呢類叫人做嘅宣傳句唔算重點）；唔好重複標題已經講咗嘅嘢；冇值得記嘅重點就留空字串","category":"$categoryInstruction","subcategory":"細分類（2-6字；睇唔出就空字串）","eventTime":"yyyy-MM-dd HH:mm（只限文字明確寫出嘅預約／活動／會議日期時間；優惠期、推廣活動、航班日期唔算；冇明確日期時間就空字串，絕對唔准用今日日期充數）","tags":["2-4個用戶日後會用嚟搜尋嘅關鍵字（品牌、型號、產品名、地點名、活動名、店名）；唔好用分類名，唔好用「優惠」「價格」「比較」呢類泛詞；冇就空陣列"],"actionItems":["只放用戶本人要跟進嘅事項（例如期限前付款、回覆、報名、取件）；貼文叫讀者 follow／DM／留言呢類宣傳句唔算跟進事項；冇就空陣列"],"entities":{"dates":[],"amounts":[],"places":[],"people":[],"phones":[],"codes":[]}}
         entities 鐵律：dates／amounts／places／people／phones／codes 只可以放上面「擷取文字」裡面明確寫出嚟嘅項目；文字冇明確寫到就一定要留空陣列 []，絕對唔准估、唔准推斷、唔准用常識補完，寧缺勿濫。
         dates 只放有數字嘅日期（例如 11月19日、2026-11-19），唔好放「聽日」「今日」「下星期」呢類相對詞。
         amounts 只放有貨幣符號嘅金額（例如 HK$100、$50、80蚊），冇符號嘅數字唔算金額。
         places 只放具體地址、店名或場地名；城市名、國家名、航線起訖地（例如香港、首爾）唔算 places。冇寫具體地點 → places 留空。
-        people 只放明確寫出嘅人名；phones 只放明確寫出嘅電話號碼。摘要提到某店／平台都唔等於 places 有嘢，一切以擷取文字本身為準。
+        people 只放明確寫出嘅人名；帳號名、品牌名、英文縮寫（例如 BF）唔算 people。phones 只放明確寫出嘅電話號碼。摘要提到某店／平台都唔等於 places 有嘢，一切以擷取文字本身為準。
         codes 只放擷取文字明確標示為代碼嘅字串（附近有「碼」「編號」「code」「coupon」「promo」等字眼），逐個照原文照抄，唔好改寫、唔好合併、唔好漏；冇明確標示就留空陣列。
         擷取文字：
         $text
@@ -267,7 +269,8 @@ object NanoAnalyzer {
                 // 後備過濾：AI 亂填嘅嘢喺度截走，寧缺勿濫
                 values = when (key) {
                     "dates" -> values.filter { v -> v.any { it.isDigit() } }
-                    "amounts" -> values.filter { v -> v.contains("$") || v.contains("¥") || v.contains("蚊") || v.contains("元") || v.contains("HKD") || v.contains("USD") }
+                    "amounts" -> values.filter { v -> v.contains("$") || v.contains("¥") || v.contains("蚊") || v.contains("元") || v.contains("HKD") || v.contains("USD") }.distinct().take(6)
+                    "people" -> values.filterNot { v -> Regex("""^[A-Z]{2,5}$""").matches(v.trim()) }
                     else -> values
                 }
                 if (values.isNotEmpty()) entities[key] = values
@@ -285,12 +288,26 @@ object NanoAnalyzer {
             // 分類動態生成：接受 AI 作嘅新分類名（短名先收），空白／過長就歸「其他」
             val rawCategory = obj.optString("category", "").trim()
             val category = if (rawCategory.length in 1..10) rawCategory else "其他"
+            val rawSub = obj.optString("subcategory", "").trim()
+            val subcategory = if (rawSub.length in 1..10) rawSub else ""
+            val tags = (obj.optJSONArray("tags")?.toStrings() ?: emptyList())
+                .map { it.trim() }
+                .filter { it.isNotBlank() && it != category && it != subcategory }
+                .distinct()
+                .take(4)
+            val actionItems = (obj.optJSONArray("actionItems")?.toStrings() ?: emptyList())
+                .filterNot { v ->
+                    val lower = v.lowercase()
+                    lower.contains("follow") || lower.contains("dm") ||
+                        v.contains("留言") || v.contains("關注")
+                }
             AnalysisResult(
                 title = obj.optString("title", "未命名記憶"),
                 summary = obj.optString("summary", ""),
                 category = category,
-                tags = obj.optJSONArray("tags")?.toStrings() ?: emptyList(),
-                actionItems = obj.optJSONArray("actionItems")?.toStrings() ?: emptyList(),
+                subcategory = subcategory,
+                tags = tags,
+                actionItems = actionItems,
                 entities = entities
             )
         } catch (e: Exception) {

@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,6 +76,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -146,12 +148,25 @@ private fun formatTime(ms: Long): String =
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(onOpenItem: (Long) -> Unit, onOpenSettings: () -> Unit) {
+fun HomeScreen(
+    onOpenItem: (Long) -> Unit,
+    onOpenSettings: () -> Unit,
+    initialQuery: String? = null,
+    onQueryConsumed: () -> Unit = {}
+) {
     val vm: MemoryViewModel = viewModel()
     val items by vm.items.collectAsState()
     val query by vm.query.collectAsState()
     val category by vm.category.collectAsState()
+    val subcategory by vm.subcategory.collectAsState()
+    val subcategories by vm.subcategories.collectAsState()
     val appFilter by vm.appFilter.collectAsState()
+    LaunchedEffect(initialQuery) {
+        if (!initialQuery.isNullOrBlank()) {
+            vm.query.value = initialQuery
+            onQueryConsumed()
+        }
+    }
     val usedCategories by vm.categories.collectAsState()
     val sourceApps by vm.sourceApps.collectAsState()
     val allCategories = usedCategories
@@ -257,7 +272,7 @@ fun HomeScreen(onOpenItem: (Long) -> Unit, onOpenSettings: () -> Unit) {
                     val count = if (c == "全部") items.size else (counts[c] ?: 0)
                     FilterChip(
                         selected = selected,
-                        onClick = { vm.category.value = c },
+                        onClick = { vm.category.value = c; vm.subcategory.value = "全部" },
                         label = { Text(if (c == "全部") c else "$c $count") },
                         leadingIcon = if (selected) {
                             { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
@@ -268,6 +283,30 @@ fun HomeScreen(onOpenItem: (Long) -> Unit, onOpenSettings: () -> Unit) {
                             selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
                         )
                     )
+                }
+            }
+
+            if (category != "全部" && subcategories.isNotEmpty()) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                ) {
+                    items(listOf("全部") + subcategories) { s ->
+                        val selected = subcategory == s
+                        FilterChip(
+                            selected = selected,
+                            onClick = { vm.subcategory.value = s },
+                            label = { Text(if (s == "全部") "全部細分類" else s) },
+                            leadingIcon = if (selected) {
+                                { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                            } else null,
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                        )
+                    }
                 }
             }
 
@@ -483,6 +522,16 @@ private fun MemoryCard(
                             color = MaterialTheme.colorScheme.tertiary
                         )
                     }
+                    val cardTags = item.tags().take(2)
+                    if (cardTags.isNotEmpty()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            cardTags.joinToString("  ") { "#$it" },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
                     Spacer(Modifier.height(12.dp))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -490,7 +539,7 @@ private fun MemoryCard(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            item.category,
+                            if (item.subcategory.isNotBlank()) "${item.category} · ${item.subcategory}" else item.category,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                             maxLines = 1
@@ -550,7 +599,7 @@ private fun MemoryCard(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DetailScreen(itemId: Long, onBack: () -> Unit) {
+fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit = {}) {
     val vm: MemoryViewModel = viewModel()
     val context = LocalContext.current
     val item by remember(itemId) { vm.observeItem(itemId) }.collectAsState(initial = null)
@@ -560,11 +609,11 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
     var showDeleteDialog by remember { mutableStateOf(false) }
     Scaffold(
         topBar = {
-            TopAppBar(
+            LargeTopAppBar(
                 title = {
                     Text(
                         item?.title ?: "",
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 },
@@ -575,28 +624,6 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
                 },
                 actions = {
                     item?.let { current ->
-                        IconButton(onClick = { vm.togglePin(current) }) {
-                            Icon(
-                                if (current.pinned) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                                contentDescription = "釘選"
-                            )
-                        }
-                        IconButton(
-                            onClick = { vm.reanalyze(current) },
-                            enabled = current.status != "analyzing"
-                        ) {
-                            if (current.status == "analyzing") {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp
-                                )
-                            } else {
-                                Icon(Icons.Filled.Refresh, contentDescription = "重新分析")
-                            }
-                        }
-                        IconButton(onClick = { shareItem(context, current) }) {
-                            Icon(Icons.Filled.Share, contentDescription = "分享")
-                        }
                         IconButton(onClick = { showDeleteDialog = true }) {
                             Icon(
                                 Icons.Filled.Delete,
@@ -692,10 +719,28 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
                             }
                         }
                         item {
+                            SuggestionChip(
+                                onClick = { vm.togglePin(current) },
+                                label = { Text(if (current.pinned) "已加入最愛" else "加入最愛") },
+                                icon = {
+                                    Icon(
+                                        if (current.pinned) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            )
+                        }
+                        item {
                             FilterChip(
                                 selected = showCategoryPicker,
                                 onClick = { showCategoryPicker = !showCategoryPicker },
-                                label = { Text("分類：${current.category}") },
+                                label = {
+                                    Text(
+                                        "分類：${current.category}" +
+                                            if (current.subcategory.isNotBlank()) " / ${current.subcategory}" else ""
+                                    )
+                                },
                                 trailingIcon = {
                                     Icon(
                                         Icons.Filled.ArrowDropDown,
@@ -721,17 +766,45 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
             if (showCategoryPicker) {
                 item {
                     // 現有分類編輯 UI（結構保留）
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items((usedCategories + current.category).distinct()) { c ->
-                            val selected = current.category == c
-                            FilterChip(
-                                selected = selected,
-                                onClick = { vm.updateCategory(current, c) },
-                                label = { Text(c) },
-                                leadingIcon = if (selected) {
-                                    { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                                } else null
-                            )
+                    val detailSubs by remember(current.category) { vm.subcategoriesFor(current.category) }
+                        .collectAsState(initial = emptyList())
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items((usedCategories + current.category).distinct()) { c ->
+                                val selected = current.category == c
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { vm.updateCategory(current, c) },
+                                    label = { Text(c) },
+                                    leadingIcon = if (selected) {
+                                        { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                                    } else null
+                                )
+                            }
+                        }
+                        val subOptions = (if (current.subcategory.isNotBlank()) listOf(current.subcategory) else emptyList()) + detailSubs
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            item {
+                                FilterChip(
+                                    selected = current.subcategory.isBlank(),
+                                    onClick = { vm.updateSubcategory(current, "") },
+                                    label = { Text("無細分類") },
+                                    leadingIcon = if (current.subcategory.isBlank()) {
+                                        { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                                    } else null
+                                )
+                            }
+                            items(subOptions.distinct()) { s ->
+                                val selected = current.subcategory == s
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { vm.updateSubcategory(current, s) },
+                                    label = { Text(s) },
+                                    leadingIcon = if (selected) {
+                                        { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                                    } else null
+                                )
+                            }
                         }
                     }
                 }
@@ -862,7 +935,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
                     }
                 }
             }
-            if (current.tags().filter { it != current.category }.isNotEmpty()) {
+            if (current.tags().filter { it != current.category && it != current.subcategory }.isNotEmpty()) {
                 item {
                     Column {
                         Text(
@@ -872,8 +945,8 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
                         )
                         Spacer(Modifier.height(8.dp))
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(current.tags().filter { it != current.category }) { tag ->
-                                SuggestionChip(onClick = {}, label = { Text(tag) })
+                            items(current.tags().filter { it != current.category && it != current.subcategory }) { tag ->
+                                SuggestionChip(onClick = { onTagClick(tag) }, label = { Text(tag) })
                             }
                         }
                     }
@@ -898,7 +971,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
                         Text("重新分析")
                     }
                     OutlinedButton(
-                        onClick = { shareToMuse(context, current) },
+                        onClick = { shareItem(context, current) },
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(
@@ -907,7 +980,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text("分享俾 Muse")
+                        Text("分享")
                     }
                 }
             }
@@ -1025,16 +1098,7 @@ private fun shareItem(context: Context, item: MemoryItem) {
     context.startActivity(Intent.createChooser(intent, "分享記憶"))
 }
 
-private fun shareToMuse(context: Context, item: MemoryItem) {
-    val text = buildString {
-        append("幫我分析呢個記憶：\n標題：${item.title}\n摘要：${item.summary}\n分類：${item.category}\n\n擷取文字：\n${item.rawText}\n${item.ocrText}")
-    }
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, text)
-    }
-    context.startActivity(Intent.createChooser(intent, "分享俾 Muse"))
-}
+
 
 
 @OptIn(ExperimentalMaterial3Api::class)

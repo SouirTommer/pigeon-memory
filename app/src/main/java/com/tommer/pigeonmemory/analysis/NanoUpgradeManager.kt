@@ -23,18 +23,19 @@ object NanoUpgradeManager {
             if (NanoAnalyzer.status() != FeatureStatus.AVAILABLE) return
             val app = context.applicationContext as PigeonApp
             val pending = app.repository.pendingNanoUpgrade(limit)
-            // 分類完全動態：只餵實際用過嘅分類俾 Nano
-            val categories = app.repository.usedCategories()
+            // 分類完全動態：只餵實際用過嘅分類樹俾 Nano
+            val categoryTree = app.repository.categoryTree()
             for (item in pending) {
                 val bmp = item.screenshotPath?.let { android.graphics.BitmapFactory.decodeFile(it) }
-                val result = (bmp?.let { NanoAnalyzer.analyzeImage(it, item.sourceLabel, categories) }
-                    ?: NanoAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel, categories))
+                val result = (bmp?.let { NanoAnalyzer.analyzeImage(it, item.sourceLabel, categoryTree) }
+                    ?: NanoAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel, categoryTree))
                     ?: continue
                 app.repository.update(
                     item.copy(
                         title = result.title,
                         summary = result.summary,
                         category = result.category,
+                        subcategory = result.subcategory,
                         tagsCsv = result.tags.joinToString(","),
                         entitiesJson = JSONObject(result.entities).toString(),
                         actionItemsCsv = result.actionItems.joinToString("\n"),

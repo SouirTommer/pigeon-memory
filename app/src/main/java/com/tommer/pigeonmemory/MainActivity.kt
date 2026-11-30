@@ -15,6 +15,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
@@ -75,6 +76,7 @@ class MainActivity : ComponentActivity() {
             PigeonTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val nav = rememberNavController()
+                    var pendingTagQuery by remember { mutableStateOf<String?>(null) }
                     LaunchedEffect(pendingNavItemId) {
                         pendingNavItemId?.let { id ->
                             pendingNavItemId = null
@@ -85,12 +87,21 @@ class MainActivity : ComponentActivity() {
                         composable("home") {
                             HomeScreen(
                                 onOpenItem = { nav.navigate("detail/$it") },
-                                onOpenSettings = { nav.navigate("settings") }
+                                onOpenSettings = { nav.navigate("settings") },
+                                initialQuery = pendingTagQuery,
+                                onQueryConsumed = { pendingTagQuery = null }
                             )
                         }
                         composable("detail/{id}") { entry ->
                             val id = entry.arguments?.getString("id")?.toLongOrNull() ?: 0L
-                            DetailScreen(itemId = id, onBack = { nav.popBackStack() })
+                            DetailScreen(
+                                itemId = id,
+                                onBack = { nav.popBackStack() },
+                                onTagClick = { tag ->
+                                    pendingTagQuery = tag
+                                    nav.popBackStack()
+                                }
+                            )
                         }
                         composable("settings") {
                             SettingsScreen(onBack = { nav.popBackStack() })

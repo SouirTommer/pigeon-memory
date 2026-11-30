@@ -17,6 +17,7 @@ interface MemoryDao {
         SELECT * FROM memory_items
         WHERE status != 'pending'
         AND (:category = '全部' OR category = :category)
+        AND (:subcategory = '全部' OR subcategory = :subcategory)
         AND (:sourceLabel = '全部' OR sourceLabel = :sourceLabel)
         AND (:query = '' OR title LIKE '%' || :query || '%'
              OR summary LIKE '%' || :query || '%'
@@ -25,11 +26,17 @@ interface MemoryDao {
              OR tagsCsv LIKE '%' || :query || '%'
              OR sourceLabel LIKE '%' || :query || '%'
              OR category LIKE '%' || :query || '%'
+             OR subcategory LIKE '%' || :query || '%'
              OR actionItemsCsv LIKE '%' || :query || '%')
         ORDER BY pinned DESC, createdAt DESC
         """
     )
-    fun observeFiltered(category: String, query: String, sourceLabel: String): Flow<List<MemoryItem>>
+    fun observeFiltered(
+        category: String,
+        subcategory: String,
+        query: String,
+        sourceLabel: String
+    ): Flow<List<MemoryItem>>
 
     @Query("SELECT * FROM memory_items WHERE id = :id")
     suspend fun getById(id: Long): MemoryItem?
@@ -75,6 +82,14 @@ interface MemoryDao {
     @Query("SELECT DISTINCT category FROM memory_items WHERE status != 'pending' AND category != '待分類'")
     fun observeCategories(): Flow<List<String>>
 
+    /** 某大分類之下用過嘅細分類（俾篩選 chip 用）。 */
+    @Query("SELECT DISTINCT subcategory FROM memory_items WHERE status != 'pending' AND category = :category AND subcategory != '' ORDER BY subcategory")
+    fun observeSubcategories(category: String): Flow<List<String>>
+
+    /** 分類樹（大分類＋各自細分類）：俾分析 prompt 用，AI 先揀現有、冇先開新。 */
+    @Query("SELECT DISTINCT category, subcategory FROM memory_items WHERE status != 'pending' AND category != '待分類'")
+    suspend fun usedCategoryPairs(): List<CategoryPair>
+
     /** 已入倉條目用過嘅來源 App（俾「按 App 篩選」chip 用）。 */
     @Query("SELECT DISTINCT sourceLabel FROM memory_items WHERE status != 'pending' AND sourceLabel != '' ORDER BY sourceLabel")
     fun observeSourceLabels(): Flow<List<String>>
@@ -83,3 +98,5 @@ interface MemoryDao {
     @Query("SELECT * FROM memory_items WHERE status = 'done' AND sourceUri IS NOT NULL AND sourceUri != ''")
     suspend fun getDoneWithSourceUri(): List<MemoryItem>
 }
+
+data class CategoryPair(val category: String, val subcategory: String)

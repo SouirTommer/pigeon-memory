@@ -15,6 +15,8 @@ data class MemoryItem(
     val title: String = "未命名記憶",
     val summary: String = "",
     val category: String = "其他",
+    /** 細分類（大分類之下嘅具體類型；空字串＝未分）。 */
+    val subcategory: String = "",
     val tagsCsv: String = "",
     val entitiesJson: String = "{}",
     val actionItemsCsv: String = "",

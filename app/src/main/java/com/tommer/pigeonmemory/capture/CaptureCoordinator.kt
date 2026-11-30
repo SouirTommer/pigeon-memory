@@ -110,11 +110,11 @@ object CaptureCoordinator {
             }
 
             LiveUpdateManager.showProgress(context, itemId, "本機 AI 分析中", 75, "分析中")
-            // 分類完全動態：只餵實際用過嘅分類；一個都冇就交俾 AI 自己作
-            val categories = app.repository.usedCategories()
+            // 分類完全動態：餵實際用過嘅分類樹；一個都冇就交俾 AI 自己作
+            val categoryTree = app.repository.categoryTree()
             // 直接俾圖 Nano 睇，唔經 OCR；唔得先用 OCR 文字版
-            val nanoResult = (bmp?.let { NanoAnalyzer.analyzeImage(it, item.sourceLabel, categories) })
-                ?: NanoAnalyzer.analyze(item.rawText, ocrText, item.sourceLabel, categories)
+            val nanoResult = (bmp?.let { NanoAnalyzer.analyzeImage(it, item.sourceLabel, categoryTree) })
+                ?: NanoAnalyzer.analyze(item.rawText, ocrText, item.sourceLabel, categoryTree)
             when {
                 nanoResult != null -> {
                     applyResult(app, itemId, ocrText, nanoResult, "nano")
@@ -219,6 +219,7 @@ object CaptureCoordinator {
                 title = result.title,
                 summary = result.summary,
                 category = result.category,
+                subcategory = result.subcategory,
                 tagsCsv = result.tags.joinToString(","),
                 entitiesJson = JSONObject(result.entities).toString(),
                 actionItemsCsv = result.actionItems.joinToString("\n"),
@@ -239,6 +240,7 @@ object CaptureCoordinator {
                     title = result.title,
                     summary = result.summary,
                     category = result.category,
+                    subcategory = result.subcategory,
                     tagsCsv = result.tags.joinToString(","),
                     entitiesJson = JSONObject(result.entities).toString(),
                     actionItemsCsv = result.actionItems.joinToString("\n")
