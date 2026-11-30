@@ -346,6 +346,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     var useGemini by remember { mutableStateOf(prefs.useGemini) }
     var geminiKey by remember { mutableStateOf(prefs.geminiKey) }
     var museBridge by remember { mutableStateOf(prefs.museBridge) }
+    var debugKeys by remember { mutableStateOf(prefs.debugKeys) }
 
     val notifLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -373,7 +374,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 TextButton(onClick = {
                     context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 }) { Text("去無障礙設定開啟「鴿子記憶倉擷取」") }
-                Text("2. 授予 Snap Key 監聽權限（一次性，經電腦或無線偵錯執行）：")
+                Text("2. Snap Key 偵測主要靠無障礙按鍵攔截（唔使額外權限）。READ_LOGS 係後備方法，可選授予（一次性，經電腦或無線偵錯執行）：")
                 Text(
                     "adb shell pm grant com.tommer.pigeonmemory android.permission.READ_LOGS",
                     style = MaterialTheme.typography.bodySmall
@@ -403,6 +404,20 @@ fun SettingsScreen(onBack: () -> Unit) {
                         watch = v
                         prefs.snapKeyWatch = v
                         if (v) SnapKeyService.start(context) else SnapKeyService.stop(context)
+                    })
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("按鍵偵測除錯", style = MaterialTheme.typography.titleMedium)
+                        Text("撳任何實體掣都彈出 keyCode／scanCode，驗證 Snap Key 偵測用")
+                    }
+                    Switch(checked = debugKeys, onCheckedChange = { v ->
+                        debugKeys = v
+                        prefs.debugKeys = v
                     })
                 }
             }

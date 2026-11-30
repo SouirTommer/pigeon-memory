@@ -1,11 +1,15 @@
 package com.tommer.pigeonmemory.capture
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.graphics.Bitmap
 import android.os.Build
 import android.view.Display
+import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Toast
+import com.tommer.pigeonmemory.util.Prefs
 import java.util.concurrent.Executors
 
 /**
@@ -18,11 +22,38 @@ class CaptureAccessibilityService : AccessibilityService() {
     companion object {
         @Volatile var instance: CaptureAccessibilityService? = null
         @Volatile var foregroundPackage: String = ""
+
+        /** Snap Key 嘅 scan code（BTN_TRIGGER_HAPPY32，getevent 實測）。 */
+        const val SNAP_SCAN_CODE = 735
     }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        // 要求系統將實體按鍵事件先經呢度過濾，用嚟偵測 Snap Key
+        val info = serviceInfo
+        if (info != null) {
+            info.flags = info.flags or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
+            serviceInfo = info
+        }
+    }
+
+    override fun onKeyEvent(event: KeyEvent): Boolean {
+        if (Prefs(this).debugKeys) {
+            Toast.makeText(
+                this,
+                "keyCode=${event.keyCode} scanCode=${event.scanCode} action=${event.action}",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        if (event.scanCode == SNAP_SCAN_CODE &&
+            event.action == KeyEvent.ACTION_DOWN &&
+            event.repeatCount == 0
+        ) {
+            SnapKeyPressHandler.onPress(this)
+            return true
+        }
+        return false
     }
 
     override fun onDestroy() {

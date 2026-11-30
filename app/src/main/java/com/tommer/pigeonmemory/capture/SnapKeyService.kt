@@ -28,8 +28,6 @@ import java.io.InputStreamReader
 class SnapKeyService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var lastPressAt = 0L
-    private var pendingSingle: kotlinx.coroutines.Job? = null
 
     companion object {
         private const val CHANNEL_ID = "snapkey_watch"
@@ -108,26 +106,6 @@ class SnapKeyService : Service() {
     }
 
     private fun onKeyPress() {
-        val now = System.currentTimeMillis()
-        val isDouble = now - lastPressAt < 600
-        lastPressAt = now
-        if (isDouble) {
-            pendingSingle?.cancel()
-            val intent = Intent(this, MainActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            startActivity(intent)
-        } else {
-            pendingSingle?.cancel()
-            pendingSingle = scope.launch {
-                delay(650)
-                val service = CaptureAccessibilityService.instance
-                if (service != null) {
-                    service.captureScreen { bitmap, text, pkg ->
-                        CaptureCoordinator.captureNow(applicationContext, bitmap, text, pkg)
-                    }
-                }
-            }
-        }
+        SnapKeyPressHandler.onPress(this)
     }
 }

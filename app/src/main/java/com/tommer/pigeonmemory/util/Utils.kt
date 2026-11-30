@@ -28,6 +28,10 @@ class Prefs(context: Context) {
     var museBridge: Boolean
         get() = sp.getBoolean("muse_bridge", true)
         set(v) = sp.edit().putBoolean("muse_bridge", v).apply()
+
+    var debugKeys: Boolean
+        get() = sp.getBoolean("debug_keys", false)
+        set(v) = sp.edit().putBoolean("debug_keys", v).apply()
 }
 
 object OcrUtil {
