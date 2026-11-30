@@ -218,7 +218,6 @@ fun HomeScreen(
                         IconButton(
                             onClick = {
                                 vm.setPinnedAll(selectedIds.toList(), !allPinned)
-                                exitSelection()
                             },
                             enabled = selectedIds.isNotEmpty()
                         ) {
@@ -442,6 +441,7 @@ fun HomeScreen(
                     items(items, key = { it.id }) { item ->
                         MemoryCard(
                             item,
+                            modifier = Modifier.animateItem(),
                             selectionMode = selectionMode,
                             selected = item.id in selectedIds,
                             onClick = {
@@ -471,7 +471,8 @@ private fun MemoryCard(
     selectionMode: Boolean = false,
     selected: Boolean = false,
     onClick: () -> Unit,
-    onLongClick: () -> Unit = {}
+    onLongClick: () -> Unit = {},
+    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val actions = item.actionItems()
@@ -481,7 +482,7 @@ private fun MemoryCard(
         colors = CardDefaults.cardColors(
             containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
         ),
-        modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick)
+        modifier = modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
             Row {

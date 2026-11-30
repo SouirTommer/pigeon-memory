@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface MemoryDao {
-    @Query("SELECT * FROM memory_items ORDER BY pinned DESC, createdAt DESC")
+    @Query("SELECT * FROM memory_items ORDER BY createdAt DESC")
     fun observeAll(): Flow<List<MemoryItem>>
 
     @Query(
@@ -28,7 +28,7 @@ interface MemoryDao {
              OR category LIKE '%' || :query || '%'
              OR subcategory LIKE '%' || :query || '%'
              OR actionItemsCsv LIKE '%' || :query || '%')
-        ORDER BY pinned DESC, createdAt DESC
+        ORDER BY createdAt DESC
         """
     )
     fun observeFiltered(
