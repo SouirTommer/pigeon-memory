@@ -4,8 +4,6 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
-import android.provider.MediaStore
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -52,7 +50,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SuggestionChip
@@ -64,7 +61,6 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
@@ -83,9 +79,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
@@ -571,59 +564,6 @@ private fun shareToMuse(context: Context, item: MemoryItem) {
     context.startActivity(Intent.createChooser(intent, "分享俾 Muse"))
 }
 
-/** 媒體管理授權（MANAGE_MEDIA）：授權後撳「分析」即刻刪圖庫原圖，唔使等開 app 彈窗。 */
-@Composable
-fun MediaManageStatusRow() {
-    val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var granted by remember { mutableStateOf(isMediaManageGranted(context)) }
-
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) granted = isMediaManageGranted(context)
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = if (granted) "已授權：撳分析後會自動刪除圖庫原圖"
-            else "未授權：圖庫原圖要等開 App 時彈窗確認先刪到",
-            style = MaterialTheme.typography.bodySmall,
-            color = if (granted) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        OutlinedButton(
-            onClick = {
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return@OutlinedButton
-                try {
-                    context.startActivity(
-                        Intent(Settings.ACTION_REQUEST_MANAGE_MEDIA).apply {
-                            data = Uri.fromParts("package", context.packageName, null)
-                        }
-                    )
-                } catch (e: Exception) {
-                    Toast.makeText(context, "開唔到授權畫面：${e.message}", Toast.LENGTH_SHORT).show()
-                }
-            }
-        ) {
-            Text("授權媒體管理（分析後自動刪圖庫原圖）")
-        }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            Text(
-                text = "需要 Android 12 或以上先可以用媒體管理授權",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-private fun isMediaManageGranted(context: Context): Boolean =
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && MediaStore.canManageMedia(context)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
@@ -678,7 +618,6 @@ fun SettingsScreen(onBack: () -> Unit) {
                         }
                         context.startActivity(intent)
                     }) { Text("電池設為不受限制（避免監聽被殺）") }
-                    MediaManageStatusRow()
                     HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                     ListItem(
                         headlineContent = { Text("Snap Key 監聽") },
