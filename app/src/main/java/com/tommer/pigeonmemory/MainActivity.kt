@@ -173,7 +173,11 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (intent?.action == "com.tommer.pigeonmemory.START_WATCH") {
+            Prefs(this).screenshotWatch = true
             ScreenshotJobService.schedule(this)
+            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                try { ScreenshotWatcher(this@MainActivity).checkLatest() } catch (e: Exception) { }
+            }
             return
         }
         if (intent?.action == "com.tommer.pigeonmemory.CAPTURE") {

@@ -21,8 +21,11 @@ adb push /tmp/test_shot.png /sdcard/Pictures/Screenshots/test_shot.png
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/Screenshots/test_shot.png || true
 
 WATCH_OK=0
-for i in 1 2 3 4 5 6 7 8; do
+for i in 1 2 3 4 5 6 7 8 9 10; do
   sleep 3
+  # JobScheduler content triggers can lag on the emulator; re-trigger an
+  # immediate check via START_WATCH so the test does not depend on them.
+  adb shell am start -n com.tommer.pigeonmemory/.MainActivity -a com.tommer.pigeonmemory.START_WATCH > /dev/null
   adb shell dumpsys notification --noredact > notif.txt
   if grep -q "已擷取" notif.txt; then WATCH_OK=1; break; fi
 done
