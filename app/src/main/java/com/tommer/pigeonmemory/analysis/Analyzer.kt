@@ -221,11 +221,11 @@ object NanoAnalyzer {
         return """
         你係一個個人記憶整理助手。今日係 $today。用戶截咗一張圖（來源 App 係「$sourceLabel」），請直接閱讀圖片內容，整理成結構化記憶。只可以根據圖片入面睇到嘅內容，唔准估、唔准用常識補完。
         用繁體中文回覆，只輸出一個 JSON 物件，唔好加任何解釋或 markdown：
-        {"title":"一句短標題（20字內）","summary":"用 • 逐點列出對用戶日後有用嘅重點，每點一行，格式「• 標籤：內容」；最多4點；只列圖片/文字明確寫出嘅事實；數字、金額、日期必須逐字照抄，睇唔清嘅數字寧可唔寫都唔准估；唔好抄推廣口號（例如 follow、DM、留言、推廣網站呢類叫人做嘅宣傳句唔算重點）；唔好重複標題已經講咗嘅嘢；冇值得記嘅重點就留空字串","category":"$categoryInstruction","subcategory":"細分類（2-6字；睇唔出就空字串）","eventTime":"yyyy-MM-dd HH:mm（只限圖片明確寫出嘅預約／活動／會議日期時間；優惠期、推廣活動、航班日期唔算；冇明確日期時間就空字串，絕對唔准用今日日期充數）","tags":["2-4個用戶日後會用嚟搜尋嘅關鍵字（品牌、型號、產品名、地點名、活動名、店名）；唔好用分類名，唔好用「優惠」「價格」「比較」呢類泛詞；冇就空陣列"],"actionItems":["只放用戶本人要跟進嘅事項（例如期限前付款、回覆、報名、取件）；貼文叫讀者 follow／DM／留言呢類宣傳句唔算跟進事項；冇就空陣列"],"entities":{"dates":[],"amounts":[],"places":[],"people":[],"phones":[],"codes":[]}}
+        {"title":"一句短標題（20字內，要寫明主題同關鍵品牌／店名，例如「11月30日優惠：7-11咖啡買一送一」；唔好用「內容整理」「貼文整理」「資訊整理」呢類空泛字眼）","summary":"用 • 逐點列出對用戶日後有用嘅重點，每點一行，以「• 」開頭直接寫內容（唔好加「標籤：」之類前綴；summary 係一個字串、用換行分隔，唔好用 JSON 陣列）；每點要寫明邊間店／邊個品牌做咩事（例如邊間店咩優惠、去到幾時），唔好只寫日期或者分類名；最多4點；只列圖片/文字明確寫出嘅事實；數字、金額、日期、代碼必須逐字照抄，睇唔清嘅寧可唔寫都唔准估；唔好抄推廣口號（例如 follow、DM、留言、推廣網站呢類叫人做嘅宣傳句唔算重點）；唔好重複標題已經講咗嘅嘢；冇值得記嘅重點就留空字串","category":"$categoryInstruction","subcategory":"細分類（2-6字；睇唔出就空字串）","eventTime":"yyyy-MM-dd HH:mm（只限圖片明確寫出嘅預約／活動／會議日期時間；優惠期、推廣活動、航班日期唔算；冇明確日期時間就空字串，絕對唔准用今日日期充數）","tags":["2-4個用戶日後會用嚟搜尋嘅關鍵字（品牌、型號、產品名、地點名、活動名、店名）；唔好用分類名，唔好用「優惠」「價格」「比較」呢類泛詞；冇就空陣列"],"actionItems":["只放用戶本人要跟進嘅事項，每項要係一個用戶要做嘅動作（例如「12月6日前用優惠碼買甜筒」「期限前付款」「回覆訊息」）；只係日期加名詞唔算跟進事項；貼文叫讀者 follow／DM／留言呢類宣傳句唔算跟進事項；冇就空陣列"],"entities":{"dates":[],"amounts":[],"places":[],"people":[],"phones":[],"codes":[]}}
         entities 鐵律：dates／amounts／places／people／phones／codes 只可以放圖片裡面明確寫出嚟嘅項目；圖片冇明確寫到就一定要留空陣列 []，絕對唔准估、唔准推斷、唔准用常識補完，寧缺勿濫。
-        dates 只放有數字嘅日期（例如 11月19日、2026-11-19），唔好放「聽日」「今日」「下星期」呢類相對詞。
-        amounts 只放有貨幣符號嘅金額（例如 HK$100、$50、80蚊），冇符號嘅數字唔算金額。
-        places 只放具體地址、店名或場地名；城市名、國家名、航線起訖地（例如香港、首爾）唔算 places。冇寫具體地點 → places 留空。
+        dates 只放對用戶有跟進意義嘅日期（活動日、到期日、截止日、優惠完結日），要有數字（例如 11月19日、2026-11-19）；貼文日期、發佈日期唔算，唔好放；「聽日」「今日」「下星期」呢類相對詞唔好放。冇跟進意義嘅日期 → dates 留空。
+        amounts 只放係內容重點嘅價格（例如優惠價、賬單金額、要俾嘅錢），要有貨幣符號（例如 HK$100、$50、80蚊）；唔好見到金額就放，冇重點金額 → amounts 留空。
+        places 只放實體地址、店舖分店或場地名；品牌名、網站名、App 名（例如 iHerB、Threads、7-11呢類連鎖品牌名本身）唔算 places；城市名、國家名、航線起訖地（例如香港、首爾）唔算 places。冇寫具體實體地點 → places 留空。
         people 只放明確寫出嘅人名；帳號名、品牌名、英文縮寫（例如 BF）唔算 people。phones 只放明確寫出嘅電話號碼。摘要提到某店／平台都唔等於 places 有嘢，一切以圖片本身為準。
         codes 只放圖片明確標示為代碼嘅字串（附近有「碼」「編號」「code」「coupon」「promo」等字眼），逐個照原文照抄，唔好改寫、唔好合併、唔好漏；冇明確標示就留空陣列。
         """.trimIndent()
@@ -241,16 +241,42 @@ object NanoAnalyzer {
         return """
         你係一個個人記憶整理助手。今日係 $today。用戶啱啱用手機擷取咗一個畫面，來源 App 係「$sourceLabel」。
         請分析以下擷取文字，用繁體中文回覆，只輸出一個 JSON 物件，唔好加任何解釋或 markdown：
-        {"title":"一句短標題（20字內）","summary":"用 • 逐點列出對用戶日後有用嘅重點，每點一行，格式「• 標籤：內容」；最多4點；只列圖片/文字明確寫出嘅事實；數字、金額、日期必須逐字照抄，睇唔清嘅數字寧可唔寫都唔准估；唔好抄推廣口號（例如 follow、DM、留言、推廣網站呢類叫人做嘅宣傳句唔算重點）；唔好重複標題已經講咗嘅嘢；冇值得記嘅重點就留空字串","category":"$categoryInstruction","subcategory":"細分類（2-6字；睇唔出就空字串）","eventTime":"yyyy-MM-dd HH:mm（只限文字明確寫出嘅預約／活動／會議日期時間；優惠期、推廣活動、航班日期唔算；冇明確日期時間就空字串，絕對唔准用今日日期充數）","tags":["2-4個用戶日後會用嚟搜尋嘅關鍵字（品牌、型號、產品名、地點名、活動名、店名）；唔好用分類名，唔好用「優惠」「價格」「比較」呢類泛詞；冇就空陣列"],"actionItems":["只放用戶本人要跟進嘅事項（例如期限前付款、回覆、報名、取件）；貼文叫讀者 follow／DM／留言呢類宣傳句唔算跟進事項；冇就空陣列"],"entities":{"dates":[],"amounts":[],"places":[],"people":[],"phones":[],"codes":[]}}
+        {"title":"一句短標題（20字內，要寫明主題同關鍵品牌／店名，例如「11月30日優惠：7-11咖啡買一送一」；唔好用「內容整理」「貼文整理」「資訊整理」呢類空泛字眼）","summary":"用 • 逐點列出對用戶日後有用嘅重點，每點一行，以「• 」開頭直接寫內容（唔好加「標籤：」之類前綴；summary 係一個字串、用換行分隔，唔好用 JSON 陣列）；每點要寫明邊間店／邊個品牌做咩事（例如邊間店咩優惠、去到幾時），唔好只寫日期或者分類名；最多4點；只列圖片/文字明確寫出嘅事實；數字、金額、日期、代碼必須逐字照抄，睇唔清嘅寧可唔寫都唔准估；唔好抄推廣口號（例如 follow、DM、留言、推廣網站呢類叫人做嘅宣傳句唔算重點）；唔好重複標題已經講咗嘅嘢；冇值得記嘅重點就留空字串","category":"$categoryInstruction","subcategory":"細分類（2-6字；睇唔出就空字串）","eventTime":"yyyy-MM-dd HH:mm（只限文字明確寫出嘅預約／活動／會議日期時間；優惠期、推廣活動、航班日期唔算；冇明確日期時間就空字串，絕對唔准用今日日期充數）","tags":["2-4個用戶日後會用嚟搜尋嘅關鍵字（品牌、型號、產品名、地點名、活動名、店名）；唔好用分類名，唔好用「優惠」「價格」「比較」呢類泛詞；冇就空陣列"],"actionItems":["只放用戶本人要跟進嘅事項，每項要係一個用戶要做嘅動作（例如「12月6日前用優惠碼買甜筒」「期限前付款」「回覆訊息」）；只係日期加名詞唔算跟進事項；貼文叫讀者 follow／DM／留言呢類宣傳句唔算跟進事項；冇就空陣列"],"entities":{"dates":[],"amounts":[],"places":[],"people":[],"phones":[],"codes":[]}}
         entities 鐵律：dates／amounts／places／people／phones／codes 只可以放上面「擷取文字」裡面明確寫出嚟嘅項目；文字冇明確寫到就一定要留空陣列 []，絕對唔准估、唔准推斷、唔准用常識補完，寧缺勿濫。
-        dates 只放有數字嘅日期（例如 11月19日、2026-11-19），唔好放「聽日」「今日」「下星期」呢類相對詞。
-        amounts 只放有貨幣符號嘅金額（例如 HK$100、$50、80蚊），冇符號嘅數字唔算金額。
-        places 只放具體地址、店名或場地名；城市名、國家名、航線起訖地（例如香港、首爾）唔算 places。冇寫具體地點 → places 留空。
+        dates 只放對用戶有跟進意義嘅日期（活動日、到期日、截止日、優惠完結日），要有數字（例如 11月19日、2026-11-19）；貼文日期、發佈日期唔算，唔好放；「聽日」「今日」「下星期」呢類相對詞唔好放。冇跟進意義嘅日期 → dates 留空。
+        amounts 只放係內容重點嘅價格（例如優惠價、賬單金額、要俾嘅錢），要有貨幣符號（例如 HK$100、$50、80蚊）；唔好見到金額就放，冇重點金額 → amounts 留空。
+        places 只放實體地址、店舖分店或場地名；品牌名、網站名、App 名（例如 iHerB、Threads、7-11呢類連鎖品牌名本身）唔算 places；城市名、國家名、航線起訖地（例如香港、首爾）唔算 places。冇寫具體實體地點 → places 留空。
         people 只放明確寫出嘅人名；帳號名、品牌名、英文縮寫（例如 BF）唔算 people。phones 只放明確寫出嘅電話號碼。摘要提到某店／平台都唔等於 places 有嘢，一切以擷取文字本身為準。
         codes 只放擷取文字明確標示為代碼嘅字串（附近有「碼」「編號」「code」「coupon」「promo」等字眼），逐個照原文照抄，唔好改寫、唔好合併、唔好漏；冇明確標示就留空陣列。
         擷取文字：
         $text
         """.trimIndent()
+    }
+
+    /** 清理 AI 回傳嘅 summary：有時會變成 JSON 陣列字串或帶「標籤：」前綴，統一成 • 逐行。 */
+    private fun cleanSummary(obj: JSONObject): String {
+        var s = obj.optString("summary", "")
+        val arr = obj.optJSONArray("summary")
+        if (arr != null) {
+            s = (0 until arr.length()).joinToString("\n") { arr.optString(it) }
+        } else if (s.trim().startsWith("[")) {
+            try {
+                val parsed = JSONArray(s.trim())
+                s = (0 until parsed.length()).joinToString("\n") { parsed.optString(it) }
+            } catch (e: Exception) {
+                s = s.trim().removePrefix("[").removeSuffix("]")
+            }
+        }
+        return s.lines()
+            .map { line ->
+                line.trim()
+                    .removePrefix("•").trim()
+                    .removePrefix("標籤：").removePrefix("標籤:").trim()
+                    .removeSurrounding("\"")
+            }
+            .filter { it.isNotBlank() }
+            .take(4)
+            .joinToString("\n") { "• $it" }
     }
 
     internal fun parse(raw: String): AnalysisResult? {
@@ -271,6 +297,7 @@ object NanoAnalyzer {
                     "dates" -> values.filter { v -> v.any { it.isDigit() } }
                     "amounts" -> values.filter { v -> v.contains("$") || v.contains("¥") || v.contains("蚊") || v.contains("元") || v.contains("HKD") || v.contains("USD") }.distinct().take(6)
                     "people" -> values.filterNot { v -> Regex("""^[A-Z]{2,5}$""").matches(v.trim()) }
+                    "codes" -> values.map { it.trim() }.filter { it.isNotBlank() }.distinct()
                     else -> values
                 }
                 if (values.isNotEmpty()) entities[key] = values
@@ -296,14 +323,17 @@ object NanoAnalyzer {
                 .distinct()
                 .take(4)
             val actionItems = (obj.optJSONArray("actionItems")?.toStrings() ?: emptyList())
+                .map { it.trim() }
                 .filterNot { v ->
                     val lower = v.lowercase()
                     lower.contains("follow") || lower.contains("dm") ||
-                        v.contains("留言") || v.contains("關注")
+                        v.contains("留言") || v.contains("關注") ||
+                        Regex("""^\d{4}-\d{2}-\d{2}""").containsMatchIn(v)
                 }
+                .filter { it.isNotBlank() }
             AnalysisResult(
                 title = obj.optString("title", "未命名記憶"),
-                summary = obj.optString("summary", ""),
+                summary = cleanSummary(obj),
                 category = category,
                 subcategory = subcategory,
                 tags = tags,

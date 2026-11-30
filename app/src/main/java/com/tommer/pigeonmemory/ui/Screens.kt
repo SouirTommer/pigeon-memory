@@ -9,6 +9,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -826,17 +827,19 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                 SectionCard(title = "摘要", icon = Icons.Filled.AutoAwesome) {
                     val summaryText = current.summary
                     val lines = summaryText.lines().map { it.trim() }.filter { it.isNotEmpty() }
-                    if (lines.any { it.startsWith("•") }) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            lines.forEach { line ->
-                                Row {
-                                    Text("•", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(end = 8.dp))
-                                    Text(line.removePrefix("•").trim(), style = MaterialTheme.typography.bodyLarge)
+                    SelectionContainer {
+                        if (lines.any { it.startsWith("•") }) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                lines.forEach { line ->
+                                    Row {
+                                        Text("•", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(end = 8.dp))
+                                        Text(line.removePrefix("•").trim(), style = MaterialTheme.typography.bodyLarge)
+                                    }
                                 }
                             }
+                        } else {
+                            Text(summaryText, style = MaterialTheme.typography.bodyLarge)
                         }
-                    } else {
-                        Text(summaryText, style = MaterialTheme.typography.bodyLarge)
                     }
                 }
             }
@@ -844,6 +847,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
             if (codes.isNotEmpty() || otherEntities.isNotEmpty()) {
                 item {
                     SectionCard(title = "提取資訊") {
+                        SelectionContainer {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             // 代碼先行，等寬字體，一撳複製
                             codes.forEach { code ->
@@ -903,6 +907,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 }
@@ -1099,15 +1104,30 @@ private fun parseEntities(json: String): List<Pair<String, List<String>>> {
 }
 
 private fun shareItem(context: Context, item: MemoryItem) {
-    val text = buildString {
-        append(item.title).append("\n").append(item.summary)
-        append("\n\n").append(item.rawText)
+    val path = item.screenshotPath
+    val file = if (path != null) File(path) else null
+    if (file != null && file.exists()) {
+        // 分享截圖本身，唔係 OCR 文字
+        val uri = androidx.core.content.FileProvider.getUriForFile(
+            context, context.packageName + ".fileprovider", file
+        )
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/jpeg"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_TEXT, item.title)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, "分享截圖"))
+    } else {
+        val text = buildString {
+            append(item.title).append("\n").append(item.summary)
+        }
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        context.startActivity(Intent.createChooser(intent, "分享記憶"))
     }
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, text)
-    }
-    context.startActivity(Intent.createChooser(intent, "分享記憶"))
 }
 
 /** 將 App 私有截圖副本存返去圖庫（Pictures/Screenshots）。 */
