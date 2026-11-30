@@ -1,6 +1,11 @@
 package com.tommer.pigeonmemory.analysis
 
+import com.google.mlkit.genai.prompt.FeatureStatus
+import com.google.mlkit.genai.prompt.Generation
 import com.tommer.pigeonmemory.data.Categories
+import kotlinx.coroutines.flow.Flow
+import org.json.JSONArray
+import org.json.JSONObject
 
 data class AnalysisResult(
     val title: String,
@@ -75,5 +80,73 @@ object LocalAnalyzer {
             actionItems = actions.distinct(),
             entities = entities
         )
+    }
+}
+
+/**
+ * 本機 AI 分析（Android AICore + Gemini Nano，經 ML Kit GenAI Prompt API）：
+ * 完全喺裝置上運行，唔上傳、唔使 API key。Find X9 Pro 喺支援名單，
+ * 但實際可用與否要 runtime checkStatus 先知；不可用／背景被擋就回 null，交返後備路徑。
+ */
+object NanoAnalyzer {
+
+    suspend fun status(): Int = try {
+        Generation.getClient().checkStatus()
+    } catch (e: Exception) {
+        FeatureStatus.UNAVAILABLE
+    }
+
+    fun download(): Flow<*> = Generation.getClient().download()
+
+    suspend fun analyze(rawText: String, ocrText: String, sourceLabel: String): AnalysisResult? {
+        val text = listOf(rawText, ocrText).filter { it.isNotBlank() }
+            .joinToString("\n").take(3000)
+        if (text.isBlank()) return null
+        return try {
+            val model = Generation.getClient()
+            if (model.checkStatus() != FeatureStatus.AVAILABLE) return null
+            val response = model.generateContent(buildPrompt(text, sourceLabel))
+            val raw = response.text ?: return null
+            parse(raw)
+        } catch (e: Exception) {
+            // 背景被 AICore 擋、配額、模型未就緒等一律回 null 交後備
+            null
+        }
+    }
+
+    private fun buildPrompt(text: String, sourceLabel: String): String = """
+        你係一個個人記憶整理助手。用戶啱啱用手機擷取咗一個畫面，來源 App 係「$sourceLabel」。
+        請分析以下擷取文字，用繁體中文回覆，只輸出一個 JSON 物件，唔好加任何解釋或 markdown：
+        {"title":"一句短標題（20字內）","summary":"2-3句摘要，講清重點","category":"從以下揀一個：行程活動、賬單收據、購物、餐飲美食、旅行、文章知識、工作、個人備忘、其他","tags":["最多5個標籤"],"actionItems":["用戶可能要跟進嘅事項，無就空陣列"],"entities":{"dates":[],"amounts":[],"places":[],"people":[]}}
+        擷取文字：
+        $text
+    """.trimIndent()
+
+    private fun parse(raw: String): AnalysisResult? {
+        val start = raw.indexOf('{')
+        val end = raw.lastIndexOf('}')
+        if (start < 0 || end <= start) return null
+        return try {
+            val obj = JSONObject(raw.substring(start, end + 1))
+            fun JSONArray.toStrings(): List<String> =
+                (0 until length()).map { getString(it) }
+            val entObj = obj.optJSONObject("entities") ?: JSONObject()
+            val entities = mutableMapOf<String, List<String>>()
+            for (key in listOf("dates", "amounts", "places", "people")) {
+                val arr = entObj.optJSONArray(key)
+                if (arr != null && arr.length() > 0) entities[key] = arr.toStrings()
+            }
+            val category = obj.optString("category", "其他")
+            AnalysisResult(
+                title = obj.optString("title", "未命名記憶"),
+                summary = obj.optString("summary", ""),
+                category = if (category in Categories.ALL) category else "其他",
+                tags = obj.optJSONArray("tags")?.toStrings() ?: emptyList(),
+                actionItems = obj.optJSONArray("actionItems")?.toStrings() ?: emptyList(),
+                entities = entities
+            )
+        } catch (e: Exception) {
+            null
+        }
     }
 }

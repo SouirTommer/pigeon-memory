@@ -32,6 +32,8 @@ android {
     }
     kotlinOptions {
         jvmTarget = "17"
+        // genai-prompt beta4 用較新 Kotlin 編譯，跳過 metadata 版本檢查
+        freeCompilerArgs += "-Xskip-metadata-version-check"
     }
     buildFeatures {
         compose = true
@@ -57,6 +59,7 @@ dependencies {
     ksp("androidx.room:room-compiler:$roomVersion")
 
     implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
+    implementation("com.google.mlkit:genai-prompt:1.0.0-beta4")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 }

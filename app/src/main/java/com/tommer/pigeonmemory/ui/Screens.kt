@@ -47,6 +47,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +59,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.google.mlkit.genai.prompt.FeatureStatus
+import com.tommer.pigeonmemory.analysis.NanoAnalyzer
+import kotlinx.coroutines.launch
 import coil.compose.AsyncImage
 import com.tommer.pigeonmemory.MainActivity
 import com.tommer.pigeonmemory.PigeonApp
@@ -404,8 +408,40 @@ fun SettingsScreen(onBack: () -> Unit) {
                 }
             }
             item {
-                Text("Muse 分析", style = MaterialTheme.typography.titleLarge)
-                Text("截圖後 OCR 文字經靜音通知傳俾 Muse 分析，結果自動寫返入記憶並分類。Muse 無回覆時會用本地規則補上。需要手機 Muse App 已配對並允許通知同步。")
+                Text("本機 AI（主分析）", style = MaterialTheme.typography.titleLarge)
+                var nanoStatus by remember { mutableStateOf("檢查中…") }
+                var nanoCode by remember { mutableStateOf(-1) }
+                val scope = rememberCoroutineScope()
+                LaunchedEffect(Unit) {
+                    nanoCode = NanoAnalyzer.status()
+                    nanoStatus = when (nanoCode) {
+                        FeatureStatus.AVAILABLE -> "可用：截圖會即時喺本機分析分類"
+                        FeatureStatus.DOWNLOADABLE -> "支援但未下載模型"
+                        FeatureStatus.DOWNLOADING -> "模型下載中"
+                        else -> "不可用：會自動改用 Muse／本地規則"
+                    }
+                }
+                Text(nanoStatus)
+                if (nanoCode == FeatureStatus.DOWNLOADABLE) {
+                    TextButton(onClick = {
+                        scope.launch {
+                            nanoStatus = "下載中…"
+                            try {
+                                NanoAnalyzer.download().collect { }
+                                nanoCode = NanoAnalyzer.status()
+                                nanoStatus = if (nanoCode == FeatureStatus.AVAILABLE) {
+                                    "可用：截圖會即時喺本機分析分類"
+                                } else "下載未完成，請再試"
+                            } catch (e: Exception) {
+                                nanoStatus = "下載失敗：${e.message}"
+                            }
+                        }
+                    }) { Text("下載本機 AI 模型") }
+                }
+            }
+            item {
+                Text("Muse 分析（後備）", style = MaterialTheme.typography.titleLarge)
+                Text("本機 AI 不可用時先用：OCR 文字經靜音通知傳俾 Muse 分析，結果自動寫返入記憶並分類。Muse 無回覆時會用本地規則補上。需要手機 Muse App 已配對並允許通知同步。")
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,

@@ -7,6 +7,7 @@ import android.os.Vibrator
 import android.widget.Toast
 import com.tommer.pigeonmemory.PigeonApp
 import com.tommer.pigeonmemory.analysis.LocalAnalyzer
+import com.tommer.pigeonmemory.analysis.NanoAnalyzer
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.util.OcrUtil
 import com.tommer.pigeonmemory.util.Prefs
@@ -68,8 +69,14 @@ object CaptureCoordinator {
                 } else ""
 
                 val prefs = Prefs(context)
-                if (prefs.museBridge) {
-                    // 主分析：Muse（經通知橋接傳 OCR 文字）。流體雲留住等 Muse 回覆先顯示已存入。
+                // 主分析：本機 AI（AICore / Gemini Nano），即時完成、唔使經通知
+                LiveUpdateManager.showProgress(context, itemId, "本機 AI 分析中", 75, "分析中")
+                val nanoResult = NanoAnalyzer.analyze(windowText, ocrText, label)
+                if (nanoResult != null) {
+                    applyResult(app, itemId, ocrText, nanoResult, "nano")
+                    LiveUpdateManager.showDone(context, itemId, nanoResult.category)
+                } else if (prefs.museBridge) {
+                    // 本機 AI 不可用先用 Muse（經通知橋接傳 OCR 文字）。流體雲留住等 Muse 回覆先顯示已存入。
                     LiveUpdateManager.showProgress(context, itemId, "Muse 正在分析圖片", 70, "分析中")
                     val bridgeText = listOf(windowText, ocrText)
                         .filter { it.isNotBlank() }.joinToString("\n")
