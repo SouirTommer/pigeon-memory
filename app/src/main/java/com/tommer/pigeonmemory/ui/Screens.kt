@@ -1497,8 +1497,8 @@ fun SettingsScreen(onBack: () -> Unit) {
                         is MediaPipeAnalyzer.DownloadState.Downloading ->
                             "下載中 ${st.percent}%（${st.downloadedMb}/${st.totalMb} MB）"
                         is MediaPipeAnalyzer.DownloadState.Error -> "下載失敗：${st.message}"
-                        else -> if (mpReady) "已就緒（Qwen2.5-1.5B，約 1.6GB）"
-                                else "未下載（約 1.6GB，下載後背景分析唔使等開 App）"
+                        else -> if (mpReady) "已就緒（Gemma 4 E4B，約 3.7GB，可直接讀截圖）"
+                                else "未下載（約 3.7GB，下載後背景分析唔使等開 App）"
                     }
                     ListItem(
                         leadingContent = { TonalIcon(Icons.Filled.AutoAwesome) },
@@ -1524,7 +1524,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     )
                     ListItem(
                         leadingContent = { TonalIcon(Icons.Filled.AutoAwesome) },
-                        headlineContent = { Text("只用本地模型（MediaPipe）") },
+                        headlineContent = { Text("只用本地模型（Gemma 4）") },
                         supportingContent = { Text("完全離線、可背景分析；質素一般過本機 AI") },
                         trailingContent = {
                             RadioButton(

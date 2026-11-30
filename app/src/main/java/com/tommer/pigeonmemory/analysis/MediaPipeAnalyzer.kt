@@ -1,28 +1,43 @@
 package com.tommer.pigeonmemory.analysis
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.util.Log
-import com.google.mediapipe.tasks.genai.llminference.LlmInference
+import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Content
+import com.google.ai.edge.litertlm.Contents
+import com.google.ai.edge.litertlm.ConversationConfig
+import com.google.ai.edge.litertlm.Engine
+import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.SamplerConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /**
- * 本地 LLM 分析器（MediaPipe LLM Inference / tasks-genai）。
- * 用 Qwen2.5-1.5B-Instruct q8 .task，完全離線、可背景執行。
+ * 本地多模態 LLM 分析器（LiteRT-LM + Gemma 4 E4B）。
+ * 可以直接讀截圖（vision），完全離線、可背景執行。
  */
 object MediaPipeAnalyzer {
 
     const val MODEL_URL =
-        "https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct/resolve/main/Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv4096.task"
+        "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it.litertlm"
 
-    private const val MODEL_FILE_NAME = "qwen2.5-1.5b-instruct-q8.task"
+    private const val MODEL_FILE_NAME = "gemma-4-E4B-it.litertlm"
+    private const val OLD_MODEL_FILE_NAME = "qwen2.5-1.5b-instruct-q8.task"
     private const val TAG = "MediaPipeAnalyzer"
+    private const val MAX_NUM_TOKENS = 4096
+    private const val MAX_IMAGE_PIXELS = 2_400_000L
+
+    private const val SYSTEM_INSTRUCTION = "你係一個個人記憶整理助手，只輸出 JSON，唔好加任何解釋。"
 
     sealed interface DownloadState {
         object Idle : DownloadState
@@ -34,14 +49,16 @@ object MediaPipeAnalyzer {
     val downloadState = MutableStateFlow<DownloadState>(DownloadState.Idle)
 
     @Volatile
-    private var llm: LlmInference? = null
+    private var engine: Engine? = null
     private val lock = Any()
 
     fun modelFile(context: Context): File = File(File(context.filesDir, "models"), MODEL_FILE_NAME)
 
+    private fun oldModelFile(context: Context): File = File(File(context.filesDir, "models"), OLD_MODEL_FILE_NAME)
+
     fun isReady(context: Context): Boolean {
         val f = modelFile(context)
-        return f.exists() && f.length() > 100_000_000L
+        return f.exists() && f.length() > 3_000_000_000L
     }
 
     suspend fun download(context: Context): Boolean = withContext(Dispatchers.IO) {
@@ -97,6 +114,9 @@ object MediaPipeAnalyzer {
                 tmp.delete()
             }
 
+            // Clean up the previous (Qwen) model file if it is still around.
+            runCatching { oldModelFile(context).let { if (it.exists()) it.delete() } }
+
             downloadState.value = DownloadState.Done
             true
         } catch (e: Exception) {
@@ -110,53 +130,115 @@ object MediaPipeAnalyzer {
     }
 
     fun deleteModel(context: Context) {
-        modelFile(context).delete()
         synchronized(lock) {
-            llm?.close()
-            llm = null
+            runCatching { engine?.close() }
+            engine = null
         }
+        runCatching { modelFile(context).let { if (it.exists()) it.delete() } }
+        runCatching { oldModelFile(context).let { if (it.exists()) it.delete() } }
         downloadState.value = DownloadState.Idle
     }
 
-    private fun getOrCreate(context: Context): LlmInference = synchronized(lock) {
-        llm ?: LlmInference.createFromOptions(
-            context.applicationContext,
-            LlmInference.LlmInferenceOptions.builder()
-                .setModelPath(modelFile(context).absolutePath)
-                .setMaxTokens(1024)
-                .setMaxTopK(1)
-                .build()
-        ).also { llm = it }
+    private fun createEngine(modelPath: String, cacheDir: String, backend: Backend): Engine {
+        val created = Engine(
+            EngineConfig(
+                modelPath = modelPath,
+                backend = backend,
+                visionBackend = Backend.CPU(),
+                maxNumTokens = MAX_NUM_TOKENS,
+                cacheDir = cacheDir
+            )
+        )
+        try {
+            created.initialize()
+        } catch (t: Throwable) {
+            runCatching { created.close() }
+            throw t
+        }
+        return created
     }
 
+    private fun getOrCreateEngine(context: Context): Engine = synchronized(lock) {
+        engine ?: run {
+            val modelPath = modelFile(context).absolutePath
+            val cacheDir = context.cacheDir.absolutePath
+            val created = try {
+                createEngine(modelPath, cacheDir, Backend.GPU())
+            } catch (e: Exception) {
+                Log.w(TAG, "GPU 初始化失敗，改用 CPU", e)
+                createEngine(modelPath, cacheDir, Backend.CPU())
+            }
+            created.also { engine = it }
+        }
+    }
+
+    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
     suspend fun analyze(
         context: Context,
         rawText: String,
         ocrText: String,
         sourceLabel: String,
-        categoryTree: String = ""
+        categoryTree: String = "",
+        bitmap: Bitmap? = null
     ): AnalysisResult? = withContext(Dispatchers.IO) {
         try {
-            val text = listOf(rawText, ocrText)
-                .filter { it.isNotBlank() }
-                .joinToString("\n")
-                .take(3000)
-            if (text.isBlank()) return@withContext null
             if (!isReady(context)) return@withContext null
 
-            val prompt = NanoAnalyzer.buildPrompt(text, sourceLabel, categoryTree)
-            val wrapped =
-                "<|im_start|>system\n你係一個個人記憶整理助手，只輸出 JSON，唔好加任何解釋。<|im_end|>\n" +
-                    "<|im_start|>user\n" + prompt + "<|im_end|>\n" +
-                    "<|im_start|>assistant\n"
-
-            val response = synchronized(lock) {
-                getOrCreate(context).generateResponse(wrapped)
+            val prompt: String
+            val contents: Contents
+            if (bitmap != null) {
+                prompt = NanoAnalyzer.buildImagePrompt(sourceLabel, categoryTree, ocrText)
+                val scaled = scaleToMaxPixels(bitmap, MAX_IMAGE_PIXELS)
+                val bytes = jpegBytes(scaled, 90)
+                contents = Contents.of(
+                    Content.ImageBytes(bytes),
+                    Content.Text(prompt)
+                )
+            } else {
+                val text = listOf(rawText, ocrText)
+                    .filter { it.isNotBlank() }
+                    .joinToString("\n")
+                    .take(3000)
+                if (text.isBlank()) return@withContext null
+                prompt = NanoAnalyzer.buildPrompt(text, sourceLabel, categoryTree)
+                contents = Contents.of(Content.Text(prompt))
             }
+
+            val config = ConversationConfig(
+                systemInstruction = Contents.of(SYSTEM_INSTRUCTION),
+                samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 1.0)
+            )
+
+            val message = synchronized(lock) {
+                getOrCreateEngine(context).createConversation(config).use { conversation ->
+                    conversation.sendMessage(contents)
+                }
+            }
+
+            val response = message.contents.contents
+                .filterIsInstance<Content.Text>()
+                .joinToString("") { it.text }
+
             NanoAnalyzer.parse(response)
         } catch (e: Exception) {
-            Log.e(TAG, "MediaPipe analyze failed", e)
+            Log.e(TAG, "LiteRT-LM analyze failed", e)
             null
         }
+    }
+
+    private fun scaleToMaxPixels(bitmap: Bitmap, maxPixels: Long): Bitmap {
+        val w = bitmap.width.toLong()
+        val h = bitmap.height.toLong()
+        if (w * h <= maxPixels) return bitmap
+        val factor = sqrt(maxPixels.toDouble() / (w.toDouble() * h.toDouble()))
+        val newWidth = (w * factor).roundToInt().coerceAtLeast(1)
+        val newHeight = (h * factor).roundToInt().coerceAtLeast(1)
+        return Bitmap.createScaledBitmap(bitmap, newWidth, newHeight, true)
+    }
+
+    private fun jpegBytes(bitmap: Bitmap, quality: Int): ByteArray {
+        val stream = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, quality, stream)
+        return stream.toByteArray()
     }
 }
