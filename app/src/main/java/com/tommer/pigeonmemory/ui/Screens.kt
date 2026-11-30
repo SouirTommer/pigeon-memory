@@ -377,9 +377,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 TextButton(onClick = {
                     photoLauncher.launch(Manifest.permission.READ_MEDIA_IMAGES)
                 }) { Text("2. 允許讀取相片（監聽新截圖需要）") }
-                TextButton(onClick = {
-                    (context as? MainActivity)?.requestProjection(captureAfter = false)
-                }) { Text("3. 授權螢幕擷取（快捷磚同 App 內按鈕需要）") }
+                Text("3. 快捷磚同 App 內按鈕擷取時，系統會即時彈出授權，擷取完即刻結束共享，唔會長期 share screen。Snap Key 截圖入倉唔需要呢個授權。")
                 TextButton(onClick = {
                     notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }) { Text("允許通知（監聽服務需要）") }

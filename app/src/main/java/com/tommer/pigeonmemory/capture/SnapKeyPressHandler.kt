@@ -16,6 +16,8 @@ object SnapKeyPressHandler {
     fun captureNow(context: Context) {
         if (MediaProjectionCapture.isReady()) {
             MediaProjectionCapture.capture { bitmap ->
+                // 拎到畫面即刻結束共享，唔好長期 share screen
+                MediaProjectionCapture.release()
                 if (bitmap != null) {
                     CaptureCoordinator.captureNow(context.applicationContext, bitmap, "", "")
                 } else {
