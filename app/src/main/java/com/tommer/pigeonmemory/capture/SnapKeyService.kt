@@ -30,7 +30,7 @@ class SnapKeyService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     companion object {
-        private const val CHANNEL_ID = "snapkey_watch"
+        private const val CHANNEL_ID = "snapkey_watch_min"
         private const val NOTIF_ID = 1001
         const val EXTRA_RESULT_CODE = "result_code"
         const val EXTRA_DATA = "projection_data"
@@ -130,8 +130,10 @@ class SnapKeyService : Service() {
 
     private fun createChannel() {
         val nm = getSystemService(NotificationManager::class.java)
+        // 舊 channel 建立後重要性改唔到，所以用新 id，並刪走舊 channel
+        nm?.deleteNotificationChannel("snapkey_watch")
         nm?.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Snap Key 監聽", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(CHANNEL_ID, "Snap Key 監聽", NotificationManager.IMPORTANCE_MIN)
         )
     }
 
@@ -147,6 +149,8 @@ class SnapKeyService : Service() {
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .setContentIntent(openIntent)
             .setOngoing(true)
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setShowWhen(false)
             .build()
     }
 }

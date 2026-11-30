@@ -57,6 +57,12 @@ object CaptureCoordinator {
                     shotPath = file.absolutePath
                 }
 
+                // 只保留最新一則 pending：新擷取會丟棄所有未分析嘅舊擷取（DB row + 截圖檔）
+                app.repository.allPending().forEach { old ->
+                    old.screenshotPath?.let { File(it).delete() }
+                    app.repository.delete(old)
+                }
+
                 val itemId = app.repository.insert(
                     MemoryItem(
                         sourcePackage = sourcePackage,

@@ -52,6 +52,9 @@ interface MemoryDao {
     @Query("SELECT * FROM memory_items WHERE analyzer = 'local' AND status = 'done' ORDER BY createdAt DESC LIMIT :limit")
     suspend fun getPendingNanoUpgrade(limit: Int): List<MemoryItem>
 
+    @Query("SELECT * FROM memory_items WHERE status = 'pending'")
+    suspend fun getAllPending(): List<MemoryItem>
+
     @Query("SELECT * FROM memory_items WHERE status = 'pending' AND createdAt < :cutoff")
     suspend fun getStalePending(cutoff: Long): List<MemoryItem>
 

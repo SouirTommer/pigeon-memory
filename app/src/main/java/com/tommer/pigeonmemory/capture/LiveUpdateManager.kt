@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import com.tommer.pigeonmemory.MainActivity
 
 /**
@@ -23,9 +24,9 @@ import com.tommer.pigeonmemory.MainActivity
  */
 object LiveUpdateManager {
     private const val CHANNEL_ID = "live_analysis"
-    private const val NOTIF_BASE = 3000
 
-    private fun notifId(itemId: Long) = NOTIF_BASE + (itemId % 1000).toInt()
+    /** 全 app 只有一則 Live Update：新擷取會覆蓋舊 pending，唔會堆疊。 */
+    private const val NOTIF_ID = 3000
 
     /**
      * 擷取完成、等用戶決定：流體雲／通知顯示「分析」同「捨棄」掣。
@@ -61,7 +62,8 @@ object LiveUpdateManager {
             )
             .setContentIntent(analyzePi)
             .setDeleteIntent(discardPi)
-            .setAutoCancel(true)
+            .setOngoing(true)
+            .setAutoCancel(false)
             .addAction(
                 Notification.Action.Builder(
                     android.graphics.drawable.Icon.createWithResource(
@@ -78,22 +80,10 @@ object LiveUpdateManager {
                     "捨棄", discardPi
                 ).build()
             )
-        tryPromote(builder, "待分析")
+        applyLiveUpdateStyle(builder, 0, "待分析")
         try {
-            nm.notify(notifId(itemId), builder.build())
+            nm.notify(NOTIF_ID, builder.build())
         } catch (e: SecurityException) { /* 未授權通知權限就跳過 */ }
-    }
-
-    private fun tryPromote(builder: Notification.Builder, shortText: String) {
-        if (Build.VERSION.SDK_INT < 36) return
-        try {
-            builder.javaClass.getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType)
-                .invoke(builder, true)
-            builder.javaClass.getMethod("setShortCriticalText", String::class.java)
-                .invoke(builder, shortText)
-        } catch (e: Exception) {
-            // 反射失敗就當普通通知出，唔好 crash
-        }
     }
 
     /** 分析進行中：流體雲顯示階段文字同進度。progress 0–100。 */
@@ -113,14 +103,14 @@ object LiveUpdateManager {
             shortText = "已存入", ongoing = false)
         Handler(Looper.getMainLooper()).postDelayed({
             val nm = context.getSystemService(NotificationManager::class.java)
-            nm?.cancel(notifId(itemId))
+            nm?.cancel(NOTIF_ID)
         }, 4000)
     }
 
     /** Muse 分析寫返完成後收起。 */
     fun finish(context: Context, itemId: Long) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        nm.cancel(notifId(itemId))
+        nm.cancel(NOTIF_ID)
     }
 
     private fun post(
@@ -145,7 +135,7 @@ object LiveUpdateManager {
             .setOnlyAlertOnce(true)
         applyLiveUpdateStyle(builder, progress, shortText)
         try {
-            nm.notify(notifId(itemId), builder.build())
+            nm.notify(NOTIF_ID, builder.build())
         } catch (e: SecurityException) { /* 未授權通知權限就跳過 */ }
     }
 
@@ -185,7 +175,7 @@ object LiveUpdateManager {
             builder.javaClass.getMethod("setShortCriticalText", String::class.java)
                 .invoke(builder, shortText)
         } catch (e: Exception) {
-            // 反射失敗就當普通 ongoing 通知出，唔好 crash
+            Log.w("LiveUpdate", "applyLiveUpdateStyle failed", e)
         }
     }
 }
