@@ -1,0 +1,95 @@
+package com.tommer.pigeonmemory.capture
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.os.Build
+import com.tommer.pigeonmemory.MainActivity
+
+/**
+ * Android 16 Live Updates（即時活動）支援：
+ * ColorOS 16 流體雲完整接入原生 Live Updates API，跟 Google 規範發 promoted ongoing
+ * 通知就會喺流體雲顯示「Muse 分析中」進度。
+ * ProgressStyle / setRequestPromotedOngoing 係 API 36 先有，專案 compileSdk 35，
+ * 所以用反射呼叫，API 36 以下自動退返普通通知，唔影響編譯。
+ */
+object LiveUpdateManager {
+    private const val CHANNEL_ID = "live_analysis"
+    private const val NOTIF_BASE = 3000
+
+    private fun notifId(itemId: Long) = NOTIF_BASE + (itemId % 1000).toInt()
+
+    /** 擷取完成、等 Muse 分析期間顯示。progress 0–100。 */
+    fun showAnalyzing(context: Context, itemId: Long, title: String) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "分析進度", NotificationManager.IMPORTANCE_DEFAULT)
+        )
+        val openIntent = PendingIntent.getActivity(
+            context, itemId.toInt(),
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val builder = Notification.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_menu_camera)
+            .setContentTitle("Muse 分析中")
+            .setContentText(title)
+            .setContentIntent(openIntent)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+        applyLiveUpdateStyle(builder, progress = 75)
+        try {
+            nm.notify(notifId(itemId), builder.build())
+        } catch (e: SecurityException) { /* 未授權通知權限就跳過 */ }
+    }
+
+    /** Muse 分析寫返完成後收起。 */
+    fun finish(context: Context, itemId: Long) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        nm.cancel(notifId(itemId))
+    }
+
+    private fun applyLiveUpdateStyle(builder: Notification.Builder, progress: Int) {
+        if (Build.VERSION.SDK_INT < 36) return
+        try {
+            val styleClass = Class.forName("android.app.Notification\$ProgressStyle")
+            val style = styleClass.getDeclaredConstructor().newInstance()
+
+            val segmentClass = Class.forName("android.app.Notification\$ProgressStyle\$Segment")
+            val segCtor = segmentClass.getDeclaredConstructor(Int::class.javaPrimitiveType)
+            val setColor = segmentClass.getMethod("setColor", Int::class.javaPrimitiveType)
+            val segments = (1..4).map {
+                val seg = segCtor.newInstance(25)
+                setColor.invoke(seg, Color.parseColor("#3F7CAC"))
+                seg
+            }
+            styleClass.getMethod("setProgressSegments", List::class.java).invoke(style, segments)
+
+            val pointClass = Class.forName("android.app.Notification\$ProgressStyle\$Point")
+            val pointCtor = pointClass.getDeclaredConstructor(Int::class.javaPrimitiveType)
+            val pointSetColor = pointClass.getMethod("setColor", Int::class.javaPrimitiveType)
+            val points = listOf(25, 50, 75).map {
+                val p = pointCtor.newInstance(it)
+                pointSetColor.invoke(p, Color.parseColor("#3F7CAC"))
+                p
+            }
+            styleClass.getMethod("setProgressPoints", List::class.java).invoke(style, points)
+            styleClass.getMethod("setProgress", Int::class.javaPrimitiveType).invoke(style, progress)
+            styleClass.getMethod("setStyledByProgress", Boolean::class.javaPrimitiveType)
+                .invoke(style, true)
+
+            val styleIface = Class.forName("android.app.Notification\$Style")
+            builder.javaClass.getMethod("setStyle", styleIface).invoke(builder, style)
+            builder.javaClass.getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType)
+                .invoke(builder, true)
+            builder.javaClass.getMethod("setShortCriticalText", String::class.java)
+                .invoke(builder, "分析中")
+        } catch (e: Exception) {
+            // 反射失敗就當普通 ongoing 通知出，唔好 crash
+        }
+    }
+}

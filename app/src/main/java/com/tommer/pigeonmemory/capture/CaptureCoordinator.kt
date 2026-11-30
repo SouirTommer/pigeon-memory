@@ -77,6 +77,7 @@ object CaptureCoordinator {
                     val bridgeText = listOf(windowText, ocrText)
                         .filter { it.isNotBlank() }.joinToString("\n")
                     NotificationBridge.postForAnalysis(context, newId, result.title, bridgeText)
+                    LiveUpdateManager.showAnalyzing(context, newId, result.title)
                 }
                 withContext(Dispatchers.Main) {
                     vibrate(context)

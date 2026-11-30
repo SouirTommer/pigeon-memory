@@ -101,6 +101,7 @@ class MuseReplyReceiver : BroadcastReceiver() {
             }
             val nm = context.getSystemService(NotificationManager::class.java)
             nm?.cancel(2000 + (itemId % 1000).toInt())
+            LiveUpdateManager.finish(context, itemId)
         }
     }
 }
