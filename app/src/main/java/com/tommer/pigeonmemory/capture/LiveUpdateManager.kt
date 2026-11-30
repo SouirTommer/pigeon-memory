@@ -33,9 +33,9 @@ object LiveUpdateManager {
             shortText = shortText, ongoing = true)
     }
 
-    /** 擷取完成、等 Muse 分析期間顯示。 */
+    /** 等 Muse 分析期間顯示。 */
     fun showAnalyzing(context: Context, itemId: Long, title: String) {
-        showProgress(context, itemId, "Muse 深入分析中", 85, "分析中")
+        showProgress(context, itemId, "Muse 正在分析圖片", 85, "分析中")
     }
 
     /** 分析完成：流體雲顯示已存入分類，4 秒後自動收起。 */

@@ -344,8 +344,6 @@ fun SettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
     var watch by remember { mutableStateOf(prefs.snapKeyWatch) }
-    var useGemini by remember { mutableStateOf(prefs.useGemini) }
-    var geminiKey by remember { mutableStateOf(prefs.geminiKey) }
     var museBridge by remember { mutableStateOf(prefs.museBridge) }
 
     val notifLauncher = rememberLauncherForActivityResult(
@@ -406,8 +404,8 @@ fun SettingsScreen(onBack: () -> Unit) {
                 }
             }
             item {
-                Text("Muse 即時分析", style = MaterialTheme.typography.titleLarge)
-                Text("擷取後發通知俾 Muse 分析，結果會自動寫返入呢則記憶。需要手機 Muse App 已配對並允許通知同步。")
+                Text("Muse 分析", style = MaterialTheme.typography.titleLarge)
+                Text("截圖後 OCR 文字經靜音通知傳俾 Muse 分析，結果自動寫返入記憶並分類。Muse 無回覆時會用本地規則補上。需要手機 Muse App 已配對並允許通知同步。")
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -421,29 +419,8 @@ fun SettingsScreen(onBack: () -> Unit) {
                 }
             }
             item {
-                Text("AI 分析", style = MaterialTheme.typography.titleLarge)
-                Text("預設用本地規則分析（離線、唔上傳）。開 Gemini 後會用 Pigeon 設計嘅 prompt 做更準嘅摘要同分類，擷取文字會傳去 Google。")
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("使用 Gemini 分析")
-                    Switch(checked = useGemini, onCheckedChange = { v ->
-                        useGemini = v
-                        prefs.useGemini = v
-                    })
-                }
-                OutlinedTextField(
-                    value = geminiKey,
-                    onValueChange = { geminiKey = it; prefs.geminiKey = it },
-                    label = { Text("Gemini API key（只存喺本機）") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            item {
                 Text("私隱", style = MaterialTheme.typography.titleLarge)
-                Text("所有截圖同文字預設只存喺你部機。只有你主動開 Gemini 或分享出去，先會離開部機。停用原記憶倉：設定 > Snap Key 改走、再喺應用程式管理停用「AI 記憶倉」（com.oplus.aimemory）。")
+                Text("所有截圖只存喺你部機。分析由 Muse 做：OCR 文字經通知傳俾 Muse，圖片唔會離開部機。停用原記憶倉：設定 > Snap Key 改走、再喺應用程式管理停用「AI 記憶倉」（com.oplus.aimemory）。")
             }
         }
     }

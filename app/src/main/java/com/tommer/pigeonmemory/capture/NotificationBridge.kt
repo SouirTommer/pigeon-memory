@@ -24,7 +24,7 @@ import org.json.JSONObject
  * 回覆格式（Muse 側約定）：{"title":"...","summary":"...","category":"...","tags":["..."],"actionItems":["..."]}
  */
 object NotificationBridge {
-    const val CHANNEL_ID = "muse_bridge"
+    const val CHANNEL_ID = "muse_bridge_v2"
     const val ACTION_REPLY = "com.tommer.pigeonmemory.MUSE_REPLY"
     const val KEY_REPLY = "muse_reply_text"
     const val EXTRA_ITEM_ID = "item_id"
@@ -32,8 +32,11 @@ object NotificationBridge {
 
     fun postForAnalysis(context: Context, itemId: Long, title: String, bodyText: String) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        // 橋接通知壓到最低：靜音、摺疊喺通知欄最底、無角標，分析完自動取消，唔污染通知欄
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Muse 分析", NotificationManager.IMPORTANCE_DEFAULT)
+            NotificationChannel(CHANNEL_ID, "Muse 分析", NotificationManager.IMPORTANCE_MIN).apply {
+                setShowBadge(false)
+            }
         )
         val remoteInput = RemoteInput.Builder(KEY_REPLY)
             .setLabel("Muse 分析結果")
@@ -57,6 +60,8 @@ object NotificationBridge {
             .setStyle(NotificationCompat.BigTextStyle().bigText(bodyText.take(4000)))
             .addAction(replyAction)
             .setAutoCancel(false)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_MIN)
             .build()
         try {
             nm.notify(NOTIF_BASE + (itemId % 1000).toInt(), notification)
@@ -92,12 +97,13 @@ class MuseReplyReceiver : BroadcastReceiver() {
                         category = if (category in Categories.ALL) category else item.category,
                         tagsCsv = tags,
                         actionItemsCsv = actions,
+                        status = "done",
                         analyzer = "muse"
                     )
                 )
             } catch (e: Exception) {
                 // 回覆唔係 JSON 就當純摘要寫入
-                app.repository.update(item.copy(summary = reply.take(500), analyzer = "muse"))
+                app.repository.update(item.copy(summary = reply.take(500), status = "done", analyzer = "muse"))
             }
             val nm = context.getSystemService(NotificationManager::class.java)
             nm?.cancel(2000 + (itemId % 1000).toInt())

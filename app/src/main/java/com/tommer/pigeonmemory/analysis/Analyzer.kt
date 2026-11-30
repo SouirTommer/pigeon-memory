@@ -1,13 +1,6 @@
 package com.tommer.pigeonmemory.analysis
 
 import com.tommer.pigeonmemory.data.Categories
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
-import java.io.OutputStreamWriter
-import java.net.HttpURLConnection
-import java.net.URL
 
 data class AnalysisResult(
     val title: String,
@@ -19,10 +12,9 @@ data class AnalysisResult(
 )
 
 /**
- * 分析器介面。
- * LocalAnalyzer：完全離線、規則式，即時可用，唔上傳任何資料。
- * GeminiAnalyzer：用戶自行喺設定填 Gemini API key 先會啟用，
- * 用 Pigeon（Muse）寫好嘅 prompt 同分類法做摘要／分類／抽取行動項。
+ * 分析器。
+ * 主分析由 Muse 經通知橋接做（見 NotificationBridge）。
+ * LocalAnalyzer：完全離線、規則式，只做 Muse 無回覆時嘅後備。
  */
 object LocalAnalyzer {
 
@@ -83,88 +75,5 @@ object LocalAnalyzer {
             actionItems = actions.distinct(),
             entities = entities
         )
-    }
-}
-
-object GeminiAnalyzer {
-
-    // Pigeon（Muse）設計嘅分析 prompt：要求只回 JSON，方便 App 直接解析。
-    private fun buildPrompt(text: String, sourceLabel: String): String = """
-        你係一個個人記憶整理助手。用戶啱啱用手機擷取咗一個畫面，來源 App 係「$sourceLabel」。
-        請分析以下擷取文字，用繁體中文回覆，只輸出一個 JSON 物件，唔好加任何解釋或 markdown：
-        {"title":"一句短標題（20字內）","summary":"2-3句摘要，講清重點","category":"從以下揀一個：行程活動、賬單收據、購物、餐飲美食、旅行、文章知識、工作、個人備忘、其他","tags":["最多5個標籤"],"actionItems":["用戶可能要跟進嘅事項，無就空陣列"],"entities":{"dates":[],"amounts":[],"places":[],"people":[]}}
-        擷取文字：
-        $text
-    """.trimIndent()
-
-    suspend fun analyze(
-        apiKey: String,
-        rawText: String,
-        ocrText: String,
-        sourceLabel: String
-    ): AnalysisResult? = withContext(Dispatchers.IO) {
-        analyzeBlocking(apiKey, rawText, ocrText, sourceLabel)
-    }
-
-    private fun analyzeBlocking(
-        apiKey: String,
-        rawText: String,
-        ocrText: String,
-        sourceLabel: String
-    ): AnalysisResult? {
-        val text = listOf(rawText, ocrText).filter { it.isNotBlank() }
-            .joinToString("\n").take(8000)
-        if (text.isBlank() || apiKey.isBlank()) return null
-        return try {
-            val url = URL(
-                "https://generativelanguage.googleapis.com/v1beta/models/" +
-                    "gemini-2.0-flash:generateContent?key=$apiKey"
-            )
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                setRequestProperty("Content-Type", "application/json")
-                doOutput = true
-                connectTimeout = 15000
-                readTimeout = 30000
-            }
-            val body = JSONObject().apply {
-                put("contents", JSONArray().put(JSONObject().apply {
-                    put("parts", JSONArray().put(JSONObject().apply {
-                        put("text", buildPrompt(text, sourceLabel))
-                    }))
-                }))
-                put("generationConfig", JSONObject().apply {
-                    put("responseMimeType", "application/json")
-                    put("temperature", 0.2)
-                })
-            }
-            OutputStreamWriter(conn.outputStream).use { it.write(body.toString()) }
-            if (conn.responseCode != 200) return null
-            val resp = conn.inputStream.bufferedReader().readText()
-            val jsonText = JSONObject(resp)
-                .getJSONArray("candidates").getJSONObject(0)
-                .getJSONObject("content").getJSONArray("parts")
-                .getJSONObject(0).getString("text")
-            val obj = JSONObject(jsonText)
-            fun JSONArray.toStrings(): List<String> =
-                (0 until length()).map { getString(it) }
-            val entObj = obj.optJSONObject("entities") ?: JSONObject()
-            val entities = mutableMapOf<String, List<String>>()
-            for (key in listOf("dates", "amounts", "places", "people")) {
-                val arr = entObj.optJSONArray(key)
-                if (arr != null && arr.length() > 0) entities[key] = arr.toStrings()
-            }
-            AnalysisResult(
-                title = obj.optString("title", "未命名記憶"),
-                summary = obj.optString("summary", ""),
-                category = obj.optString("category", "其他")
-                    .let { if (it in Categories.ALL) it else "其他" },
-                tags = obj.optJSONArray("tags")?.toStrings() ?: emptyList(),
-                actionItems = obj.optJSONArray("actionItems")?.toStrings() ?: emptyList(),
-                entities = entities
-            )
-        } catch (e: Exception) {
-            null
-        }
     }
 }

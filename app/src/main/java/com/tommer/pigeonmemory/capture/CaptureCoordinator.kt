@@ -6,7 +6,6 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.widget.Toast
 import com.tommer.pigeonmemory.PigeonApp
-import com.tommer.pigeonmemory.analysis.GeminiAnalyzer
 import com.tommer.pigeonmemory.analysis.LocalAnalyzer
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.util.OcrUtil
@@ -68,38 +67,20 @@ object CaptureCoordinator {
                     OcrUtil.recognize(bitmap)
                 } else ""
 
-                LiveUpdateManager.showProgress(context, itemId, "分類整理中", 75, "分析中")
                 val prefs = Prefs(context)
-                val geminiResult = if (prefs.useGemini && prefs.geminiKey.isNotBlank()) {
-                    GeminiAnalyzer.analyze(prefs.geminiKey, windowText, ocrText, label)
-                } else null
-
-                val result = geminiResult
-                    ?: LocalAnalyzer.analyze(windowText, ocrText, label)
-
-                val saved = app.repository.getById(itemId)
-                if (saved != null) {
-                    app.repository.update(
-                        saved.copy(
-                            ocrText = ocrText,
-                            title = result.title,
-                            summary = result.summary,
-                            category = result.category,
-                            tagsCsv = result.tags.joinToString(","),
-                            entitiesJson = JSONObject(result.entities).toString(),
-                            actionItemsCsv = result.actionItems.joinToString("\n"),
-                            status = "done",
-                            analyzer = if (geminiResult != null) "gemini" else "local"
-                        )
-                    )
-                }
                 if (prefs.museBridge) {
+                    // 主分析：Muse（經通知橋接傳 OCR 文字）。流體雲留住等 Muse 回覆先顯示已存入。
+                    LiveUpdateManager.showProgress(context, itemId, "Muse 正在分析圖片", 70, "分析中")
                     val bridgeText = listOf(windowText, ocrText)
                         .filter { it.isNotBlank() }.joinToString("\n")
-                    NotificationBridge.postForAnalysis(context, itemId, result.title, bridgeText)
-                    // 流體雲留住，等 Muse 深入分析完成先顯示已存入
-                    LiveUpdateManager.showAnalyzing(context, itemId, result.title)
+                    NotificationBridge.postForAnalysis(context, itemId, "截圖分析", bridgeText)
+                    LiveUpdateManager.showAnalyzing(context, itemId, "截圖分析")
+                    scheduleLocalFallback(context, itemId, windowText, ocrText, label)
                 } else {
+                    // 橋接關閉時先用本地規則即時分析
+                    LiveUpdateManager.showProgress(context, itemId, "分類整理中", 75, "分析中")
+                    val result = LocalAnalyzer.analyze(windowText, ocrText, label)
+                    applyResult(app, itemId, ocrText, result, "local")
                     LiveUpdateManager.showDone(context, itemId, result.category)
                 }
             } catch (e: Exception) {
@@ -109,6 +90,43 @@ object CaptureCoordinator {
                 }
             }
         }
+    }
+
+    /** Muse 10 分鐘無回覆就用本地規則補上，避免條目永遠卡住「分析中」。 */
+    private fun scheduleLocalFallback(
+        context: Context, itemId: Long, windowText: String, ocrText: String, label: String
+    ) {
+        scope.launch {
+            kotlinx.coroutines.delay(10 * 60 * 1000L)
+            val app = context.applicationContext as PigeonApp
+            val item = app.repository.getById(itemId) ?: return@launch
+            if (item.status != "analyzing") return@launch
+            val result = LocalAnalyzer.analyze(windowText, ocrText, label)
+            applyResult(app, itemId, ocrText, result, "local")
+            val nm = context.getSystemService(android.app.NotificationManager::class.java)
+            nm?.cancel(2000 + (itemId % 1000).toInt())
+            LiveUpdateManager.showDone(context, itemId, result.category)
+        }
+    }
+
+    private suspend fun applyResult(
+        app: PigeonApp, itemId: Long, ocrText: String,
+        result: com.tommer.pigeonmemory.analysis.AnalysisResult, analyzer: String
+    ) {
+        val saved = app.repository.getById(itemId) ?: return
+        app.repository.update(
+            saved.copy(
+                ocrText = ocrText,
+                title = result.title,
+                summary = result.summary,
+                category = result.category,
+                tagsCsv = result.tags.joinToString(","),
+                entitiesJson = JSONObject(result.entities).toString(),
+                actionItemsCsv = result.actionItems.joinToString("\n"),
+                status = "done",
+                analyzer = analyzer
+            )
+        )
     }
 
     fun saveText(context: Context, text: String, sourceLabel: String) {
