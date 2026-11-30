@@ -22,30 +22,40 @@ object NanoUpgradeManager {
         try {
             if (NanoAnalyzer.status() != FeatureStatus.AVAILABLE) return
             val app = context.applicationContext as PigeonApp
-            val pending = app.repository.pendingNanoUpgrade(limit)
-            // 分類完全動態：只餵實際用過嘅分類樹俾 Nano
-            val categoryTree = app.repository.categoryTree()
-            for (item in pending) {
-                val bmp = item.screenshotPath?.let { android.graphics.BitmapFactory.decodeFile(it) }
-                val result = (bmp?.let { NanoAnalyzer.analyzeImage(it, item.sourceLabel, categoryTree) }
-                    ?: NanoAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel, categoryTree))
-                    ?: continue
-                app.repository.update(
-                    item.copy(
-                        title = result.title,
-                        summary = result.summary,
-                        category = result.category,
-                        subcategory = result.subcategory,
-                        tagsCsv = result.tags.joinToString(","),
-                        entitiesJson = JSONObject(result.entities).toString(),
-                        actionItemsCsv = result.actionItems.joinToString("\n"),
-                        status = "done",
-                        analyzer = "nano"
+            // App 開住就唔好留「待分析」：最多試 3 輪，隔 6 秒，全部升級完即停
+            repeat(3) { round ->
+                val pending = app.repository.pendingNanoUpgrade(limit)
+                if (pending.isEmpty()) return
+                // 分類完全動態：只餵實際用過嘅分類樹俾 Nano
+                val categoryTree = app.repository.categoryTree()
+                var failed = 0
+                for (item in pending) {
+                    val bmp = item.screenshotPath?.let { android.graphics.BitmapFactory.decodeFile(it) }
+                    val result = (bmp?.let { NanoAnalyzer.analyzeImage(it, item.sourceLabel, categoryTree) }
+                        ?: NanoAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel, categoryTree))
+                    if (result == null) {
+                        failed++
+                        continue
+                    }
+                    app.repository.update(
+                        item.copy(
+                            title = result.title,
+                            summary = result.summary,
+                            category = result.category,
+                            subcategory = result.subcategory,
+                            tagsCsv = result.tags.joinToString(","),
+                            entitiesJson = JSONObject(result.entities).toString(),
+                            actionItemsCsv = result.actionItems.joinToString("\n"),
+                            status = "done",
+                            analyzer = "nano"
+                        )
                     )
-                )
-                // Nano 補分析完可能先認得出取餐碼／取件碼：即刻補出常駐 Live Update
-                CaptureCoordinator.maybeShowPickupCode(context, app, item.id)
-                Log.i(TAG, "upgraded item ${item.id} with Nano")
+                    // Nano 補分析完可能先認得出取餐碼／取件碼：即刻補出常駐 Live Update
+                    CaptureCoordinator.maybeShowPickupCode(context, app, item.id)
+                    Log.i(TAG, "upgraded item ${item.id} with Nano")
+                }
+                if (failed == 0) return
+                if (round < 2) kotlinx.coroutines.delay(6000)
             }
         } catch (e: Exception) {
             Log.e(TAG, "upgradePending failed", e)

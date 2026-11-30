@@ -103,14 +103,10 @@ object LiveUpdateManager {
             shortText = shortText, ongoing = true)
     }
 
-    /** 分析完成：流體雲顯示已存入分類，4 秒後自動收起。 */
+    /** 分析完成：流體雲顯示已存入分類，唔自動收起，留到用戶撳入去或者劃走。 */
     fun showDone(context: Context, itemId: Long, category: String) {
         post(context, itemId, title = "已存入鴿子記憶倉", text = if (category == "待分類") "開 App 自動 AI 分析" else "分類：$category", progress = 100,
             shortText = "已存入", ongoing = false)
-        Handler(Looper.getMainLooper()).postDelayed({
-            val nm = context.getSystemService(NotificationManager::class.java)
-            nm?.cancel(NOTIF_ID)
-        }, 4000)
     }
 
     /** 分析完成且偵測到行事曆活動：附「加入行事曆」掣，唔自動收起，等用戶撳。 */
@@ -252,6 +248,7 @@ object LiveUpdateManager {
             .setContentText(text)
             .setContentIntent(openIntent)
             .setOngoing(ongoing)
+            .setAutoCancel(!ongoing)
             .setOnlyAlertOnce(true)
         applyLiveUpdateStyle(builder, progress, shortText)
         try {

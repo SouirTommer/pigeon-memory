@@ -34,6 +34,17 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
             .flatMapLatest { repo.observeFiltered(it[0], it[1], it[2], it[3]) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    init {
+        // App 開住見到「待本機 AI 補分析」嘅條目就即刻自動補分析，唔使等下次 onResume
+        viewModelScope.launch {
+            items.collect { list ->
+                if (list.any { it.analyzer == "local" && it.status == "done" }) {
+                    com.tommer.pigeonmemory.analysis.NanoUpgradeManager.upgradePending(getApplication<Application>())
+                }
+            }
+        }
+    }
+
     /** 跟住大分類嘅細分類清單（大分類係「全部」時為空）。 */
     val subcategories: StateFlow<List<String>> =
         category.flatMapLatest { c ->
