@@ -32,6 +32,10 @@ class Prefs(context: Context) {
     var debugKeys: Boolean
         get() = sp.getBoolean("debug_keys", false)
         set(v) = sp.edit().putBoolean("debug_keys", v).apply()
+
+    var lastScreenshotId: Long
+        get() = sp.getLong("last_screenshot_id", 0L)
+        set(v) = sp.edit().putLong("last_screenshot_id", v).apply()
 }
 
 object OcrUtil {

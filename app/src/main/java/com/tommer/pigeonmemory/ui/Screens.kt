@@ -59,9 +59,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import com.tommer.pigeonmemory.MainActivity
 import com.tommer.pigeonmemory.PigeonApp
-import com.tommer.pigeonmemory.capture.CaptureAccessibilityService
 import com.tommer.pigeonmemory.capture.CaptureCoordinator
+import com.tommer.pigeonmemory.capture.MediaProjectionCapture
+import com.tommer.pigeonmemory.capture.SnapKeyPressHandler
 import com.tommer.pigeonmemory.capture.SnapKeyService
 import com.tommer.pigeonmemory.data.Categories
 import com.tommer.pigeonmemory.data.MemoryItem
@@ -98,11 +100,10 @@ fun HomeScreen(onOpenItem: (Long) -> Unit, onOpenSettings: () -> Unit) {
         },
         floatingActionButton = {
             FloatingActionButton(onClick = {
-                val svc = CaptureAccessibilityService.instance
-                if (svc != null) {
-                    svc.captureScreen { b, t, p ->
-                        CaptureCoordinator.captureNow(context.applicationContext, b, t, p)
-                    }
+                if (MediaProjectionCapture.isReady()) {
+                    SnapKeyPressHandler.captureNow(context.applicationContext)
+                } else {
+                    (context as? MainActivity)?.requestProjection(captureAfter = true)
                 }
             }) { Icon(Icons.Filled.Add, contentDescription = "擷取") }
         }
@@ -346,9 +347,11 @@ fun SettingsScreen(onBack: () -> Unit) {
     var useGemini by remember { mutableStateOf(prefs.useGemini) }
     var geminiKey by remember { mutableStateOf(prefs.geminiKey) }
     var museBridge by remember { mutableStateOf(prefs.museBridge) }
-    var debugKeys by remember { mutableStateOf(prefs.debugKeys) }
 
     val notifLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+    val photoLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
 
@@ -370,16 +373,13 @@ fun SettingsScreen(onBack: () -> Unit) {
         ) {
             item {
                 Text("擷取權限", style = MaterialTheme.typography.titleLarge)
-                Text("1. 開啟無障礙擷取服務（截圖＋讀畫面文字）")
+                Text("1. 將原生 Snap Key 設為「截圖」：設定 > Snap Key。撳掣影低嘅截圖會自動入倉，雙按開啟記憶倉。")
                 TextButton(onClick = {
-                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                }) { Text("去無障礙設定開啟「鴿子記憶倉擷取」") }
-                Text("2. Snap Key 偵測主要靠無障礙按鍵攔截（唔使額外權限）。READ_LOGS 係後備方法，可選授予（一次性，經電腦或無線偵錯執行）：")
-                Text(
-                    "adb shell pm grant com.tommer.pigeonmemory android.permission.READ_LOGS",
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Text("3. 將原生 Snap Key 設為「無動作」：設定 > Snap Key，避免同記憶倉重複觸發。")
+                    photoLauncher.launch(Manifest.permission.READ_MEDIA_IMAGES)
+                }) { Text("2. 允許讀取相片（監聽新截圖需要）") }
+                TextButton(onClick = {
+                    (context as? MainActivity)?.requestProjection(captureAfter = false)
+                }) { Text("3. 授權螢幕擷取（快捷磚同 App 內按鈕需要）") }
                 TextButton(onClick = {
                     notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }) { Text("允許通知（監聽服務需要）") }
@@ -398,26 +398,12 @@ fun SettingsScreen(onBack: () -> Unit) {
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text("Snap Key 監聽", style = MaterialTheme.typography.titleMedium)
-                        Text("單按擷取入倉，雙按開啟記憶倉")
+                        Text("原生 Snap Key 截圖後自動入倉，雙按開啟記憶倉")
                     }
                     Switch(checked = watch, onCheckedChange = { v ->
                         watch = v
                         prefs.snapKeyWatch = v
                         if (v) SnapKeyService.start(context) else SnapKeyService.stop(context)
-                    })
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("按鍵偵測除錯", style = MaterialTheme.typography.titleMedium)
-                        Text("撳任何實體掣都彈出 keyCode／scanCode，驗證 Snap Key 偵測用")
-                    }
-                    Switch(checked = debugKeys, onCheckedChange = { v ->
-                        debugKeys = v
-                        prefs.debugKeys = v
                     })
                 }
             }

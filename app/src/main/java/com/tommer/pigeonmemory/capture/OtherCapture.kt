@@ -9,16 +9,11 @@ import android.os.Bundle
 import android.service.quicksettings.TileService
 import com.tommer.pigeonmemory.util.Prefs
 
-/** 快捷設定磚：撳一下即擷取，代替三指上滑。 */
+/** 快捷設定磚：撳一下即擷取（MediaProjection），代替三指上滑。 */
 class CaptureTileService : TileService() {
     override fun onClick() {
         super.onClick()
-        val service = CaptureAccessibilityService.instance
-        if (service != null) {
-            service.captureScreen { bitmap, text, pkg ->
-                CaptureCoordinator.captureNow(applicationContext, bitmap, text, pkg)
-            }
-        }
+        SnapKeyPressHandler.captureNow(applicationContext)
     }
 }
 

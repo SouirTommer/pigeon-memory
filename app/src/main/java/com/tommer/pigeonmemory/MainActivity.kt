@@ -1,23 +1,47 @@
 package com.tommer.pigeonmemory
 
+import android.app.Activity
 import android.content.Intent
+import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.tommer.pigeonmemory.capture.CaptureAccessibilityService
-import com.tommer.pigeonmemory.capture.CaptureCoordinator
+import com.tommer.pigeonmemory.capture.MediaProjectionCapture
+import com.tommer.pigeonmemory.capture.SnapKeyPressHandler
+import com.tommer.pigeonmemory.capture.SnapKeyService
 import com.tommer.pigeonmemory.ui.DetailScreen
 import com.tommer.pigeonmemory.ui.HomeScreen
 import com.tommer.pigeonmemory.ui.PigeonTheme
 import com.tommer.pigeonmemory.ui.SettingsScreen
 
 class MainActivity : ComponentActivity() {
+
+    private var pendingCapture = false
+
+    private val projectionLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+                SnapKeyService.startWithProjection(
+                    this, result.resultCode, result.data!!, pendingCapture
+                )
+            }
+            pendingCapture = false
+        }
+
+    /** 請求螢幕擷取授權（MediaProjection）；captureAfter=true 時授權後即刻擷取。 */
+    fun requestProjection(captureAfter: Boolean) {
+        pendingCapture = captureAfter
+        val mpm = getSystemService(MediaProjectionManager::class.java)
+        projectionLauncher.launch(mpm.createScreenCaptureIntent())
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         handleCaptureIntent(intent)
@@ -53,8 +77,10 @@ class MainActivity : ComponentActivity() {
     /** 支援由 SnapKey Mapper 等工具以 intent 觸發擷取。 */
     private fun handleCaptureIntent(intent: Intent?) {
         if (intent?.action == "com.tommer.pigeonmemory.CAPTURE") {
-            CaptureAccessibilityService.instance?.captureScreen { bitmap, text, pkg ->
-                CaptureCoordinator.captureNow(applicationContext, bitmap, text, pkg)
+            if (MediaProjectionCapture.isReady()) {
+                SnapKeyPressHandler.captureNow(this)
+            } else {
+                requestProjection(captureAfter = true)
             }
         }
     }
