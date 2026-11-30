@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.google.mlkit.genai.common.FeatureStatus
 import com.tommer.pigeonmemory.PigeonApp
+import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -39,6 +40,8 @@ object NanoUpgradeManager {
                         analyzer = "nano"
                     )
                 )
+                // Nano 補分析完可能先認得出取餐碼／取件碼：即刻補出常駐 Live Update
+                CaptureCoordinator.maybeShowPickupCode(context, app, item.id)
                 Log.i(TAG, "upgraded item ${item.id} with Nano")
             }
         } catch (e: Exception) {

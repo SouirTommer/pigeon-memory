@@ -28,6 +28,9 @@ object LiveUpdateManager {
     /** 全 app 只有一則 Live Update：新擷取會覆蓋舊 pending，唔會堆疊。 */
     private const val NOTIF_ID = 3000
 
+    /** 取餐碼／取件碼專用：常駐到用戶撳「完成」為止，同分析流程分開唔會互相覆蓋。 */
+    private const val NOTIF_ID_CODE = 3100
+
     /**
      * 擷取完成、等用戶決定：流體雲／通知顯示「分析」同「捨棄」掣。
      * 撳「分析」（或撳通知本身）喺背景做分析入庫，唔開 App；撳「捨棄」或劃走通知就刪走呢則擷取。
@@ -105,6 +108,80 @@ object LiveUpdateManager {
             val nm = context.getSystemService(NotificationManager::class.java)
             nm?.cancel(NOTIF_ID)
         }, 4000)
+    }
+
+    /**
+     * 抽到取餐碼／取件碼：常駐 promoted ongoing Live Update，流體雲膠囊直接顯示個碼。
+     * 撳「複製」抄落剪貼板；撳「完成」或劃走通知就收起。
+     */
+    fun showPickupCode(
+        context: Context, itemId: Long, code: String,
+        kindLabel: String, sourceLabel: String
+    ) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "分析進度", NotificationManager.IMPORTANCE_DEFAULT)
+        )
+        val openPi = PendingIntent.getActivity(
+            context, itemId.toInt() + 3_000_000,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val copyIntent = Intent(context, CaptureActionReceiver::class.java).apply {
+            action = CaptureActionReceiver.ACTION_COPY_CODE
+            putExtra(CaptureActionReceiver.EXTRA_ITEM_ID, itemId)
+            putExtra(CaptureActionReceiver.EXTRA_CODE, code)
+        }
+        val copyPi = PendingIntent.getBroadcast(
+            context, itemId.toInt() + 4_000_000, copyIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val doneIntent = Intent(context, CaptureActionReceiver::class.java).apply {
+            action = CaptureActionReceiver.ACTION_DISMISS_CODE
+            putExtra(CaptureActionReceiver.EXTRA_ITEM_ID, itemId)
+        }
+        val donePi = PendingIntent.getBroadcast(
+            context, itemId.toInt() + 5_000_000, doneIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val builder = Notification.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_menu_camera)
+            .setContentTitle("$kindLabel $code")
+            .setContentText(
+                if (sourceLabel.isNotBlank()) "$sourceLabel · 撳「完成」收起"
+                else "撳「完成」收起"
+            )
+            .setContentIntent(openPi)
+            .setDeleteIntent(donePi)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(false)
+            .addAction(
+                Notification.Action.Builder(
+                    android.graphics.drawable.Icon.createWithResource(
+                        context, android.R.drawable.ic_menu_edit
+                    ),
+                    "複製", copyPi
+                ).build()
+            )
+            .addAction(
+                Notification.Action.Builder(
+                    android.graphics.drawable.Icon.createWithResource(
+                        context, android.R.drawable.ic_menu_close_clear_cancel
+                    ),
+                    "完成", donePi
+                ).build()
+            )
+        applyLiveUpdateStyle(builder, 100, code)
+        try {
+            nm.notify(NOTIF_ID_CODE, builder.build())
+        } catch (e: SecurityException) { /* 未授權通知權限就跳過 */ }
+    }
+
+    /** 收起取餐碼常駐通知（刪記錄、撳「完成」、劃走通知都會行）。 */
+    fun dismissPickupCode(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        nm.cancel(NOTIF_ID_CODE)
     }
 
     /** Muse 分析寫返完成後收起。 */

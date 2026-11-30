@@ -49,7 +49,7 @@ object LocalAnalyzer {
 
     // 代碼上下文關鍵字：token 前後 25 字內要有其中一個先當係代碼
     private val codeContextKeywords = listOf(
-        "優惠碼", "兌換碼", "取件碼", "取餐碼", "驗證碼", "訂單編號", "序號", "代碼", "編號",
+        "優惠碼", "兌換碼", "取件碼", "取餐碼", "取餐號", "取件號", "驗證碼", "訂單編號", "序號", "代碼", "編號",
         "coupon", "promo", "code"
     )
     private const val CODE_CONTEXT_WINDOW = 25

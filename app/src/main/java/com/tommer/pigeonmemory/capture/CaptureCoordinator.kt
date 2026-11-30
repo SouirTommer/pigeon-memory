@@ -112,6 +112,7 @@ object CaptureCoordinator {
                 nanoResult != null -> {
                     applyResult(app, itemId, ocrText, nanoResult, "nano")
                     LiveUpdateManager.showDone(context, itemId, nanoResult.category)
+                    maybeShowPickupCode(context, app, itemId)
                 }
                 Prefs(context).analyzerMode == "muse" -> {
                     // 橋接唔阻塞：發完通知即刻用本地規則出結果，唔會卡住「分析中」。
@@ -123,11 +124,13 @@ object CaptureCoordinator {
                     val result = LocalAnalyzer.analyze(item.rawText, ocrText, item.sourceLabel)
                     applyResult(app, itemId, ocrText, result, "local")
                     LiveUpdateManager.showDone(context, itemId, result.category)
+                    maybeShowPickupCode(context, app, itemId)
                 }
                 else -> {
                     val result = LocalAnalyzer.analyze(item.rawText, ocrText, item.sourceLabel)
                     applyResult(app, itemId, ocrText, result, "local")
                     LiveUpdateManager.showDone(context, itemId, result.category)
+                    maybeShowPickupCode(context, app, itemId)
                 }
             }
         } catch (e: Exception) {
@@ -136,6 +139,7 @@ object CaptureCoordinator {
                 val result = LocalAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel)
                 applyResult(app, itemId, item.ocrText, result, "local")
                 LiveUpdateManager.showDone(context, itemId, result.category)
+                maybeShowPickupCode(context, app, itemId)
             } catch (_: Exception) {
                 LiveUpdateManager.finish(context, itemId)
             }
@@ -155,6 +159,32 @@ object CaptureCoordinator {
             val result = LocalAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel)
             applyResult(app, item.id, item.ocrText, result, "local")
         }
+    }
+
+    /**
+     * 分析入庫後：如果 entities.codes 有值，而且文字係取餐／取件場景，
+     * 就出常駐 Live Update 顯示個碼，直到用戶撳「完成」為止。
+     * 由 analyzePending 同 NanoUpgradeManager 共用，所以係 internal。
+     */
+    internal suspend fun maybeShowPickupCode(context: Context, app: PigeonApp, itemId: Long) {
+        try {
+            val item = app.repository.getById(itemId) ?: return
+            val codes = try {
+                val arr = JSONObject(item.entitiesJson).optJSONArray("codes")
+                if (arr == null) emptyList()
+                else (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
+            } catch (e: Exception) {
+                emptyList()
+            }
+            if (codes.isEmpty()) return
+            val text = listOf(item.rawText, item.ocrText, item.title, item.summary).joinToString("\n")
+            val kind = when {
+                text.contains("取餐") -> "取餐號"
+                text.contains("取件") -> "取件碼"
+                else -> return
+            }
+            LiveUpdateManager.showPickupCode(context, itemId, codes.first(), kind, item.sourceLabel)
+        } catch (e: Exception) { /* 出通知失敗唔影響分析流程 */ }
     }
 
     private suspend fun applyResult(

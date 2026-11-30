@@ -85,6 +85,8 @@
             <intent-filter>
                 <action android:name="com.tommer.pigeonmemory.DISCARD_PENDING" />
                 <action android:name="com.tommer.pigeonmemory.ANALYZE_PENDING_BG" />
+                <action android:name="com.tommer.pigeonmemory.COPY_CODE" />
+                <action android:name="com.tommer.pigeonmemory.DISMISS_CODE" />
             </intent-filter>
         </receiver>
 

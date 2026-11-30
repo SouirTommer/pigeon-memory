@@ -7,6 +7,7 @@ import com.tommer.pigeonmemory.PigeonApp
 import com.tommer.pigeonmemory.analysis.LocalAnalyzer
 import com.tommer.pigeonmemory.analysis.NanoAnalyzer
 import com.tommer.pigeonmemory.capture.CaptureCoordinator
+import com.tommer.pigeonmemory.capture.LiveUpdateManager
 import com.tommer.pigeonmemory.data.MemoryItem
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -47,7 +48,11 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
 
     fun observeItem(id: Long): Flow<MemoryItem?> = repo.observeById(id)
 
-    fun delete(item: MemoryItem) = viewModelScope.launch { repo.delete(item) }
+    fun delete(item: MemoryItem) = viewModelScope.launch {
+        // 刪走條目就順手收起對應嘅取餐碼常駐通知，唔好留住個死碼
+        LiveUpdateManager.dismissPickupCode(getApplication())
+        repo.delete(item)
+    }
 
     /** 首頁底部輸入條：直接存入一句文字（由 CaptureCoordinator 用本地規則分析）。 */
     fun saveText(text: String) {
