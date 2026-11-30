@@ -8,6 +8,7 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -52,6 +54,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -120,6 +123,10 @@ import com.tommer.pigeonmemory.capture.ForegroundAppResolver
 import com.tommer.pigeonmemory.capture.ScreenshotJobService
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.util.Prefs
+import com.tommer.pigeonmemory.util.buildCalendarInsertIntent
+import com.tommer.pigeonmemory.util.buildMapsIntent
+import com.tommer.pigeonmemory.util.eventTimeOf
+import com.tommer.pigeonmemory.util.parseEventTimeMillis
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -236,6 +243,62 @@ fun HomeScreen(onOpenItem: (Long) -> Unit, onOpenSettings: () -> Unit) {
                 }
             }
 
+            // 行事曆活動待辦事項：AI 抽到活動時間、未加入行事曆嘅記憶
+            var addedIds by remember { mutableStateOf(Prefs(context).calendarAddedIds) }
+            val startOfToday = remember {
+                java.util.Calendar.getInstance().apply {
+                    set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+                    set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+                }.timeInMillis
+            }
+            val pendingEvents = items.mapNotNull { item ->
+                val millis = eventTimeOf(item.entitiesJson)?.let { parseEventTimeMillis(it) }
+                if (millis != null && millis >= startOfToday && item.id !in addedIds) item to millis else null
+            }.sortedBy { it.second }
+            if (pendingEvents.isNotEmpty()) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("行事曆活動待辦事項", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    pendingEvents.forEach { (item, millis) ->
+                        Surface(
+                            shape = RoundedCornerShape(24.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(16.dp)
+                            ) {
+                                Box(
+                                    Modifier.width(4.dp).height(40.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(MaterialTheme.colorScheme.primary)
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(item.title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                                    Text(
+                                        "行事曆活動·" + java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.US).format(java.util.Date(millis)),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Button(onClick = {
+                                    val place = try {
+                                        JSONObject(item.entitiesJson).optJSONArray("places")?.optString(0)?.takeIf { it.isNotBlank() }
+                                    } catch (e: Exception) { null }
+                                    context.startActivity(buildCalendarInsertIntent(item.title, millis, place, item.summary))
+                                    val prefs = Prefs(context)
+                                    prefs.calendarAddedIds = prefs.calendarAddedIds + item.id
+                                    addedIds = addedIds + item.id
+                                }) { Text("新增") }
+                            }
+                        }
+                    }
+                }
+            }
             if (items.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -636,13 +699,46 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
                                         color = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.padding(end = 12.dp)
                                     )
-                                    Text(
-                                        values.joinToString("、"),
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
+                                    if (label == "地點") {
+                                        Column {
+                                            values.forEach { place ->
+                                                Text(
+                                                    place,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.clickable { context.startActivity(buildMapsIntent(place)) }
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        Text(
+                                            values.joinToString("、"),
+                                            style = MaterialTheme.typography.bodyMedium
+                                        )
+                                    }
                                 }
                             }
                         }
+                    }
+                }
+            }
+            val eventMillis = eventTimeOf(current.entitiesJson)?.let { parseEventTimeMillis(it) }
+            if (eventMillis != null) {
+                item {
+                    FilledTonalButton(
+                        onClick = {
+                            val place = try {
+                                JSONObject(current.entitiesJson).optJSONArray("places")?.optString(0)?.takeIf { it.isNotBlank() }
+                            } catch (e: Exception) { null }
+                            context.startActivity(buildCalendarInsertIntent(current.title, eventMillis, place, current.summary))
+                            val prefs = Prefs(context)
+                            prefs.calendarAddedIds = prefs.calendarAddedIds + current.id
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Filled.DateRange, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("加入行事曆")
                     }
                 }
             }
@@ -767,7 +863,7 @@ private fun parseEntities(json: String): List<Pair<String, List<String>>> {
     return try {
         val obj = JSONObject(json)
         val labels = mapOf(
-            "codes" to "代碼", "dates" to "日期", "amounts" to "金額", "places" to "地點", "people" to "人物"
+            "codes" to "代碼", "dates" to "日期", "eventTime" to "活動時間", "amounts" to "金額", "places" to "地點", "people" to "人物"
         )
         labels.entries.mapNotNull { (key, label) ->
             val arr = obj.optJSONArray(key) ?: return@mapNotNull null

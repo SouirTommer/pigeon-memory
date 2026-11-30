@@ -1,5 +1,12 @@
 package com.tommer.pigeonmemory.util
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.CalendarContract
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Locale
+
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
@@ -46,7 +53,36 @@ class Prefs(context: Context) {
     var lastScreenshotDateAddedSec: Long
         get() = sp.getLong("last_screenshot_date_added_sec", 0L)
         set(v) = sp.edit().putLong("last_screenshot_date_added_sec", v).apply()
+
+    /** 已加入行事曆嘅記憶 id（唔再喺待辦區顯示）。 */
+    var calendarAddedIds: Set<Long>
+        get() = sp.getStringSet("calendar_added_ids", emptySet())?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet()
+        set(v) = sp.edit().putStringSet("calendar_added_ids", v.map { it.toString() }.toSet()).apply()
 }
+
+/** 解析 "yyyy-MM-dd HH:mm" 成 epoch millis；解析唔到回 null。 */
+fun parseEventTimeMillis(s: String): Long? = try {
+    SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).parse(s.trim())?.time
+} catch (e: Exception) { null }
+
+/** 由 entitiesJson 攞 eventTime 字串（冇就 null）。 */
+fun eventTimeOf(entitiesJson: String): String? = try {
+    JSONObject(entitiesJson).optJSONArray("eventTime")?.optString(0)?.takeIf { it.isNotBlank() }
+} catch (e: Exception) { null }
+
+/** 開日曆 App 預填新活動（用戶確認先入）。預設長度 1 小時。 */
+fun buildCalendarInsertIntent(title: String, beginMillis: Long, location: String?, description: String): Intent =
+    Intent(Intent.ACTION_INSERT)
+        .setData(CalendarContract.Events.CONTENT_URI)
+        .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, beginMillis)
+        .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, beginMillis + 3600_000L)
+        .putExtra(CalendarContract.Events.TITLE, title)
+        .putExtra(CalendarContract.Events.EVENT_LOCATION, location ?: "")
+        .putExtra(CalendarContract.Events.DESCRIPTION, description)
+
+/** 開 Google Maps 搜尋地址。 */
+fun buildMapsIntent(place: String): Intent =
+    Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=" + Uri.encode(place)))
 
 object OcrUtil {
     suspend fun recognize(bitmap: Bitmap): String = suspendCancellableCoroutine { cont ->

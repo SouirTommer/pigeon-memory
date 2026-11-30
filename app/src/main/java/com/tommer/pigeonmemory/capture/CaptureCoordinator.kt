@@ -12,6 +12,8 @@ import com.tommer.pigeonmemory.analysis.NanoAnalyzer
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.util.OcrUtil
 import com.tommer.pigeonmemory.util.Prefs
+import com.tommer.pigeonmemory.util.eventTimeOf
+import com.tommer.pigeonmemory.util.parseEventTimeMillis
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -111,7 +113,7 @@ object CaptureCoordinator {
             when {
                 nanoResult != null -> {
                     applyResult(app, itemId, ocrText, nanoResult, "nano")
-                    LiveUpdateManager.showDone(context, itemId, nanoResult.category)
+                    maybeShowDone(context, app, itemId, nanoResult.category)
                     maybeShowPickupCode(context, app, itemId)
                 }
                 Prefs(context).analyzerMode == "muse" -> {
@@ -123,13 +125,13 @@ object CaptureCoordinator {
                     NotificationBridge.postForAnalysis(context, itemId, "截圖分析", bridgeText)
                     val result = LocalAnalyzer.analyze(item.rawText, ocrText, item.sourceLabel)
                     applyResult(app, itemId, ocrText, result, "local")
-                    LiveUpdateManager.showDone(context, itemId, result.category)
+                    maybeShowDone(context, app, itemId, result.category)
                     maybeShowPickupCode(context, app, itemId)
                 }
                 else -> {
                     val result = LocalAnalyzer.analyze(item.rawText, ocrText, item.sourceLabel)
                     applyResult(app, itemId, ocrText, result, "local")
-                    LiveUpdateManager.showDone(context, itemId, result.category)
+                    maybeShowDone(context, app, itemId, result.category)
                     maybeShowPickupCode(context, app, itemId)
                 }
             }
@@ -138,7 +140,7 @@ object CaptureCoordinator {
             try {
                 val result = LocalAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel)
                 applyResult(app, itemId, item.ocrText, result, "local")
-                LiveUpdateManager.showDone(context, itemId, result.category)
+                maybeShowDone(context, app, itemId, result.category)
                 maybeShowPickupCode(context, app, itemId)
             } catch (_: Exception) {
                 LiveUpdateManager.finish(context, itemId)
@@ -166,6 +168,20 @@ object CaptureCoordinator {
      * 就出常駐 Live Update 顯示個碼，直到用戶撳「完成」為止。
      * 由 analyzePending 同 NanoUpgradeManager 共用，所以係 internal。
      */
+    /** 分析完成通知：有抽到行事曆活動時間就附「加入行事曆」掣，冇就普通完成通知。 */
+    private suspend fun maybeShowDone(context: Context, app: PigeonApp, itemId: Long, category: String) {
+        val item = app.repository.getById(itemId)
+        val millis = item?.let { eventTimeOf(it.entitiesJson) }?.let { parseEventTimeMillis(it) }
+        if (item != null && millis != null) {
+            val location = try {
+                org.json.JSONObject(item.entitiesJson).optJSONArray("places")?.optString(0)?.takeIf { it.isNotBlank() }
+            } catch (e: Exception) { null }
+            LiveUpdateManager.showDoneWithEvent(context, itemId, category, item.title, millis, location, item.summary)
+        } else {
+            LiveUpdateManager.showDone(context, itemId, category)
+        }
+    }
+
     internal suspend fun maybeShowPickupCode(context: Context, app: PigeonApp, itemId: Long) {
         try {
             val item = app.repository.getById(itemId) ?: return

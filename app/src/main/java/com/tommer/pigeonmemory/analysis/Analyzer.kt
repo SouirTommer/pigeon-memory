@@ -178,16 +178,17 @@ object NanoAnalyzer {
         }
     }
 
-    private fun buildPrompt(text: String, sourceLabel: String, categories: List<String>): String {
+    internal fun buildPrompt(text: String, sourceLabel: String, categories: List<String>): String {
         val categoryInstruction = if (categories.isEmpty()) {
             "睇內容作一個貼切嘅短分類名（4字內）"
         } else {
             "從現有分類揀最啱嘅一個：${categories.joinToString("、")}；全部都唔啱先作一個新分類名（4字內），唔好亂開新分類"
         }
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd（EEEE）", java.util.Locale.CHINESE).format(java.util.Date())
         return """
-        你係一個個人記憶整理助手。用戶啱啱用手機擷取咗一個畫面，來源 App 係「$sourceLabel」。
+        你係一個個人記憶整理助手。今日係 $today。用戶啱啱用手機擷取咗一個畫面，來源 App 係「$sourceLabel」。
         請分析以下擷取文字，用繁體中文回覆，只輸出一個 JSON 物件，唔好加任何解釋或 markdown：
-        {"title":"一句短標題（20字內）","summary":"2-4句摘要，列明具體項目（邊間店／平台、咩優惠或重點、幾時到期），唔好寫「多個優惠」呢類空泛字句","category":"$categoryInstruction","tags":["最多5個標籤"],"actionItems":["用戶可能要跟進嘅事項，無就空陣列"],"entities":{"dates":[],"amounts":[],"places":[],"people":[],"codes":[]}}
+        {"title":"一句短標題（20字內）","summary":"2-4句摘要，列明具體項目（邊間店／平台、咩優惠或重點、幾時到期），唔好寫「多個優惠」呢類空泛字句","category":"$categoryInstruction","eventTime":"yyyy-MM-dd HH:mm（擷取文字有明確日期時間先填；相對日期例如聽日／下星期三要用今日日期換算成實際日期；冇明確日期時間就空字串，唔准估）","tags":["最多5個標籤"],"actionItems":["用戶可能要跟進嘅事項，無就空陣列"],"entities":{"dates":[],"amounts":[],"places":[],"people":[],"codes":[]}}
         entities 鐵律：dates／amounts／places／people／codes 只可以放上面「擷取文字」裡面明確寫出嚟嘅項目；文字冇明確寫到就一定要留空陣列 []，絕對唔准估、唔准推斷、唔准用常識補完。
         冇寫地點（例如只寫「優惠」「訂單」而冇寫店名／地區）→ places 留空；冇寫人物 → people 留空。摘要提到某店／平台都唔等於 places 有嘢，一切以擷取文字本身為準。
         codes 只放擷取文字明確標示為代碼嘅字串（附近有「碼」「編號」「code」「coupon」「promo」等字眼），逐個照原文照抄，唔好改寫、唔好合併、唔好漏；冇明確標示就留空陣列。
@@ -196,7 +197,7 @@ object NanoAnalyzer {
         """.trimIndent()
     }
 
-    private fun parse(raw: String): AnalysisResult? {
+    internal fun parse(raw: String): AnalysisResult? {
         val start = raw.indexOf('{')
         val end = raw.lastIndexOf('}')
         if (start < 0 || end <= start) return null
@@ -209,6 +210,10 @@ object NanoAnalyzer {
             for (key in listOf("dates", "amounts", "places", "people", "codes")) {
                 val arr = entObj.optJSONArray(key)
                 if (arr != null && arr.length() > 0) entities[key] = arr.toStrings()
+            }
+            val eventTime = obj.optString("eventTime", "").trim()
+            if (Regex("""\d{4}-\d{2}-\d{2} \d{2}:\d{2}""").matches(eventTime)) {
+                entities["eventTime"] = listOf(eventTime)
             }
             // 分類動態生成：接受 AI 作嘅新分類名（短名先收），空白／過長就歸「其他」
             val rawCategory = obj.optString("category", "").trim()

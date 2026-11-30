@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import com.tommer.pigeonmemory.MainActivity
+import com.tommer.pigeonmemory.util.buildCalendarInsertIntent
 
 /**
  * Android 16 Live Updates（即時活動）支援：
@@ -108,6 +109,46 @@ object LiveUpdateManager {
             val nm = context.getSystemService(NotificationManager::class.java)
             nm?.cancel(NOTIF_ID)
         }, 4000)
+    }
+
+    /** 分析完成且偵測到行事曆活動：附「加入行事曆」掣，唔自動收起，等用戶撳。 */
+    fun showDoneWithEvent(
+        context: Context, itemId: Long, category: String,
+        eventTitle: String, eventMillis: Long, eventLocation: String?, description: String
+    ) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "分析進度", NotificationManager.IMPORTANCE_DEFAULT)
+        )
+        val openPi = PendingIntent.getActivity(
+            context, itemId.toInt() + 6_000_000,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val calendarPi = PendingIntent.getActivity(
+            context, itemId.toInt() + 7_000_000,
+            buildCalendarInsertIntent(eventTitle, eventMillis, eventLocation, description),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val builder = Notification.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_menu_camera)
+            .setContentTitle("已存入鴿子記憶倉")
+            .setContentText("分類：$category · 偵測到行事曆活動")
+            .setContentIntent(openPi)
+            .setOngoing(false)
+            .setAutoCancel(true)
+            .addAction(
+                Notification.Action.Builder(
+                    android.graphics.drawable.Icon.createWithResource(
+                        context, android.R.drawable.ic_menu_my_calendar
+                    ),
+                    "加入行事曆", calendarPi
+                ).build()
+            )
+        applyLiveUpdateStyle(builder, 100, "已存入")
+        try {
+            nm.notify(NOTIF_ID, builder.build())
+        } catch (e: SecurityException) { /* 未授權通知權限就跳過 */ }
     }
 
     /**
