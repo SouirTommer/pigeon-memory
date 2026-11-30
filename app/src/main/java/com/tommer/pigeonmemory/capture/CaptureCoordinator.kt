@@ -103,7 +103,7 @@ object CaptureCoordinator {
             var ocrText = item.ocrText
             var bmp: android.graphics.Bitmap? = null
             if (item.screenshotPath != null) {
-                bmp = BitmapFactory.decodeFile(item.screenshotPath)
+                bmp = com.tommer.pigeonmemory.util.decodeBitmapDownsampled(item.screenshotPath)
             }
             if (ocrText.isBlank() && item.rawText.length < 40 && bmp != null) {
                 LiveUpdateManager.showProgress(context, itemId, "辨識文字中", 35, "分析中")
@@ -117,7 +117,7 @@ object CaptureCoordinator {
             val engine = Prefs(context).analyzerEngine
             // 直接俾圖 Nano 睇，唔經 OCR；唔得先用 OCR 文字版
             val nanoResult = if (engine == "mediapipe") null else
-                (bmp?.let { NanoAnalyzer.analyzeImage(it, item.sourceLabel, categoryTree) })
+                (bmp?.let { NanoAnalyzer.analyzeImage(it, item.sourceLabel, categoryTree, ocrText) })
                     ?: NanoAnalyzer.analyze(item.rawText, ocrText, item.sourceLabel, categoryTree)
             // Nano 背景被 AICore 擋（或用戶揀咗本地模型）時，MediaPipe 本地模型接手（可背景行）
             val mpResult = if (nanoResult == null && engine != "nano" && MediaPipeAnalyzer.isReady(context)) {

@@ -177,7 +177,7 @@ object NanoAnalyzer {
      */
     suspend fun analyzeImage(
         bitmap: android.graphics.Bitmap, sourceLabel: String,
-        categoryTree: String = ""
+        categoryTree: String = "", ocrText: String = ""
     ): AnalysisResult? {
         return try {
             val model = Generation.getClient()
@@ -189,7 +189,7 @@ object NanoAnalyzer {
             val scaled = scaleDown(bitmap, 1024)
             val content = com.google.mlkit.genai.prompt.Content.Builder()
                 .image(scaled)
-                .text(buildImagePrompt(sourceLabel, categoryTree))
+                .text(buildImagePrompt(sourceLabel, categoryTree, ocrText))
                 .build()
             val request = com.google.mlkit.genai.prompt.GenerateContentRequest.Builder(listOf(content)).build()
             val response = model.generateContent(request)
@@ -211,7 +211,7 @@ object NanoAnalyzer {
         )
     }
 
-    internal fun buildImagePrompt(sourceLabel: String, categoryTree: String): String {
+    internal fun buildImagePrompt(sourceLabel: String, categoryTree: String, ocrText: String = ""): String {
         val categoryInstruction = if (categoryTree.isBlank()) {
             "作一個貼切嘅大分類名（2-4字，要夠闊，例如購物、餐飲、行程、賬單、工作、旅行、文章、備忘呢類大方向，唔好太窄）同一個細分類名（2-6字，大分類之下嘅具體類型）"
         } else {
@@ -231,6 +231,7 @@ object NanoAnalyzer {
         codes 只放圖片明確標示為代碼嘅字串（附近有「碼」「編號」「code」「coupon」「promo」等字眼），逐個照原文照抄，唔好改寫、唔好合併、唔好漏；冇明確標示就留空陣列。
         輸出前自我檢查：entities 入面每個值都必須係原文真係出現過嘅字；唔係原文出現過嘅就刪走。摘要同標題入面每個數字同每個名詞都要同原文一致；唔肯定就唔好寫。寧可留空都唔好作。
         範例（只學格式同判斷，唔好抄入面嘅內容）：內容「ABC茶餐廳週一至五午市套餐HK$48，憑碼 LUNCH10 再減HK$10，優惠至12月20日，地址：旺角彌敦道100號」→ 輸出 {"title":"ABC茶餐廳午市套餐HK$48","summary":"• ABC茶餐廳平日午市套餐HK$48，用碼LUNCH10再減HK$10\n• 優惠至12月20日","category":"餐飲","subcategory":"茶餐廳","eventTime":"","tags":["ABC茶餐廳","午市套餐"],"actionItems":["12月20日前用LUNCH10食午市套餐"],"entities":{"dates":["12月20日"],"amounts":["HK$48","HK$10"],"places":["旺角彌敦道100號"],"people":[],"phones":[],"codes":["LUNCH10"]}}
+        ${if (ocrText.isNotBlank()) "OCR 辨認文字（專有名詞、數字、代碼以呢度嘅字為準，唔好用圖片估嘅字）：\n" + ocrText.take(3000) else ""}
         """.trimIndent()
     }
 

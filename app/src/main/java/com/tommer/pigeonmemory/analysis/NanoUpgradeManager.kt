@@ -39,7 +39,7 @@ object NanoUpgradeManager {
                     val bmp = item.screenshotPath?.let { path ->
                         withContext(Dispatchers.IO) { decodeBitmapDownsampled(path) }
                     }
-                    val result = (bmp?.let { NanoAnalyzer.analyzeImage(it, item.sourceLabel, categoryTree) }
+                    val result = (bmp?.let { NanoAnalyzer.analyzeImage(it, item.sourceLabel, categoryTree, item.ocrText) }
                         ?: NanoAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel, categoryTree))
                     if (result == null) {
                         failed++

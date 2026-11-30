@@ -130,7 +130,7 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
         }
         val engine = Prefs(getApplication<Application>()).analyzerEngine
         val nano = if (engine == "mediapipe") null else
-            (bmp?.let { NanoAnalyzer.analyzeImage(it, item.sourceLabel, currentCategoryTree()) }
+            (bmp?.let { NanoAnalyzer.analyzeImage(it, item.sourceLabel, currentCategoryTree(), item.ocrText) }
                 ?: NanoAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel, currentCategoryTree()))
         val mp = if (nano == null && engine != "nano" && MediaPipeAnalyzer.isReady(getApplication<Application>())) {
             MediaPipeAnalyzer.analyze(getApplication<Application>(), item.rawText, item.ocrText, item.sourceLabel, currentCategoryTree())
