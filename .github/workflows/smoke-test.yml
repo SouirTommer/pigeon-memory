@@ -20,7 +20,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '9.9.3'
 
       - name: Build debug APK
         run: gradle :app:assembleDebug --no-daemon
@@ -44,7 +44,9 @@ jobs:
             adb shell am start -n com.tommer.pigeonmemory/.MainActivity
             sleep 5
             adb shell pidof com.tommer.pigeonmemory || (echo "App died after launch" && exit 1)
-            adb shell am start-foreground-service -n com.tommer.pigeonmemory/.capture.SnapKeyService
+            adb shell pm grant com.tommer.pigeonmemory android.permission.READ_MEDIA_IMAGES
+            adb shell pm grant com.tommer.pigeonmemory android.permission.POST_NOTIFICATIONS
+            adb shell am start -n com.tommer.pigeonmemory/.MainActivity -a com.tommer.pigeonmemory.START_WATCH
             sleep 5
             adb shell pidof com.tommer.pigeonmemory || (echo "App died after starting SnapKeyService" && exit 1)
             adb logcat -d > logcat.txt
