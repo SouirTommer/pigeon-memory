@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
-    // AGP 9 內置 Kotlin，唔可以再 apply org.jetbrains.kotlin.android
+    // AGP 9：KSP 唔兼容內置 Kotlin，要用 android.builtInKotlin=false + android.newDsl=false 並手動 apply
+    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
 }
