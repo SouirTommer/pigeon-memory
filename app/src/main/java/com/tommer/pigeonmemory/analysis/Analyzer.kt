@@ -39,6 +39,8 @@ object LocalAnalyzer {
     private val phoneRegex = Regex("""(\+?\d[\d\s\-]{7,}\d)""")
     private val dateRegex = Regex("""\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?|\d{1,2}月\d{1,2}日""")
     private val moneyRegex = Regex("""(HK\$|HKD|¥|US\$|\$)\s?\d[\d,]*(\.\d+)?""")
+    // 優惠碼類代碼：英文字母加數字混合、5 位以上（如 OJG1970、WELCOME7）
+    private val codeRegex = Regex("""(?i)(?<![A-Z0-9])(?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*\d)[A-Z0-9]{5,}(?![A-Z0-9])""")
 
     fun analyze(rawText: String, ocrText: String, sourceLabel: String): AnalysisResult {
         val text = listOf(rawText, ocrText).filter { it.isNotBlank() }.joinToString("\n").trim()
@@ -64,7 +66,8 @@ object LocalAnalyzer {
             "urls" to urlRegex.findAll(text).map { it.value }.distinct().take(5).toList(),
             "phones" to phoneRegex.findAll(text).map { it.value.trim() }.distinct().take(5).toList(),
             "dates" to dateRegex.findAll(text).map { it.value }.distinct().take(5).toList(),
-            "amounts" to moneyRegex.findAll(text).map { it.value }.distinct().take(5).toList()
+            "amounts" to moneyRegex.findAll(text).map { it.value }.distinct().take(5).toList(),
+            "codes" to codeRegex.findAll(text).map { it.value.uppercase() }.distinct().take(8).toList()
         ).filterValues { it.isNotEmpty() }
 
         val actions = mutableListOf<String>()
@@ -101,7 +104,10 @@ object NanoAnalyzer {
 
     fun download(): Flow<DownloadStatus> = Generation.getClient().download()
 
-    suspend fun analyze(rawText: String, ocrText: String, sourceLabel: String): AnalysisResult? {
+    suspend fun analyze(
+        rawText: String, ocrText: String, sourceLabel: String,
+        categories: List<String> = Categories.ALL
+    ): AnalysisResult? {
         val text = listOf(rawText, ocrText).filter { it.isNotBlank() }
             .joinToString("\n").take(3000)
         if (text.isBlank()) return null
@@ -112,7 +118,7 @@ object NanoAnalyzer {
                 android.util.Log.w(TAG, "Nano not available at analyze time, status=$status")
                 return null
             }
-            val response = model.generateContent(buildPrompt(text, sourceLabel))
+            val response = model.generateContent(buildPrompt(text, sourceLabel, categories))
             val raw = response.candidates.firstOrNull()?.text ?: return null
             parse(raw)
         } catch (e: Exception) {
@@ -122,10 +128,11 @@ object NanoAnalyzer {
         }
     }
 
-    private fun buildPrompt(text: String, sourceLabel: String): String = """
+    private fun buildPrompt(text: String, sourceLabel: String, categories: List<String>): String = """
         你係一個個人記憶整理助手。用戶啱啱用手機擷取咗一個畫面，來源 App 係「$sourceLabel」。
         請分析以下擷取文字，用繁體中文回覆，只輸出一個 JSON 物件，唔好加任何解釋或 markdown：
-        {"title":"一句短標題（20字內）","summary":"2-3句摘要，講清重點","category":"從以下揀一個：行程活動、賬單收據、購物、餐飲美食、旅行、文章知識、工作、個人備忘、其他","tags":["最多5個標籤"],"actionItems":["用戶可能要跟進嘅事項，無就空陣列"],"entities":{"dates":[],"amounts":[],"places":[],"people":[]}}
+        {"title":"一句短標題（20字內）","summary":"2-4句摘要，列明具體項目（邊間店／平台、咩優惠或重點、幾時到期），唔好寫「多個優惠」呢類空泛字句","category":"從現有分類揀最啱嘅一個：${categories.joinToString("、")}；全部都唔啱先作一個新分類名（4字內），唔好亂開新分類","tags":["最多5個標籤"],"actionItems":["用戶可能要跟進嘅事項，無就空陣列"],"entities":{"dates":[],"amounts":[],"places":[],"people":[],"codes":[]}}
+        codes 放優惠碼、兌換碼、取件碼、訂單編號等用戶可能要複製使用嘅代碼，逐個列出，唔好漏。
         擷取文字：
         $text
     """.trimIndent()
@@ -140,15 +147,17 @@ object NanoAnalyzer {
                 (0 until length()).map { getString(it) }
             val entObj = obj.optJSONObject("entities") ?: JSONObject()
             val entities = mutableMapOf<String, List<String>>()
-            for (key in listOf("dates", "amounts", "places", "people")) {
+            for (key in listOf("dates", "amounts", "places", "people", "codes")) {
                 val arr = entObj.optJSONArray(key)
                 if (arr != null && arr.length() > 0) entities[key] = arr.toStrings()
             }
-            val category = obj.optString("category", "其他")
+            // 分類動態生成：接受 AI 作嘅新分類名（短名先收），空白／過長就歸「其他」
+            val rawCategory = obj.optString("category", "").trim()
+            val category = if (rawCategory.length in 1..10) rawCategory else "其他"
             AnalysisResult(
                 title = obj.optString("title", "未命名記憶"),
                 summary = obj.optString("summary", ""),
-                category = if (category in Categories.ALL) category else "其他",
+                category = category,
                 tags = obj.optJSONArray("tags")?.toStrings() ?: emptyList(),
                 actionItems = obj.optJSONArray("actionItems")?.toStrings() ?: emptyList(),
                 entities = entities

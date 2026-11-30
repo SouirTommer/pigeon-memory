@@ -27,6 +27,76 @@ object LiveUpdateManager {
 
     private fun notifId(itemId: Long) = NOTIF_BASE + (itemId % 1000).toInt()
 
+    /**
+     * 擷取完成、等用戶決定：流體雲／通知顯示「分析」同「捨棄」掣。
+     * 撳「分析」（或撳通知本身）開 App 做分析；撳「捨棄」或劃走通知就刪走呢則擷取。
+     */
+    fun showPending(context: Context, itemId: Long, sourceLabel: String) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "分析進度", NotificationManager.IMPORTANCE_DEFAULT)
+        )
+        val analyzeIntent = Intent(context, MainActivity::class.java).apply {
+            action = MainActivity.ACTION_ANALYZE_PENDING
+            putExtra(MainActivity.EXTRA_ITEM_ID, itemId)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val analyzePi = PendingIntent.getActivity(
+            context, itemId.toInt(), analyzeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val discardIntent = Intent(context, CaptureActionReceiver::class.java).apply {
+            action = CaptureActionReceiver.ACTION_DISCARD
+            putExtra(CaptureActionReceiver.EXTRA_ITEM_ID, itemId)
+        }
+        val discardPi = PendingIntent.getBroadcast(
+            context, itemId.toInt() + 1_000_000, discardIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val builder = Notification.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_menu_camera)
+            .setContentTitle("已擷取畫面")
+            .setContentText(
+                if (sourceLabel.isNotBlank()) "$sourceLabel · 撳「分析」加入記憶倉"
+                else "撳「分析」加入記憶倉"
+            )
+            .setContentIntent(analyzePi)
+            .setDeleteIntent(discardPi)
+            .setAutoCancel(true)
+            .addAction(
+                Notification.Action.Builder(
+                    android.graphics.drawable.Icon.createWithResource(
+                        context, android.R.drawable.ic_menu_search
+                    ),
+                    "分析", analyzePi
+                ).build()
+            )
+            .addAction(
+                Notification.Action.Builder(
+                    android.graphics.drawable.Icon.createWithResource(
+                        context, android.R.drawable.ic_menu_close_clear_cancel
+                    ),
+                    "捨棄", discardPi
+                ).build()
+            )
+        tryPromote(builder, "待分析")
+        try {
+            nm.notify(notifId(itemId), builder.build())
+        } catch (e: SecurityException) { /* 未授權通知權限就跳過 */ }
+    }
+
+    private fun tryPromote(builder: Notification.Builder, shortText: String) {
+        if (Build.VERSION.SDK_INT < 36) return
+        try {
+            builder.javaClass.getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType)
+                .invoke(builder, true)
+            builder.javaClass.getMethod("setShortCriticalText", String::class.java)
+                .invoke(builder, shortText)
+        } catch (e: Exception) {
+            // 反射失敗就當普通通知出，唔好 crash
+        }
+    }
+
     /** 分析進行中：流體雲顯示階段文字同進度。progress 0–100。 */
     fun showProgress(context: Context, itemId: Long, stageText: String, progress: Int, shortText: String) {
         post(context, itemId, title = stageText, text = "鴿子記憶倉", progress = progress,

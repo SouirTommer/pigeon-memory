@@ -15,7 +15,8 @@ interface MemoryDao {
     @Query(
         """
         SELECT * FROM memory_items
-        WHERE (:category = '全部' OR category = :category)
+        WHERE status != 'pending'
+        AND (:category = '全部' OR category = :category)
         AND (:query = '' OR title LIKE '%' || :query || '%'
              OR summary LIKE '%' || :query || '%'
              OR rawText LIKE '%' || :query || '%'
@@ -47,4 +48,17 @@ interface MemoryDao {
     /** 待本機 AI 補分析：擷取嗰刻 Nano 被 AICore 背景限制擋住、只用本地規則出咗暫定結果嘅條目。 */
     @Query("SELECT * FROM memory_items WHERE analyzer = 'local' AND status = 'done' ORDER BY createdAt DESC LIMIT :limit")
     suspend fun getPendingNanoUpgrade(limit: Int): List<MemoryItem>
+
+    @Query("SELECT * FROM memory_items WHERE status = 'pending' AND createdAt < :cutoff")
+    suspend fun getStalePending(cutoff: Long): List<MemoryItem>
+
+    @Query("SELECT * FROM memory_items WHERE status = 'analyzing' AND createdAt < :cutoff")
+    suspend fun getStaleAnalyzing(cutoff: Long): List<MemoryItem>
+
+    /** 已用緊嘅分類（連 AI 動態生成嘅）：俾分析 prompt 同篩選 chip 用。 */
+    @Query("SELECT DISTINCT category FROM memory_items WHERE status != 'pending'")
+    suspend fun usedCategories(): List<String>
+
+    @Query("SELECT DISTINCT category FROM memory_items WHERE status != 'pending'")
+    fun observeCategories(): Flow<List<String>>
 }

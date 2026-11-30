@@ -9,12 +9,17 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.lifecycle.lifecycleScope
 import com.tommer.pigeonmemory.analysis.NanoUpgradeManager
+import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import com.tommer.pigeonmemory.capture.MediaProjectionCapture
 import kotlinx.coroutines.launch
 import com.tommer.pigeonmemory.capture.SnapKeyPressHandler
@@ -26,7 +31,13 @@ import com.tommer.pigeonmemory.ui.SettingsScreen
 
 class MainActivity : ComponentActivity() {
 
+    companion object {
+        const val ACTION_ANALYZE_PENDING = "com.tommer.pigeonmemory.ANALYZE_PENDING"
+        const val EXTRA_ITEM_ID = "item_id"
+    }
+
     private var pendingCapture = false
+    private var pendingNavItemId by mutableStateOf<Long?>(null)
 
     private val projectionLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -52,6 +63,12 @@ class MainActivity : ComponentActivity() {
             PigeonTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val nav = rememberNavController()
+                    LaunchedEffect(pendingNavItemId) {
+                        pendingNavItemId?.let { id ->
+                            pendingNavItemId = null
+                            nav.navigate("detail/$id")
+                        }
+                    }
                     NavHost(navController = nav, startDestination = "home") {
                         composable("home") {
                             HomeScreen(
@@ -74,8 +91,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // AICore 擋背景呼叫：擷取時 Nano 用唔到嘅條目，返到前景就用 Nano 補分析升級
-        lifecycleScope.launch { NanoUpgradeManager.upgradePending(this@MainActivity) }
+        // AICore 擋背景呼叫：擷取時 Nano 用唔到嘅條目，返到前景就用 Nano 補分析升級；
+        // 同時清理過期 pending／卡住嘅 analyzing 條目
+        lifecycleScope.launch {
+            CaptureCoordinator.cleanupStale(this@MainActivity)
+            NanoUpgradeManager.upgradePending(this@MainActivity)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -85,6 +106,14 @@ class MainActivity : ComponentActivity() {
 
     /** 支援由 SnapKey Mapper 等工具以 intent 觸發擷取；START_WATCH 俾自動化測試啟動監聽服務。 */
     private fun handleCaptureIntent(intent: Intent?) {
+        if (intent?.action == ACTION_ANALYZE_PENDING) {
+            val itemId = intent.getLongExtra(EXTRA_ITEM_ID, -1)
+            if (itemId > 0) {
+                CaptureCoordinator.startAnalyzePending(this, itemId)
+                pendingNavItemId = itemId
+            }
+            return
+        }
         if (intent?.action == "com.tommer.pigeonmemory.START_WATCH") {
             SnapKeyService.start(this)
             return

@@ -2,6 +2,7 @@ package com.tommer.pigeonmemory.capture
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.widget.Toast
@@ -21,8 +22,10 @@ import java.io.File
 import java.io.FileOutputStream
 
 /**
- * 統一擷取流程（跟原記憶倉一致）：
- * 截圖 -> 流體雲即時顯示 AI 分析進度 -> OCR -> 分析分類 -> 圖片連結果入庫 -> 流體雲顯示已存入分類。
+ * 擷取流程（用戶 2026-11-30 定案）：唔好一律分析。
+ * 截圖 -> 先存低畫面（status=pending，唔入主列表）-> 流體雲出「分析」掣 ->
+ * 用戶撳分析先開 App 做 OCR + 本機 AI 分析入庫；撳捨棄／劃走通知就刪走。
+ * 撳分析嗰刻 App 喺前景，Nano 用得到（AICore 擋背景呼叫）。
  */
 object CaptureCoordinator {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -30,7 +33,6 @@ object CaptureCoordinator {
     fun captureNow(context: Context, bitmap: Bitmap?, windowText: String, sourcePackage: String) {
         val app = context.applicationContext as PigeonApp
         scope.launch {
-            var itemId = -1L
             try {
                 val label = try {
                     val pm = context.packageManager
@@ -49,54 +51,93 @@ object CaptureCoordinator {
                     shotPath = file.absolutePath
                 }
 
-                // 先入庫一則「分析中」佔位，流體雲即時顯示 AI 分析進度
-                itemId = app.repository.insert(
+                val itemId = app.repository.insert(
                     MemoryItem(
                         sourcePackage = sourcePackage,
                         sourceLabel = label,
                         screenshotPath = shotPath,
                         rawText = windowText,
-                        title = "分析中…",
-                        status = "analyzing"
+                        title = "待分析",
+                        status = "pending",
+                        analyzer = "none"
                     )
                 )
-                LiveUpdateManager.showProgress(context, itemId, "AI 正在分析圖片", 15, "分析中")
+                LiveUpdateManager.showPending(context, itemId, label)
                 vibrate(context)
-
-                val ocrText = if (bitmap != null && windowText.length < 40) {
-                    LiveUpdateManager.showProgress(context, itemId, "辨識文字中", 45, "分析中")
-                    OcrUtil.recognize(bitmap)
-                } else ""
-
-                val prefs = Prefs(context)
-                // 主分析：本機 AI（AICore / Gemini Nano）。但 AICore 擋背景呼叫，
-                // 擷取嗰刻通常會失敗跌返本地規則出暫定結果，之後開 App 時 NanoUpgradeManager 補分析升級
-                LiveUpdateManager.showProgress(context, itemId, "本機 AI 分析中", 75, "分析中")
-                val nanoResult = NanoAnalyzer.analyze(windowText, ocrText, label)
-                if (nanoResult != null) {
-                    applyResult(app, itemId, ocrText, nanoResult, "nano")
-                    LiveUpdateManager.showDone(context, itemId, nanoResult.category)
-                } else if (prefs.museBridge) {
-                    // 本機 AI 不可用先用 Muse（經通知橋接傳 OCR 文字）。流體雲留住等 Muse 回覆先顯示已存入。
-                    LiveUpdateManager.showProgress(context, itemId, "Muse 正在分析圖片", 70, "分析中")
-                    val bridgeText = listOf(windowText, ocrText)
-                        .filter { it.isNotBlank() }.joinToString("\n")
-                    NotificationBridge.postForAnalysis(context, itemId, "截圖分析", bridgeText)
-                    LiveUpdateManager.showAnalyzing(context, itemId, "截圖分析")
-                    scheduleLocalFallback(context, itemId, windowText, ocrText, label)
-                } else {
-                    // 橋接關閉時先用本地規則即時分析
-                    LiveUpdateManager.showProgress(context, itemId, "分類整理中", 75, "分析中")
-                    val result = LocalAnalyzer.analyze(windowText, ocrText, label)
-                    applyResult(app, itemId, ocrText, result, "local")
-                    LiveUpdateManager.showDone(context, itemId, result.category)
-                }
             } catch (e: Exception) {
-                if (itemId > 0) LiveUpdateManager.finish(context, itemId)
                 withContext(Dispatchers.Main) {
                     Toast.makeText(context, "擷取失敗：${e.message}", Toast.LENGTH_SHORT).show()
                 }
             }
+        }
+    }
+
+    fun startAnalyzePending(context: Context, itemId: Long) {
+        scope.launch { analyzePending(context, itemId) }
+    }
+
+    /** 用戶撳咗「分析」：OCR（需要時）-> 本機 AI -> 唔得先 Muse 橋接／本地規則。 */
+    suspend fun analyzePending(context: Context, itemId: Long) {
+        val app = context.applicationContext as PigeonApp
+        val item = app.repository.getById(itemId) ?: return
+        if (item.status == "done") return
+        try {
+            app.repository.update(item.copy(status = "analyzing"))
+
+            var ocrText = item.ocrText
+            if (ocrText.isBlank() && item.rawText.length < 40 && item.screenshotPath != null) {
+                LiveUpdateManager.showProgress(context, itemId, "辨識文字中", 35, "分析中")
+                val bmp = BitmapFactory.decodeFile(item.screenshotPath)
+                if (bmp != null) ocrText = OcrUtil.recognize(bmp)
+            }
+
+            LiveUpdateManager.showProgress(context, itemId, "本機 AI 分析中", 75, "分析中")
+            val categories = (com.tommer.pigeonmemory.data.Categories.ALL +
+                app.repository.usedCategories()).distinct()
+            val nanoResult = NanoAnalyzer.analyze(item.rawText, ocrText, item.sourceLabel, categories)
+            when {
+                nanoResult != null -> {
+                    applyResult(app, itemId, ocrText, nanoResult, "nano")
+                    LiveUpdateManager.showDone(context, itemId, nanoResult.category)
+                }
+                Prefs(context).museBridge -> {
+                    LiveUpdateManager.showProgress(context, itemId, "Muse 正在分析圖片", 70, "分析中")
+                    val bridgeText = listOf(item.rawText, ocrText)
+                        .filter { it.isNotBlank() }.joinToString("\n")
+                    NotificationBridge.postForAnalysis(context, itemId, "截圖分析", bridgeText)
+                    LiveUpdateManager.showAnalyzing(context, itemId, "截圖分析")
+                    scheduleLocalFallback(context, itemId, item.rawText, ocrText, item.sourceLabel)
+                }
+                else -> {
+                    val result = LocalAnalyzer.analyze(item.rawText, ocrText, item.sourceLabel)
+                    applyResult(app, itemId, ocrText, result, "local")
+                    LiveUpdateManager.showDone(context, itemId, result.category)
+                }
+            }
+        } catch (e: Exception) {
+            // 分析出錯就用本地規則兜底，唔好卡住 analyzing
+            try {
+                val result = LocalAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel)
+                applyResult(app, itemId, item.ocrText, result, "local")
+                LiveUpdateManager.showDone(context, itemId, result.category)
+            } catch (_: Exception) {
+                LiveUpdateManager.finish(context, itemId)
+            }
+        }
+    }
+
+    /** 清理：超過 24 小時未撳分析嘅 pending 刪走；卡住 analyzing 超過 30 分鐘用本地規則補完。 */
+    suspend fun cleanupStale(context: Context) {
+        val app = context.applicationContext as PigeonApp
+        val now = System.currentTimeMillis()
+        app.repository.stalePending(now - 24 * 3600 * 1000L).forEach { item ->
+            item.screenshotPath?.let { File(it).delete() }
+            app.repository.delete(item)
+            LiveUpdateManager.finish(context, item.id)
+        }
+        app.repository.staleAnalyzing(now - 30 * 60 * 1000L).forEach { item ->
+            val result = LocalAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel)
+            applyResult(app, item.id, item.ocrText, result, "local")
         }
     }
 

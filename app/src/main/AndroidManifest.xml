@@ -71,6 +71,14 @@
         </service>
 
         <receiver
+            android:name=".capture.CaptureActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.tommer.pigeonmemory.DISCARD_PENDING" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
             android:name=".capture.MuseReplyReceiver"
             android:exported="false">
             <intent-filter>

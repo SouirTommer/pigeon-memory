@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -35,6 +37,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -70,7 +73,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -106,6 +111,8 @@ fun HomeScreen(onOpenItem: (Long) -> Unit, onOpenSettings: () -> Unit) {
     val items by vm.items.collectAsState()
     val query by vm.query.collectAsState()
     val category by vm.category.collectAsState()
+    val usedCategories by vm.categories.collectAsState()
+    val allCategories = (Categories.ALL + usedCategories).distinct()
     val context = LocalContext.current
 
     Scaffold(
@@ -158,7 +165,7 @@ fun HomeScreen(onOpenItem: (Long) -> Unit, onOpenSettings: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             ) {
-                items(listOf("全部") + Categories.ALL) { c ->
+                items(listOf("全部") + allCategories) { c ->
                     val selected = category == c
                     FilterChip(
                         selected = selected,
@@ -296,6 +303,8 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
         }
     }
     val items by vm.items.collectAsState()
+    val usedCategories by vm.categories.collectAsState()
+    val clipboard = LocalClipboardManager.current
     LaunchedEffect(items) { items.firstOrNull { it.id == itemId }?.let { item = it } }
 
     Scaffold(
@@ -315,8 +324,18 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
                                 contentDescription = "釘選"
                             )
                         }
-                        IconButton(onClick = { vm.reanalyze(current) }) {
-                            Icon(Icons.Filled.Refresh, contentDescription = "重新分析")
+                        IconButton(
+                            onClick = { vm.reanalyze(current) },
+                            enabled = current.status != "analyzing"
+                        ) {
+                            if (current.status == "analyzing") {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Icon(Icons.Filled.Refresh, contentDescription = "重新分析")
+                            }
                         }
                         IconButton(onClick = { shareItem(context, current) }) {
                             Icon(Icons.Filled.Share, contentDescription = "分享")
@@ -377,14 +396,46 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
                 item {
                     SectionCard("提取資訊") {
                         entities.forEach { (label, values) ->
-                            Row(modifier = Modifier.padding(vertical = 2.dp)) {
-                                Text(
-                                    label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(end = 12.dp)
-                                )
-                                Text(values.joinToString("、"), style = MaterialTheme.typography.bodyMedium)
+                            if (label == "代碼") {
+                                // 優惠碼等代碼逐個列出，俾一撳複製
+                                values.forEach { code ->
+                                    Row(
+                                        modifier = Modifier.padding(vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            label,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(end = 12.dp)
+                                        )
+                                        Text(
+                                            code,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        IconButton(onClick = {
+                                            clipboard.setText(AnnotatedString(code))
+                                            Toast.makeText(context, "已複製：$code", Toast.LENGTH_SHORT).show()
+                                        }) {
+                                            Icon(
+                                                Icons.Filled.ContentCopy,
+                                                contentDescription = "複製代碼",
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                Row(modifier = Modifier.padding(vertical = 2.dp)) {
+                                    Text(
+                                        label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(end = 12.dp)
+                                    )
+                                    Text(values.joinToString("、"), style = MaterialTheme.typography.bodyMedium)
+                                }
                             }
                         }
                     }
@@ -406,7 +457,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
                 Text("分類", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(Categories.ALL) { c ->
+                    items((Categories.ALL + usedCategories + current.category).distinct()) { c ->
                         val selected = current.category == c
                         FilterChip(
                             selected = selected,
@@ -479,7 +530,7 @@ private fun parseEntities(json: String): List<Pair<String, List<String>>> {
     return try {
         val obj = JSONObject(json)
         val labels = mapOf(
-            "dates" to "日期", "amounts" to "金額", "places" to "地點", "people" to "人物"
+            "codes" to "代碼", "dates" to "日期", "amounts" to "金額", "places" to "地點", "people" to "人物"
         )
         labels.entries.mapNotNull { (key, label) ->
             val arr = obj.optJSONArray(key) ?: return@mapNotNull null

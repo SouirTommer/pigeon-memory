@@ -29,6 +29,14 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
             .flatMapLatest { (c, q) -> repo.observeFiltered(c, q) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    /** 現有分類 = 預設分類 + 資料庫入面用緊嘅（連 AI 動態生成嘅）。 */
+    val categories: StateFlow<List<String>> =
+        repo.observeCategories()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    suspend fun currentCategories(): List<String> =
+        (com.tommer.pigeonmemory.data.Categories.ALL + repo.usedCategories()).distinct()
+
     fun delete(item: MemoryItem) = viewModelScope.launch { repo.delete(item) }
 
     fun togglePin(item: MemoryItem) = viewModelScope.launch {
@@ -40,7 +48,9 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun reanalyze(item: MemoryItem) = viewModelScope.launch {
-        val nano = NanoAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel)
+        // 先標記分析中，詳情頁即刻有進度顯示，唔好撳完冇反應
+        repo.update(item.copy(status = "analyzing"))
+        val nano = NanoAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel, currentCategories())
         val result = nano ?: LocalAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel)
         repo.update(
             item.copy(

@@ -9,7 +9,6 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import com.tommer.pigeonmemory.PigeonApp
-import com.tommer.pigeonmemory.data.Categories
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -89,12 +88,13 @@ class MuseReplyReceiver : BroadcastReceiver() {
                 val actions = obj.optJSONArray("actionItems")?.let { arr ->
                     (0 until arr.length()).joinToString("\n") { arr.getString(it) }
                 } ?: item.actionItemsCsv
-                val category = obj.optString("category", item.category)
+                val rawCategory = obj.optString("category", "").trim()
+                val category = if (rawCategory.length in 1..10) rawCategory else item.category
                 app.repository.update(
                     item.copy(
                         title = obj.optString("title", item.title),
                         summary = obj.optString("summary", item.summary),
-                        category = if (category in Categories.ALL) category else item.category,
+                        category = category,
                         tagsCsv = tags,
                         actionItemsCsv = actions,
                         status = "done",
