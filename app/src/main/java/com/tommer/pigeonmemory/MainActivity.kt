@@ -158,7 +158,10 @@ class MainActivity : ComponentActivity() {
     private fun handleCaptureIntent(intent: Intent?) {
         if (intent?.action == ACTION_OPEN_DETAIL) {
             val itemId = intent.getLongExtra(EXTRA_ITEM_ID, -1)
-            if (itemId > 0) pendingNavItemId = itemId
+            if (itemId > 0) {
+                pendingNavItemId = itemId
+                com.tommer.pigeonmemory.capture.LiveUpdateManager.finish(this, itemId)
+            }
             return
         }
         if (intent?.action == ACTION_ANALYZE_PENDING) {

@@ -103,10 +103,10 @@ object LiveUpdateManager {
             shortText = shortText, ongoing = true)
     }
 
-    /** 分析完成：流體雲顯示已存入分類，唔自動收起，留到用戶撳入去或者劃走。 */
+    /** 分析完成：流體雲（promoted ongoing Live Update）顯示已存入，撳「查看」入詳情頁；唔自動收起。 */
     fun showDone(context: Context, itemId: Long, category: String) {
         post(context, itemId, title = "已存入鴿子記憶倉", text = if (category == "待分類") "開 App 自動 AI 分析" else "分類：$category", progress = 100,
-            shortText = "已存入", ongoing = false, openDetail = true)
+            shortText = "已存入", ongoing = true, openDetail = true)
     }
 
     /** 分析完成且偵測到行事曆活動：附「加入行事曆」掣，唔自動收起，等用戶撳。 */
@@ -120,7 +120,10 @@ object LiveUpdateManager {
         )
         val openPi = PendingIntent.getActivity(
             context, itemId.toInt() + 6_000_000,
-            Intent(context, MainActivity::class.java),
+            Intent(context, MainActivity::class.java).apply {
+                action = MainActivity.ACTION_OPEN_DETAIL
+                putExtra(MainActivity.EXTRA_ITEM_ID, itemId)
+            },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val calendarPi = PendingIntent.getActivity(
@@ -133,8 +136,16 @@ object LiveUpdateManager {
             .setContentTitle("已存入鴿子記憶倉")
             .setContentText("分類：$category · 偵測到行事曆活動")
             .setContentIntent(openPi)
-            .setOngoing(false)
-            .setAutoCancel(true)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .addAction(
+                Notification.Action.Builder(
+                    android.graphics.drawable.Icon.createWithResource(
+                        context, android.R.drawable.ic_menu_search
+                    ),
+                    "查看", openPi
+                ).build()
+            )
             .addAction(
                 Notification.Action.Builder(
                     android.graphics.drawable.Icon.createWithResource(
@@ -257,7 +268,12 @@ object LiveUpdateManager {
             .setOnlyAlertOnce(true)
         if (openDetail) {
             builder.addAction(
-                Notification.Action.Builder(null, "查看", openIntent).build()
+                Notification.Action.Builder(
+                    android.graphics.drawable.Icon.createWithResource(
+                        context, android.R.drawable.ic_menu_search
+                    ),
+                    "查看", openIntent
+                ).build()
             )
         }
         applyLiveUpdateStyle(builder, progress, shortText)
