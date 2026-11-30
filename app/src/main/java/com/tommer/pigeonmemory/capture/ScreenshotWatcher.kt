@@ -61,6 +61,19 @@ class ScreenshotWatcher(private val context: Context) {
         }
     }
 
+    /** 最新一張圖嘅 DATE_ADDED（秒），量度觸發延遲用；揾唔到回 0。 */
+    fun latestScreenshotDateAddedSec(): Long {
+        return try {
+            context.contentResolver.query(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.Images.Media.DATE_ADDED),
+                null, null, "${MediaStore.Images.Media._ID} DESC"
+            )?.use { c -> if (c.moveToFirst()) c.getLong(0) else 0L } ?: 0L
+        } catch (e: Exception) {
+            0L
+        }
+    }
+
     fun checkLatest() {
         val prefs = Prefs(context)
         try {

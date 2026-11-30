@@ -58,6 +58,11 @@ class Prefs(context: Context) {
     var calendarAddedIds: Set<Long>
         get() = sp.getStringSet("calendar_added_ids", emptySet())?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet()
         set(v) = sp.edit().putStringSet("calendar_added_ids", v.map { it.toString() }.toSet()).apply()
+
+    /** 上次截圖觸發延遲（秒）：截圖時間 → 監聽 job 執行時間，-1 = 未量度。 */
+    var lastTriggerDelaySec: Long
+        get() = sp.getLong("last_trigger_delay_sec", -1L)
+        set(v) = sp.edit().putLong("last_trigger_delay_sec", v).apply()
 }
 
 /** 解析 "yyyy-MM-dd HH:mm" 成 epoch millis；解析唔到回 null。 */

@@ -27,6 +27,7 @@ import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import com.tommer.pigeonmemory.capture.MediaProjectionCapture
 import kotlinx.coroutines.launch
 import com.tommer.pigeonmemory.capture.ScreenshotJobService
+import com.tommer.pigeonmemory.capture.ScreenshotWatcher
 import com.tommer.pigeonmemory.capture.SnapKeyPressHandler
 import com.tommer.pigeonmemory.capture.SnapKeyService
 import com.tommer.pigeonmemory.util.Prefs
@@ -122,6 +123,12 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // 自我修復：用戶開咗 Snap Key 監聽但 job 被系統清走／未排程時補排
         if (Prefs(this).snapKeyWatch) ScreenshotJobService.schedule(this)
+        // 備援：開返 App 即刻檢查有冇漏咗嘅截圖，唔使等 job 觸發
+        if (Prefs(this).snapKeyWatch) {
+            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                try { ScreenshotWatcher(this@MainActivity).checkLatest() } catch (e: Exception) { }
+            }
+        }
         // AICore 擋背景呼叫：擷取時 Nano 用唔到嘅條目，返到前景就用 Nano 補分析升級；
         // 同時清理過期 pending／卡住嘅 analyzing 條目
         lifecycleScope.launch {

@@ -43,8 +43,8 @@ class ScreenshotJobService : JobService() {
                         JobInfo.TriggerContentUri.FLAG_NOTIFY_FOR_DESCENDANTS
                     )
                 )
-                .setTriggerContentUpdateDelay(1000L)
-                .setTriggerContentMaxDelay(5000L)
+                .setTriggerContentUpdateDelay(0L)
+                .setTriggerContentMaxDelay(2000L)
                 .build()
             try {
                 scheduler.schedule(info)
@@ -62,6 +62,12 @@ class ScreenshotJobService : JobService() {
         scope.launch {
             try {
                 val watcher = ScreenshotWatcher(applicationContext)
+                // 量度觸發延遲：截圖存檔時間 → 而家執行時間（ColorOS 批次喚醒會拉長）
+                val shotSec = watcher.latestScreenshotDateAddedSec()
+                if (shotSec > 0L) {
+                    val delay = System.currentTimeMillis() / 1000 - shotSec
+                    if (delay in 0..3600) Prefs(applicationContext).lastTriggerDelaySec = delay
+                }
                 watcher.checkLatest()
             } catch (e: Exception) {
                 // 查詢失敗／權限未授予：靜默等下一次觸發

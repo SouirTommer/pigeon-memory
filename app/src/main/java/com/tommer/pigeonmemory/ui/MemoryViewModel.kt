@@ -69,6 +69,10 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
         repo.update(item.copy(category = newCategory))
     }
 
+    fun updateNote(item: MemoryItem, note: String) = viewModelScope.launch {
+        repo.update(item.copy(note = note))
+    }
+
     fun reanalyze(item: MemoryItem) = viewModelScope.launch {
         // 先標記分析中，詳情頁即刻有進度顯示，唔好撳完冇反應
         repo.update(item.copy(status = "analyzing"))

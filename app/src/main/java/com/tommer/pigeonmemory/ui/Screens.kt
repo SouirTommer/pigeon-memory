@@ -62,6 +62,7 @@ import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -474,8 +475,18 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     var showCategoryPicker by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showAskDialog by remember { mutableStateOf(false) }
 
     Scaffold(
+        floatingActionButton = {
+            item?.let {
+                ExtendedFloatingActionButton(
+                    onClick = { showAskDialog = true },
+                    icon = { Icon(Icons.Filled.AutoAwesome, contentDescription = null) },
+                    text = { Text("提問記憶內容") }
+                )
+            }
+        },
         topBar = {
             CenterAlignedTopAppBar(
                 title = {},
@@ -559,6 +570,30 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
                 }
             )
         }
+        if (showAskDialog) {
+            var question by remember { mutableStateOf("") }
+            AlertDialog(
+                onDismissRequest = { showAskDialog = false },
+                title = { Text("提問記憶內容") },
+                text = {
+                    OutlinedTextField(
+                        value = question,
+                        onValueChange = { question = it },
+                        label = { Text("想問咩？") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showAskDialog = false
+                        shareQuestionToMuse(context, current, question)
+                    }) { Text("問 Muse") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showAskDialog = false }) { Text("取消") }
+                }
+            )
+        }
         val shot = current.screenshotPath
         val entities = parseEntities(current.entitiesJson)
         val codes = entities.firstOrNull { it.first == "代碼" }?.second.orEmpty()
@@ -590,23 +625,29 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(current.title, style = MaterialTheme.typography.headlineSmall)
+                    Text(
+                        listOf(displaySourceLabel(context, current), formatTime(current.createdAt))
+                            .filter { it.isNotBlank() }.joinToString("  "),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (current.sourceLabel.isNotBlank()) {
+                        val headerEventMillis = eventTimeOf(current.entitiesJson)?.let { parseEventTimeMillis(it) }
+                        if (headerEventMillis != null) {
                             item {
-                                SuggestionChip(onClick = {}, label = { Text(current.sourceLabel) })
+                                SuggestionChip(
+                                    onClick = {
+                                        val place = try {
+                                            JSONObject(current.entitiesJson).optJSONArray("places")?.optString(0)?.takeIf { it.isNotBlank() }
+                                        } catch (e: Exception) { null }
+                                        context.startActivity(buildCalendarInsertIntent(current.title, headerEventMillis, place, current.summary))
+                                        val prefs = Prefs(context)
+                                        prefs.calendarAddedIds = prefs.calendarAddedIds + current.id
+                                    },
+                                    label = { Text("行事曆活動") },
+                                    icon = { Icon(Icons.Filled.DateRange, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                                )
                             }
-                        }
-                        item {
-                            SuggestionChip(
-                                onClick = {},
-                                label = { Text(formatTime(current.createdAt)) }
-                            )
-                        }
-                        item {
-                            SuggestionChip(
-                                onClick = {},
-                                label = { Text("分析：${analyzerLabel(current.analyzer)}") }
-                            )
                         }
                         item {
                             FilterChip(
@@ -657,10 +698,20 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
             }
             item {
                 SectionCard(title = "摘要", icon = Icons.Filled.AutoAwesome) {
-                    Text(
-                        current.summary.ifBlank { "（無摘要）" },
-                        style = MaterialTheme.typography.bodyLarge
-                    )
+                    val summaryText = current.summary.ifBlank { "（無摘要）" }
+                    val lines = summaryText.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                    if (lines.any { it.startsWith("•") }) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            lines.forEach { line ->
+                                Row {
+                                    Text("•", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(end = 8.dp))
+                                    Text(line.removePrefix("•").trim(), style = MaterialTheme.typography.bodyLarge)
+                                }
+                            }
+                        }
+                    } else {
+                        Text(summaryText, style = MaterialTheme.typography.bodyLarge)
+                    }
                 }
             }
             if (codes.isNotEmpty() || otherEntities.isNotEmpty()) {
@@ -699,14 +750,21 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
                                         color = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.padding(end = 12.dp)
                                     )
-                                    if (label == "地點") {
+                                    if (label == "地點" || label == "電話" || label == "連結") {
                                         Column {
-                                            values.forEach { place ->
+                                            values.forEach { v ->
                                                 Text(
-                                                    place,
+                                                    v,
                                                     style = MaterialTheme.typography.bodyMedium,
                                                     color = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.clickable { context.startActivity(buildMapsIntent(place)) }
+                                                    modifier = Modifier.clickable {
+                                                        val intent = when (label) {
+                                                            "地點" -> buildMapsIntent(v)
+                                                            "電話" -> Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + v.filter { it.isDigit() || it == '+' }))
+                                                            else -> Intent(Intent.ACTION_VIEW, Uri.parse(v))
+                                                        }
+                                                        context.startActivity(intent)
+                                                    }
                                                 )
                                             }
                                         }
@@ -811,7 +869,30 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
                     }
                 }
             }
-            item { Spacer(Modifier.height(24.dp)) }
+            item {
+                SectionCard(title = "附註") {
+                    var noteText by remember(current.id) { mutableStateOf(current.note) }
+                    OutlinedTextField(
+                        value = noteText,
+                        onValueChange = {
+                            noteText = it
+                            vm.updateNote(current, it)
+                        },
+                        label = { Text("為該記憶新增附註") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+            item {
+                Text(
+                    "由 AI 產生，內容僅供參考 · 分析：${analyzerLabel(current.analyzer)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            item { Spacer(Modifier.height(88.dp)) }
         }
     }
 }
@@ -859,11 +940,22 @@ private fun analyzerLabel(analyzer: String): String = when (analyzer) {
     else -> analyzer
 }
 
+/** 來源顯示名：舊資料可能存咗 package 名，顯示時即時 resolve 成 app 名。 */
+private fun displaySourceLabel(context: Context, item: MemoryItem): String {
+    val label = item.sourceLabel
+    if (label.isBlank() || !label.contains(".")) return label
+    val pkg = item.sourcePackage.ifBlank { label }
+    return try {
+        val pm = context.packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+    } catch (e: Exception) { label }
+}
+
 private fun parseEntities(json: String): List<Pair<String, List<String>>> {
     return try {
         val obj = JSONObject(json)
         val labels = mapOf(
-            "codes" to "代碼", "dates" to "日期", "eventTime" to "活動時間", "amounts" to "金額", "places" to "地點", "people" to "人物"
+            "codes" to "代碼", "dates" to "日期", "eventTime" to "活動時間", "amounts" to "金額", "places" to "地點", "people" to "人物", "phones" to "電話", "urls" to "連結"
         )
         labels.entries.mapNotNull { (key, label) ->
             val arr = obj.optJSONArray(key) ?: return@mapNotNull null
@@ -896,6 +988,17 @@ private fun shareToMuse(context: Context, item: MemoryItem) {
         putExtra(Intent.EXTRA_TEXT, text)
     }
     context.startActivity(Intent.createChooser(intent, "分享俾 Muse"))
+}
+
+private fun shareQuestionToMuse(context: Context, item: MemoryItem, question: String) {
+    val text = buildString {
+        append("關於呢個記憶，我想問：$question\n\n標題：${item.title}\n摘要：${item.summary}\n分類：${item.category}\n\n擷取文字：\n${item.rawText}\n${item.ocrText}")
+    }
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+    context.startActivity(Intent.createChooser(intent, "提問記憶內容"))
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -975,6 +1078,15 @@ fun SettingsScreen(onBack: () -> Unit) {
                             context.startActivity(intent)
                         }
                     )
+                    val delaySec = Prefs(context).lastTriggerDelaySec
+                    if (delaySec >= 0) {
+                        Text(
+                            "上次截圖觸發延遲：$delaySec 秒",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                        )
+                    }
                     SettingsRow(
                         icon = Icons.Filled.Language,
                         title = "使用情況存取權（按 App 分類）",

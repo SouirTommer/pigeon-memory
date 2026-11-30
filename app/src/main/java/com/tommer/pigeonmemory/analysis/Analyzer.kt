@@ -105,7 +105,7 @@ object LocalAnalyzer {
             ?.key ?: "其他"
 
         val tags = mutableListOf<String>()
-        if (sourceLabel.isNotBlank()) tags += sourceLabel
+        if (sourceLabel.isNotBlank() && !sourceLabel.contains(".")) tags += sourceLabel
         categoryKeywords[category]?.filter { text.contains(it, ignoreCase = true) }
             ?.take(3)?.let { tags += it }
 
@@ -123,8 +123,7 @@ object LocalAnalyzer {
         ).filterValues { it.isNotEmpty() }
 
         val actions = mutableListOf<String>()
-        if (text.contains("預約") || text.contains("訂座")) actions += "可能需要預約／訂座"
-        if (text.contains("到期") || text.contains("繳費")) actions += "可能需要繳費"
+        if ((text.contains("到期") || text.contains("繳費")) && dateRegex.containsMatchIn(text)) actions += "留意到期日／繳費"
 
         return AnalysisResult(
             title = title,
@@ -188,9 +187,12 @@ object NanoAnalyzer {
         return """
         你係一個個人記憶整理助手。今日係 $today。用戶啱啱用手機擷取咗一個畫面，來源 App 係「$sourceLabel」。
         請分析以下擷取文字，用繁體中文回覆，只輸出一個 JSON 物件，唔好加任何解釋或 markdown：
-        {"title":"一句短標題（20字內）","summary":"2-4句摘要，列明具體項目（邊間店／平台、咩優惠或重點、幾時到期），唔好寫「多個優惠」呢類空泛字句","category":"$categoryInstruction","eventTime":"yyyy-MM-dd HH:mm（擷取文字有明確日期時間先填；相對日期例如聽日／下星期三要用今日日期換算成實際日期；冇明確日期時間就空字串，唔准估）","tags":["最多5個標籤"],"actionItems":["用戶可能要跟進嘅事項，無就空陣列"],"entities":{"dates":[],"amounts":[],"places":[],"people":[],"codes":[]}}
-        entities 鐵律：dates／amounts／places／people／codes 只可以放上面「擷取文字」裡面明確寫出嚟嘅項目；文字冇明確寫到就一定要留空陣列 []，絕對唔准估、唔准推斷、唔准用常識補完。
-        冇寫地點（例如只寫「優惠」「訂單」而冇寫店名／地區）→ places 留空；冇寫人物 → people 留空。摘要提到某店／平台都唔等於 places 有嘢，一切以擷取文字本身為準。
+        {"title":"一句短標題（20字內）","summary":"用 • 逐點列出重點，每點一行，格式「• 標籤：內容」（例如 • 預約時間：11月19日 18:00）；只列文字有寫嘅重點，冇寫嘅唔好作；最多6點","category":"$categoryInstruction","eventTime":"yyyy-MM-dd HH:mm（只限文字明確寫出嘅預約／活動／會議日期時間；優惠期、推廣活動、航班日期唔算；冇明確日期時間就空字串，絕對唔准用今日日期充數）","tags":["最多5個標籤"],"actionItems":["只放文字明確要求用戶跟進嘅事項（例如要回覆、要喺期限前付款或報名）；冇明確要求就空陣列，唔好作"],"entities":{"dates":[],"amounts":[],"places":[],"people":[],"phones":[],"codes":[]}}
+        entities 鐵律：dates／amounts／places／people／phones／codes 只可以放上面「擷取文字」裡面明確寫出嚟嘅項目；文字冇明確寫到就一定要留空陣列 []，絕對唔准估、唔准推斷、唔准用常識補完，寧缺勿濫。
+        dates 只放有數字嘅日期（例如 11月19日、2026-11-19），唔好放「聽日」「今日」「下星期」呢類相對詞。
+        amounts 只放有貨幣符號嘅金額（例如 HK$100、$50、80蚊），冇符號嘅數字唔算金額。
+        places 只放具體地址、店名或場地名；城市名、國家名、航線起訖地（例如香港、首爾）唔算 places。冇寫具體地點 → places 留空。
+        people 只放明確寫出嘅人名；phones 只放明確寫出嘅電話號碼。摘要提到某店／平台都唔等於 places 有嘢，一切以擷取文字本身為準。
         codes 只放擷取文字明確標示為代碼嘅字串（附近有「碼」「編號」「code」「coupon」「promo」等字眼），逐個照原文照抄，唔好改寫、唔好合併、唔好漏；冇明確標示就留空陣列。
         擷取文字：
         $text
@@ -207,13 +209,26 @@ object NanoAnalyzer {
                 (0 until length()).map { getString(it) }
             val entObj = obj.optJSONObject("entities") ?: JSONObject()
             val entities = mutableMapOf<String, List<String>>()
-            for (key in listOf("dates", "amounts", "places", "people", "codes")) {
-                val arr = entObj.optJSONArray(key)
-                if (arr != null && arr.length() > 0) entities[key] = arr.toStrings()
+            for (key in listOf("dates", "amounts", "places", "people", "phones", "codes")) {
+                val arr = entObj.optJSONArray(key) ?: continue
+                var values = arr.toStrings()
+                // 後備過濾：AI 亂填嘅嘢喺度截走，寧缺勿濫
+                values = when (key) {
+                    "dates" -> values.filter { v -> v.any { it.isDigit() } }
+                    "amounts" -> values.filter { v -> v.contains("$") || v.contains("¥") || v.contains("蚊") || v.contains("元") || v.contains("HKD") || v.contains("USD") }
+                    else -> values
+                }
+                if (values.isNotEmpty()) entities[key] = values
             }
             val eventTime = obj.optString("eventTime", "").trim()
-            if (Regex("""\d{4}-\d{2}-\d{2} \d{2}:\d{2}""").matches(eventTime)) {
-                entities["eventTime"] = listOf(eventTime)
+            if (Regex("""\d{4}-\d{2}-\d{2} \d{2}:\d{2}""").matches(eventTime) && !eventTime.endsWith(" 00:00")) {
+                // 00:00 多數係 AI 用今日日期充數；過去日期都唔收
+                val eventMillis = try {
+                    java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).parse(eventTime)?.time
+                } catch (e: Exception) { null }
+                if (eventMillis != null && eventMillis >= System.currentTimeMillis() - 24 * 3600 * 1000L) {
+                    entities["eventTime"] = listOf(eventTime)
+                }
             }
             // 分類動態生成：接受 AI 作嘅新分類名（短名先收），空白／過長就歸「其他」
             val rawCategory = obj.optString("category", "").trim()

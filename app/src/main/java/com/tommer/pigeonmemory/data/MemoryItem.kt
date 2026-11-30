@@ -22,7 +22,9 @@ data class MemoryItem(
     val analyzer: String = "local", // local | nano | muse
     val pinned: Boolean = false,
     /** 圖庫原圖嘅 MediaStore URI（MediaProjection 擷取冇原圖，所以係 null）。 */
-    val sourceUri: String? = null
+    val sourceUri: String? = null,
+    /** 用戶附註。 */
+    val note: String = ""
 ) {
     fun tags(): List<String> = tagsCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
     fun actionItems(): List<String> =
