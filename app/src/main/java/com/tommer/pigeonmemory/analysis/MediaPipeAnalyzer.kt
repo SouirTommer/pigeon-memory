@@ -13,6 +13,9 @@ import com.google.ai.edge.litertlm.SamplerConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -50,7 +53,9 @@ object MediaPipeAnalyzer {
 
     @Volatile
     private var engine: Engine? = null
-    private val lock = Any()
+    @Volatile
+    private var enginePoisoned = false
+    private val lock = ReentrantLock()
 
     fun modelFile(context: Context): File = File(File(context.filesDir, "models"), MODEL_FILE_NAME)
 
@@ -130,9 +135,14 @@ object MediaPipeAnalyzer {
     }
 
     fun deleteModel(context: Context) {
-        synchronized(lock) {
-            runCatching { engine?.close() }
-            engine = null
+        if (lock.tryLock(5, TimeUnit.SECONDS)) {
+            try {
+                runCatching { engine?.close() }
+                engine = null
+                enginePoisoned = false
+            } finally {
+                lock.unlock()
+            }
         }
         runCatching { modelFile(context).let { if (it.exists()) it.delete() } }
         runCatching { oldModelFile(context).let { if (it.exists()) it.delete() } }
@@ -158,18 +168,26 @@ object MediaPipeAnalyzer {
         return created
     }
 
-    private fun getOrCreateEngine(context: Context): Engine = synchronized(lock) {
-        engine ?: run {
-            val modelPath = modelFile(context).absolutePath
-            val cacheDir = context.cacheDir.absolutePath
-            val created = try {
-                createEngine(modelPath, cacheDir, Backend.GPU())
-            } catch (e: Exception) {
-                Log.w(TAG, "GPU 初始化失敗，改用 CPU", e)
-                createEngine(modelPath, cacheDir, Backend.CPU())
-            }
-            created.also { engine = it }
+    /** Caller must hold [lock]. A poisoned (previously hung) engine is abandoned, not closed. */
+    private fun getOrCreateEngine(context: Context): Engine {
+        engine?.let { if (!enginePoisoned) return it }
+        if (enginePoisoned) {
+            Log.w(TAG, "Abandoning hung engine instance")
+            engine = null
+            enginePoisoned = false
         }
+        val modelPath = modelFile(context).absolutePath
+        val cacheDir = context.cacheDir.absolutePath
+        val created = try {
+            Log.d(TAG, "Engine init: GPU backend")
+            createEngine(modelPath, cacheDir, Backend.GPU())
+        } catch (e: Exception) {
+            Log.w(TAG, "GPU 初始化失敗，改用 CPU", e)
+            createEngine(modelPath, cacheDir, Backend.CPU())
+        }
+        Log.d(TAG, "Engine init done")
+        engine = created
+        return created
     }
 
     @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
@@ -209,11 +227,26 @@ object MediaPipeAnalyzer {
                 samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 1.0)
             )
 
-            val message = synchronized(lock) {
-                getOrCreateEngine(context).createConversation(config).use { conversation ->
-                    conversation.sendMessage(contents)
+            Log.d(TAG, "Analyze start (bitmap=${bitmap != null})")
+            val message = withTimeoutOrNull(300_000L) {
+                if (!lock.tryLock(10, TimeUnit.SECONDS)) {
+                    Log.w(TAG, "Engine busy, skipping local model")
+                    return@withTimeoutOrNull null
+                }
+                try {
+                    getOrCreateEngine(context).createConversation(config).use { conversation ->
+                        conversation.sendMessage(contents)
+                    }
+                } finally {
+                    lock.unlock()
                 }
             }
+            if (message == null) {
+                Log.w(TAG, "Local model timed out or busy; poisoning engine")
+                enginePoisoned = true
+                return@withContext null
+            }
+            Log.d(TAG, "Analyze done")
 
             val response = message.contents.contents
                 .filterIsInstance<Content.Text>()
