@@ -212,14 +212,19 @@ fun HomeScreen(
                         }
                     },
                     actions = {
+                        val allPinned = selectedIds.isNotEmpty() &&
+                            items.filter { it.id in selectedIds }.all { it.pinned }
                         IconButton(
                             onClick = {
-                                vm.setPinnedAll(selectedIds.toList(), true)
+                                vm.setPinnedAll(selectedIds.toList(), !allPinned)
                                 exitSelection()
                             },
                             enabled = selectedIds.isNotEmpty()
                         ) {
-                            Icon(Icons.Filled.Star, contentDescription = "加入最愛")
+                            Icon(
+                                if (allPinned) Icons.Outlined.StarBorder else Icons.Filled.Star,
+                                contentDescription = if (allPinned) "取消最愛" else "加入最愛"
+                            )
                         }
                         IconButton(
                             onClick = { showDeleteSelectedDialog = true },
@@ -268,16 +273,26 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             ) {
-                items(listOf("全部") + allCategories) { c ->
+                items(listOf("全部", "最愛") + allCategories) { c ->
                     val selected = category == c
-                    val count = if (c == "全部") items.size else (counts[c] ?: 0)
+                    val count = when (c) {
+                        "全部" -> items.size
+                        "最愛" -> items.count { it.pinned }
+                        else -> counts[c] ?: 0
+                    }
                     FilterChip(
                         selected = selected,
                         onClick = { vm.category.value = c; vm.subcategory.value = "全部" },
                         label = { Text(if (c == "全部") c else "$c $count") },
-                        leadingIcon = if (selected) {
-                            { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                        } else null,
+                        leadingIcon = when {
+                            c == "最愛" -> {
+                                { Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                            }
+                            selected -> {
+                                { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                            }
+                            else -> null
+                        },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
                             selectedLabelColor = MaterialTheme.colorScheme.onPrimary,

@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -31,7 +32,11 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
 
     val items: StateFlow<List<MemoryItem>> =
         combine(category, subcategory, query, appFilter) { c, s, q, a -> listOf(c, s, q, a) }
-            .flatMapLatest { repo.observeFiltered(it[0], it[1], it[2], it[3]) }
+            .flatMapLatest { vals ->
+                val c = vals[0]
+                repo.observeFiltered(if (c == "最愛") "全部" else c, vals[1], vals[2], vals[3])
+                    .map { list -> if (c == "最愛") list.filter { it.pinned } else list }
+            }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
@@ -48,7 +53,7 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
     /** 跟住大分類嘅細分類清單（大分類係「全部」時為空）。 */
     val subcategories: StateFlow<List<String>> =
         category.flatMapLatest { c ->
-            if (c == "全部") kotlinx.coroutines.flow.flowOf(emptyList()) else repo.observeSubcategories(c)
+            if (c == "全部" || c == "最愛") kotlinx.coroutines.flow.flowOf(emptyList()) else repo.observeSubcategories(c)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** 現有分類 = 預設分類 + 資料庫入面用緊嘅（連 AI 動態生成嘅）。 */
