@@ -22,8 +22,8 @@ object NanoUpgradeManager {
             if (NanoAnalyzer.status() != FeatureStatus.AVAILABLE) return
             val app = context.applicationContext as PigeonApp
             val pending = app.repository.pendingNanoUpgrade(limit)
-            val categories = (com.tommer.pigeonmemory.data.Categories.ALL +
-                app.repository.usedCategories()).distinct()
+            // 分類完全動態：只餵實際用過嘅分類俾 Nano
+            val categories = app.repository.usedCategories()
             for (item in pending) {
                 val result = NanoAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel, categories)
                     ?: continue

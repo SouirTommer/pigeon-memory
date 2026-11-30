@@ -28,9 +28,3 @@ data class MemoryItem(
     fun actionItems(): List<String> =
         actionItemsCsv.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
 }
-
-object Categories {
-    val ALL = listOf(
-        "行程活動", "賬單收據", "購物", "餐飲美食", "旅行", "文章知識", "工作", "個人備忘", "其他"
-    )
-}

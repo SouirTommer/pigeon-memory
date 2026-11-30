@@ -35,7 +35,7 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     suspend fun currentCategories(): List<String> =
-        (com.tommer.pigeonmemory.data.Categories.ALL + repo.usedCategories()).distinct()
+        repo.usedCategories()
 
     fun delete(item: MemoryItem) = viewModelScope.launch { repo.delete(item) }
 

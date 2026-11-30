@@ -3,7 +3,6 @@ package com.tommer.pigeonmemory.analysis
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.prompt.Generation
-import com.tommer.pigeonmemory.data.Categories
 import kotlinx.coroutines.flow.Flow
 import org.json.JSONArray
 import org.json.JSONObject
@@ -23,6 +22,11 @@ data class AnalysisResult(
  * LocalAnalyzer：完全離線、規則式，只做 Muse 無回覆時嘅後備。
  */
 object LocalAnalyzer {
+
+    /** 離線規則用嘅分類名（只係規則表本身嘅 key，唔會用嚟限制 AI 分類）。 */
+    private val knownCategories = listOf(
+        "行程活動", "賬單收據", "購物", "餐飲美食", "旅行", "文章知識", "工作", "個人備忘", "其他"
+    )
 
     private val categoryKeywords: Map<String, List<String>> = mapOf(
         "行程活動" to listOf("預約", "活動", "會議", "展覽", "演出", "門票", "報名", "入場", "講座", "課程"),
@@ -79,7 +83,7 @@ object LocalAnalyzer {
         return AnalysisResult(
             title = title,
             summary = summary,
-            category = if (category in Categories.ALL) category else "其他",
+            category = if (category in knownCategories) category else "其他",
             tags = tags.distinct().take(6),
             actionItems = actions.distinct(),
             entities = entities
@@ -106,7 +110,7 @@ object NanoAnalyzer {
 
     suspend fun analyze(
         rawText: String, ocrText: String, sourceLabel: String,
-        categories: List<String> = Categories.ALL
+        categories: List<String> = emptyList()
     ): AnalysisResult? {
         val text = listOf(rawText, ocrText).filter { it.isNotBlank() }
             .joinToString("\n").take(3000)
@@ -128,14 +132,21 @@ object NanoAnalyzer {
         }
     }
 
-    private fun buildPrompt(text: String, sourceLabel: String, categories: List<String>): String = """
+    private fun buildPrompt(text: String, sourceLabel: String, categories: List<String>): String {
+        val categoryInstruction = if (categories.isEmpty()) {
+            "睇內容作一個貼切嘅短分類名（4字內）"
+        } else {
+            "從現有分類揀最啱嘅一個：${categories.joinToString("、")}；全部都唔啱先作一個新分類名（4字內），唔好亂開新分類"
+        }
+        return """
         你係一個個人記憶整理助手。用戶啱啱用手機擷取咗一個畫面，來源 App 係「$sourceLabel」。
         請分析以下擷取文字，用繁體中文回覆，只輸出一個 JSON 物件，唔好加任何解釋或 markdown：
-        {"title":"一句短標題（20字內）","summary":"2-4句摘要，列明具體項目（邊間店／平台、咩優惠或重點、幾時到期），唔好寫「多個優惠」呢類空泛字句","category":"從現有分類揀最啱嘅一個：${categories.joinToString("、")}；全部都唔啱先作一個新分類名（4字內），唔好亂開新分類","tags":["最多5個標籤"],"actionItems":["用戶可能要跟進嘅事項，無就空陣列"],"entities":{"dates":[],"amounts":[],"places":[],"people":[],"codes":[]}}
+        {"title":"一句短標題（20字內）","summary":"2-4句摘要，列明具體項目（邊間店／平台、咩優惠或重點、幾時到期），唔好寫「多個優惠」呢類空泛字句","category":"$categoryInstruction","tags":["最多5個標籤"],"actionItems":["用戶可能要跟進嘅事項，無就空陣列"],"entities":{"dates":[],"amounts":[],"places":[],"people":[],"codes":[]}}
         codes 放優惠碼、兌換碼、取件碼、訂單編號等用戶可能要複製使用嘅代碼，逐個列出，唔好漏。
         擷取文字：
         $text
-    """.trimIndent()
+        """.trimIndent()
+    }
 
     private fun parse(raw: String): AnalysisResult? {
         val start = raw.indexOf('{')

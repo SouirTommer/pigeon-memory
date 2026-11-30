@@ -12,6 +12,11 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.tommer.pigeonmemory.MainActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * 監聽前台服務（銀行安全版）：
@@ -22,6 +27,7 @@ import com.tommer.pigeonmemory.MainActivity
 class SnapKeyService : Service() {
 
     private var watcher: ScreenshotWatcher? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     companion object {
         private const val CHANNEL_ID = "snapkey_watch"
@@ -68,6 +74,15 @@ class SnapKeyService : Service() {
         } catch (e: Exception) {
             // 監聽啟動失敗唔好 crash，服務照行，等權限授予後重開監聽
         }
+        // 自我修復：服務一起就清理卡住「分析中」嘅條目（用本地規則補完），
+        // 用戶唔開 App 都唔會永遠卡住。失敗都唔影響服務。
+        scope.launch {
+            try {
+                CaptureCoordinator.cleanupStale(applicationContext)
+            } catch (e: Exception) {
+                // best-effort：清唔到就算，下次開服務再試
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -95,6 +110,7 @@ class SnapKeyService : Service() {
     override fun onDestroy() {
         watcher?.stop()
         watcher = null
+        scope.cancel()
         MediaProjectionCapture.release()
         super.onDestroy()
     }

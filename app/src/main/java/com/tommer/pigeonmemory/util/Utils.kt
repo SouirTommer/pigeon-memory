@@ -26,7 +26,7 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putString("gemini_key", v).apply()
 
     var museBridge: Boolean
-        get() = sp.getBoolean("muse_bridge", true)
+        get() = sp.getBoolean("muse_bridge", false)
         set(v) = sp.edit().putBoolean("muse_bridge", v).apply()
 
     var debugKeys: Boolean

@@ -86,7 +86,7 @@ object CaptureCoordinator {
         scope.launch { analyzePending(context, itemId) }
     }
 
-    /** 用戶撳咗「分析」：OCR（需要時）-> 本機 AI -> 唔得先 Muse 橋接／本地規則。 */
+    /** 用戶撳咗「分析」：OCR（需要時）-> 本機 AI -> 唔得先本地規則；Muse 橋接只係並行發通知，唔阻塞。 */
     suspend fun analyzePending(context: Context, itemId: Long) {
         val app = context.applicationContext as PigeonApp
         val item = app.repository.getById(itemId) ?: return
@@ -106,8 +106,8 @@ object CaptureCoordinator {
             }
 
             LiveUpdateManager.showProgress(context, itemId, "本機 AI 分析中", 75, "分析中")
-            val categories = (com.tommer.pigeonmemory.data.Categories.ALL +
-                app.repository.usedCategories()).distinct()
+            // 分類完全動態：只餵實際用過嘅分類；一個都冇就交俾 AI 自己作
+            val categories = app.repository.usedCategories()
             val nanoResult = NanoAnalyzer.analyze(item.rawText, ocrText, item.sourceLabel, categories)
             when {
                 nanoResult != null -> {
@@ -115,12 +115,15 @@ object CaptureCoordinator {
                     LiveUpdateManager.showDone(context, itemId, nanoResult.category)
                 }
                 Prefs(context).museBridge -> {
+                    // 橋接唔阻塞：發完通知即刻用本地規則出結果，唔會卡住「分析中」。
+                    // Muse 遲啲回覆時，MuseReplyReceiver 會按 id 覆寫升級（analyzer = muse）。
                     LiveUpdateManager.showProgress(context, itemId, "Muse 正在分析圖片", 70, "分析中")
                     val bridgeText = listOf(item.rawText, ocrText)
                         .filter { it.isNotBlank() }.joinToString("\n")
                     NotificationBridge.postForAnalysis(context, itemId, "截圖分析", bridgeText)
-                    LiveUpdateManager.showAnalyzing(context, itemId, "截圖分析")
-                    scheduleLocalFallback(context, itemId, item.rawText, ocrText, item.sourceLabel)
+                    val result = LocalAnalyzer.analyze(item.rawText, ocrText, item.sourceLabel)
+                    applyResult(app, itemId, ocrText, result, "local")
+                    LiveUpdateManager.showDone(context, itemId, result.category)
                 }
                 else -> {
                     val result = LocalAnalyzer.analyze(item.rawText, ocrText, item.sourceLabel)
@@ -152,23 +155,6 @@ object CaptureCoordinator {
         app.repository.staleAnalyzing(now - 30 * 60 * 1000L).forEach { item ->
             val result = LocalAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel)
             applyResult(app, item.id, item.ocrText, result, "local")
-        }
-    }
-
-    /** Muse 10 分鐘無回覆就用本地規則補上，避免條目永遠卡住「分析中」。 */
-    private fun scheduleLocalFallback(
-        context: Context, itemId: Long, windowText: String, ocrText: String, label: String
-    ) {
-        scope.launch {
-            kotlinx.coroutines.delay(10 * 60 * 1000L)
-            val app = context.applicationContext as PigeonApp
-            val item = app.repository.getById(itemId) ?: return@launch
-            if (item.status != "analyzing") return@launch
-            val result = LocalAnalyzer.analyze(windowText, ocrText, label)
-            applyResult(app, itemId, ocrText, result, "local")
-            val nm = context.getSystemService(android.app.NotificationManager::class.java)
-            nm?.cancel(2000 + (itemId % 1000).toInt())
-            LiveUpdateManager.showDone(context, itemId, result.category)
         }
     }
 

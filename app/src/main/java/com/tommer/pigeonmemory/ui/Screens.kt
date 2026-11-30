@@ -97,7 +97,6 @@ import com.tommer.pigeonmemory.PigeonApp
 import com.tommer.pigeonmemory.capture.MediaProjectionCapture
 import com.tommer.pigeonmemory.capture.SnapKeyPressHandler
 import com.tommer.pigeonmemory.capture.SnapKeyService
-import com.tommer.pigeonmemory.data.Categories
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.util.Prefs
 import kotlinx.coroutines.Dispatchers
@@ -119,7 +118,7 @@ fun HomeScreen(onOpenItem: (Long) -> Unit, onOpenSettings: () -> Unit) {
     val query by vm.query.collectAsState()
     val category by vm.category.collectAsState()
     val usedCategories by vm.categories.collectAsState()
-    val allCategories = (Categories.ALL + usedCategories).distinct()
+    val allCategories = usedCategories
     val context = LocalContext.current
 
     Scaffold(
@@ -464,7 +463,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit) {
                 Text("分類", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items((Categories.ALL + usedCategories + current.category).distinct()) { c ->
+                    items((usedCategories + current.category).distinct()) { c ->
                         val selected = current.category == c
                         FilterChip(
                             selected = selected,
