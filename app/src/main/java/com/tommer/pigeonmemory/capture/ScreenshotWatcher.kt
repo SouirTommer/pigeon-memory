@@ -12,7 +12,7 @@ import com.tommer.pigeonmemory.MainActivity
 import com.tommer.pigeonmemory.util.Prefs
 
 /**
- * Snap Key 偵測（銀行安全版）：原生 Snap Key 設「截圖」，
+ * 截圖偵測（銀行安全版）：用戶用系統截圖（例如實體鍵），
  * 呢度監聽 MediaStore 新截圖，一出現就自動入倉（OCR 分析）。
  * 唔使用無障礙服務、唔使用 READ_LOGS。
  * 兩張截圖喺 2.5 秒內出現 = 雙按：開記憶倉，唔入第二張。
@@ -104,7 +104,7 @@ class ScreenshotWatcher(private val context: Context) {
                 prefs.lastScreenshotId = id
 
                 // 雙按判斷：同上一張已入倉截圖嘅 DATE_ADDED 相差 4 秒內
-                // （ColorOS 存檔／MediaStore 寫入有延遲，唔用 handler 時間）
+                // （系統存檔／MediaStore 寫入有延遲，唔用 handler 時間）
                 val isDoublePress = prefs.lastScreenshotDateAddedSec > 0L &&
                     dateAddedSec >= prefs.lastScreenshotDateAddedSec &&
                     dateAddedSec - prefs.lastScreenshotDateAddedSec <= 4L

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">鴿子記憶倉</string>
-    <string name="accessibility_desc">鴿子記憶倉按鍵偵測：只偵測 Snap Key 按鍵事件，唔會讀取畫面內容、唔會截圖。偵測到按鍵後用系統授權嘅螢幕擷取存入本地記憶倉。</string>
+
 </resources>

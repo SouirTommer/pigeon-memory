@@ -16,12 +16,11 @@ import com.tommer.pigeonmemory.util.buildCalendarInsertIntent
 
 /**
  * Android 16 Live Updates（即時活動）支援：
- * ColorOS 16 流體雲完整接入原生 Live Updates API，跟 Google 規範發 promoted ongoing
- * 通知就會喺流體雲（Dynamic Island）顯示「AI 分析中」進度。
+ * 跟 Google 規範發 promoted ongoing 通知，就會喺系統嘅 Live Update 介面顯示「AI 分析中」進度。
  * ProgressStyle / setRequestPromotedOngoing 係 API 36 先有，專案 compileSdk 35，
  * 所以用反射呼叫，API 36 以下自動退返普通通知，唔影響編譯。
  *
- * 流程（跟原記憶倉一致）：截圖 -> 流體雲即時顯示 AI 分析進度 -> 分析完顯示已存入分類。
+ * 流程：截圖 -> Live Update 即時顯示 AI 分析進度 -> 分析完顯示已存入分類。
  */
 object LiveUpdateManager {
     private const val CHANNEL_ID = "live_analysis"
@@ -33,7 +32,7 @@ object LiveUpdateManager {
     private const val NOTIF_ID_CODE = 3100
 
     /**
-     * 擷取完成、等用戶決定：流體雲／通知顯示「分析」同「取消」掣。
+     * 擷取完成、等用戶決定：Live Update／通知顯示「分析」同「取消」掣。
      * 撳「分析」（或撳通知本身）喺背景做分析入庫，唔開 App；
      * 撳「取消」、劃走通知，或者 10 秒內冇撳任何掣就會自動取消，刪走呢則擷取
      * （只刪 App 內部待分析副本，相簿原圖唔受影響）。
@@ -97,13 +96,13 @@ object LiveUpdateManager {
         }, 10_000)
     }
 
-    /** 分析進行中：流體雲顯示階段文字同進度。progress 0–100。 */
+    /** 分析進行中：Live Update 顯示階段文字同進度。progress 0–100。 */
     fun showProgress(context: Context, itemId: Long, stageText: String, progress: Int, shortText: String) {
         post(context, itemId, title = stageText, text = "鴿子記憶倉", progress = progress,
             shortText = shortText, ongoing = true)
     }
 
-    /** 分析完成：流體雲（promoted ongoing Live Update）顯示已存入，撳「查看」入詳情頁；唔自動收起。 */
+    /** 分析完成：promoted ongoing Live Update 顯示已存入，撳「查看」入詳情頁；唔自動收起。 */
     fun showDone(context: Context, itemId: Long, category: String) {
         post(context, itemId, title = "已存入鴿子記憶倉", text = if (category == "待分類") "開 App 自動 AI 分析" else "分類：$category", progress = 100,
             shortText = "已存入", ongoing = true, openDetail = true)
@@ -161,7 +160,7 @@ object LiveUpdateManager {
     }
 
     /**
-     * 抽到取餐碼／取件碼：常駐 promoted ongoing Live Update，流體雲膠囊直接顯示個碼。
+     * 抽到取餐碼／取件碼：常駐 promoted ongoing Live Update，膠囊直接顯示個碼。
      * 撳「複製」抄落剪貼板；撳「完成」或劃走通知就收起。
      */
     fun showPickupCode(

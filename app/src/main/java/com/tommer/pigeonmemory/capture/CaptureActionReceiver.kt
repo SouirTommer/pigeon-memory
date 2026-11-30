@@ -26,11 +26,11 @@ class CaptureActionReceiver : BroadcastReceiver() {
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
                         // 確保前景服務行緊，分析期間唔好俾系統殺 process（失敗就照行，盡力而為）
-                        try { SnapKeyService.start(context) } catch (_: Exception) {}
+                        try { CaptureService.start(context) } catch (_: Exception) {}
                         CaptureCoordinator.analyzePending(context, itemId)
                     } finally {
                         // 分析完即刻收服務，前景通知唔會長駐
-                        try { SnapKeyService.stop(context) } catch (_: Exception) {}
+                        try { CaptureService.stop(context) } catch (_: Exception) {}
                         pending.finish()
                     }
                 }

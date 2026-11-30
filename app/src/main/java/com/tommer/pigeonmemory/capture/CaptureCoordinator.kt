@@ -26,7 +26,7 @@ import java.io.FileOutputStream
 
 /**
  * 擷取流程（用戶 2026-11-30 定案）：唔好一律分析。
- * 截圖 -> 先存低畫面（status=pending，唔入主列表）-> 流體雲出「分析」掣 ->
+ * 截圖 -> 先存低畫面（status=pending，唔入主列表）-> Live Update 出「分析」掣 ->
  * 用戶撳分析就喺背景做 OCR + 分析入庫（唔開 App）；撳捨棄／劃走通知就刪走。
  * 背景 Nano 大機會俾 AICore 擋，會先用本地規則入庫，開 App 時 NanoUpgradeManager 自動升級。
  */

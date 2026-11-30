@@ -16,7 +16,7 @@ import android.view.WindowManager
 
 /**
  * 螢幕擷取引擎（MediaProjection）：取代無障礙截圖，銀行 App 唔會將佢視為風險。
- * 用戶喺 App 內授權一次，之後由 SnapKeyService（前台服務）持有 session，
+ * 用戶喺 App 內授權一次，之後由 CaptureService（前台服務）持有 session，
  * 快捷磚／App 內按鈕隨時可以拎最新一幀畫面。重開機或服務被殺後要重新授權。
  */
 object MediaProjectionCapture {

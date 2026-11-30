@@ -56,12 +56,12 @@
         </activity>
 
         <service
-            android:name=".capture.SnapKeyService"
+            android:name=".capture.CaptureService"
             android:exported="false"
             android:foregroundServiceType="specialUse|mediaProjection">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="snap_key_screenshot_watch" />
+                android:value="screenshot_watch" />
         </service>
 
         <service

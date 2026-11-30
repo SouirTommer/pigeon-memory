@@ -29,8 +29,8 @@ import com.tommer.pigeonmemory.capture.MediaProjectionCapture
 import kotlinx.coroutines.launch
 import com.tommer.pigeonmemory.capture.ScreenshotJobService
 import com.tommer.pigeonmemory.capture.ScreenshotWatcher
-import com.tommer.pigeonmemory.capture.SnapKeyPressHandler
-import com.tommer.pigeonmemory.capture.SnapKeyService
+import com.tommer.pigeonmemory.capture.CapturePressHandler
+import com.tommer.pigeonmemory.capture.CaptureService
 import com.tommer.pigeonmemory.util.Prefs
 import com.tommer.pigeonmemory.ui.DetailScreen
 import com.tommer.pigeonmemory.ui.HomeScreen
@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
     private val projectionLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-                SnapKeyService.startWithProjection(
+                CaptureService.startWithProjection(
                     this, result.resultCode, result.data!!, pendingCapture
                 )
             }
@@ -133,10 +133,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // 自我修復：用戶開咗 Snap Key 監聽但 job 被系統清走／未排程時補排
-        if (Prefs(this).snapKeyWatch) ScreenshotJobService.schedule(this)
+        // 自我修復：用戶開咗截圖監聽但 job 被系統清走／未排程時補排
+        if (Prefs(this).screenshotWatch) ScreenshotJobService.schedule(this)
         // 備援：開返 App 即刻檢查有冇漏咗嘅截圖，唔使等 job 觸發
-        if (Prefs(this).snapKeyWatch) {
+        if (Prefs(this).screenshotWatch) {
             lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
                 try { ScreenshotWatcher(this@MainActivity).checkLatest() } catch (e: Exception) { }
             }
@@ -154,7 +154,7 @@ class MainActivity : ComponentActivity() {
         handleCaptureIntent(intent)
     }
 
-    /** 支援由 SnapKey Mapper 等工具以 intent 觸發擷取；START_WATCH 俾自動化測試啟動監聽服務。 */
+    /** 支援由外部工具以 intent 觸發擷取；START_WATCH 俾自動化測試啟動監聽服務。 */
     private fun handleCaptureIntent(intent: Intent?) {
         if (intent?.action == ACTION_OPEN_DETAIL) {
             val itemId = intent.getLongExtra(EXTRA_ITEM_ID, -1)
@@ -178,7 +178,7 @@ class MainActivity : ComponentActivity() {
         }
         if (intent?.action == "com.tommer.pigeonmemory.CAPTURE") {
             if (MediaProjectionCapture.isReady()) {
-                SnapKeyPressHandler.captureNow(this)
+                CapturePressHandler.captureNow(this)
             } else {
                 requestProjection(captureAfter = true)
             }

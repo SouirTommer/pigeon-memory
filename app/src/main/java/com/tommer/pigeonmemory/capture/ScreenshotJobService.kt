@@ -62,7 +62,7 @@ class ScreenshotJobService : JobService() {
         scope.launch {
             try {
                 val watcher = ScreenshotWatcher(applicationContext)
-                // 量度觸發延遲：截圖存檔時間 → 而家執行時間（ColorOS 批次喚醒會拉長）
+                // 量度觸發延遲：截圖存檔時間 → 而家執行時間（系統批次喚醒會拉長）
                 val shotSec = watcher.latestScreenshotDateAddedSec()
                 if (shotSec > 0L) {
                     val delay = System.currentTimeMillis() / 1000 - shotSec

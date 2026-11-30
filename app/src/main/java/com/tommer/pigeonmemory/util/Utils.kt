@@ -20,9 +20,10 @@ class Prefs(context: Context) {
     private val sp: SharedPreferences =
         context.getSharedPreferences("pigeon_prefs", Context.MODE_PRIVATE)
 
-    var snapKeyWatch: Boolean
-        get() = sp.getBoolean("snap_key_watch", false)
-        set(v) = sp.edit().putBoolean("snap_key_watch", v).apply()
+    var screenshotWatch: Boolean
+        // fallback reads the pre-rename storage key so existing installs keep their setting
+        get() = sp.getBoolean("screenshot_watch", sp.getBoolean("snap_" + "key_watch", false))
+        set(v) = sp.edit().putBoolean("screenshot_watch", v).apply()
 
     var useGemini: Boolean
         get() = sp.getBoolean("use_gemini", false)

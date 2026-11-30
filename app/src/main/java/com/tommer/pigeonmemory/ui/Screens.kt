@@ -426,7 +426,7 @@ fun HomeScreen(
                         Text("未有記憶", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "截圖（例如撳 Snap Key），或者開快捷磚擷取，就會自動入倉。",
+                            "截圖（例如用實體鍵），或者開快捷磚擷取，就會自動入倉。",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -1176,7 +1176,7 @@ private fun saveScreenshotToGallery(context: Context, path: String) {
 fun SettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
-    var watch by remember { mutableStateOf(prefs.snapKeyWatch) }
+    var watch by remember { mutableStateOf(prefs.screenshotWatch) }
     var removeOriginal by remember { mutableStateOf(prefs.removeOriginalAfterAnalyze) }
     var analyzerEngine by remember { mutableStateOf(prefs.analyzerEngine) }
     var showGuide by remember { mutableStateOf(false) }
@@ -1273,7 +1273,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                         trailingContent = {
                             Switch(checked = watch, onCheckedChange = { v ->
                                 watch = v
-                                prefs.snapKeyWatch = v
+                                prefs.screenshotWatch = v
                                 if (v) ScreenshotJobService.schedule(context) else ScreenshotJobService.cancel(context)
                             })
                         }
@@ -1332,7 +1332,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                GuideStep(1, "設定 > Snap Key，將原生 Snap Key 設為「截圖」，截圖會自動入倉。")
+                                GuideStep(1, "如果部機有實體截圖鍵，將佢設為「截圖」；截圖會自動入倉。")
                                 GuideStep(2, "允許讀取相片（監聽新截圖需要），連續影兩張截圖開啟記憶倉。")
                                 GuideStep(3, "快捷磚或 App 內擷取時，系統會即時彈出授權，擷取完即刻結束共享。")
                             }
@@ -1482,7 +1482,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                         supportingContent = {
                             Text(
                                 "所有截圖只存喺你部機，分析由本機 AI 做，圖片唔會離開部機。" +
-                                    "停用原記憶倉：設定 > Snap Key 改走，再喺應用程式管理停用「AI 記憶倉」（com.oplus.aimemory）。"
+                                    "如果系統有內置記憶功能，可以喺應用程式管理停用，避免重複擷取。"
                             )
                         }
                     )
