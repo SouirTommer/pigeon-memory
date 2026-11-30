@@ -74,8 +74,12 @@ class MainActivity : ComponentActivity() {
         handleCaptureIntent(intent)
     }
 
-    /** 支援由 SnapKey Mapper 等工具以 intent 觸發擷取。 */
+    /** 支援由 SnapKey Mapper 等工具以 intent 觸發擷取；START_WATCH 俾自動化測試啟動監聽服務。 */
     private fun handleCaptureIntent(intent: Intent?) {
+        if (intent?.action == "com.tommer.pigeonmemory.START_WATCH") {
+            SnapKeyService.start(this)
+            return
+        }
         if (intent?.action == "com.tommer.pigeonmemory.CAPTURE") {
             if (MediaProjectionCapture.isReady()) {
                 SnapKeyPressHandler.captureNow(this)
