@@ -62,8 +62,12 @@ class SnapKeyService : Service() {
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        startForegroundWithTypes()
-        watcher = ScreenshotWatcher(applicationContext).apply { start() }
+        startForegroundWithTypes(includeProjection = false)
+        try {
+            watcher = ScreenshotWatcher(applicationContext).apply { start() }
+        } catch (e: Exception) {
+            // 監聽啟動失敗唔好 crash，服務照行，等權限授予後重開監聽
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -74,9 +78,15 @@ class SnapKeyService : Service() {
             @Suppress("DEPRECATION") intent?.getParcelableExtra(EXTRA_DATA)
         }
         if (resultCode != 0 && data != null) {
-            MediaProjectionCapture.init(applicationContext, resultCode, data)
-            if (intent?.getBooleanExtra(EXTRA_CAPTURE_AFTER, false) == true) {
-                SnapKeyPressHandler.captureNow(applicationContext)
+            try {
+                // 有授權 token 先升級做 mediaProjection 類型（Android 14+ 要求）
+                startForegroundWithTypes(includeProjection = true)
+                MediaProjectionCapture.init(applicationContext, resultCode, data)
+                if (intent?.getBooleanExtra(EXTRA_CAPTURE_AFTER, false) == true) {
+                    SnapKeyPressHandler.captureNow(applicationContext)
+                }
+            } catch (e: Exception) {
+                // 擷取初始化失敗唔好 crash，監聽照行
             }
         }
         return START_STICKY
@@ -89,14 +99,14 @@ class SnapKeyService : Service() {
         super.onDestroy()
     }
 
-    private fun startForegroundWithTypes() {
+    private fun startForegroundWithTypes(includeProjection: Boolean) {
         val notif = buildNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                NOTIF_ID, notif,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-            )
+            var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            if (includeProjection) {
+                types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            }
+            startForeground(NOTIF_ID, notif, types)
         } else {
             startForeground(NOTIF_ID, notif)
         }
