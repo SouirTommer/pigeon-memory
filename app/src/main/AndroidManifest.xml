@@ -50,7 +50,7 @@
             android:taskAffinity="com.tommer.pigeonmemory.quickcapture"
             android:excludeFromRecents="true"
             android:noHistory="true"
-            android:icon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_quickcapture"
             android:label="鴿子擷取"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
