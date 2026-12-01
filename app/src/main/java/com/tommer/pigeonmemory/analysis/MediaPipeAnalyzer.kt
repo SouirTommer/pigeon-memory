@@ -64,6 +64,10 @@ object MediaPipeAnalyzer {
     private var engine: Engine? = null
     @Volatile
     private var enginePoisoned = false
+    @Volatile
+    private var activeConversation: com.google.ai.edge.litertlm.Conversation? = null
+    @Volatile
+    private var activeEngine: Engine? = null
     private val lock = ReentrantLock()
 
     fun modelFile(context: Context): File = File(File(context.filesDir, "models"), MODEL_FILE_NAME)
@@ -240,6 +244,7 @@ object MediaPipeAnalyzer {
                 cacheDir = cacheDir
             )
         )
+        activeEngine = created
         try {
             created.initialize()
         } catch (t: Throwable) {
@@ -293,6 +298,72 @@ object MediaPipeAnalyzer {
         bitmap: Bitmap? = null,
         onProgress: (Int, String) -> Unit = { _, _ -> }
     ): AnalysisResult? = withContext(Dispatchers.IO) {
+        val watchdogRunning = java.util.concurrent.atomic.AtomicBoolean(true)
+        val watchdogFired = java.util.concurrent.atomic.AtomicBoolean(false)
+        val lastProgressAt = java.util.concurrent.atomic.AtomicLong(
+            android.os.SystemClock.elapsedRealtime()
+        )
+        val analyzingThread = Thread.currentThread()
+
+        fun signalProgress() {
+            lastProgressAt.set(android.os.SystemClock.elapsedRealtime())
+        }
+
+        val watchdog = Thread {
+            try {
+                while (watchdogRunning.get()) {
+                    try {
+                        Thread.sleep(1_000L)
+                    } catch (_: InterruptedException) {
+                        if (!watchdogRunning.get()) break
+                    }
+                    if (!watchdogRunning.get()) break
+                    if (android.os.SystemClock.elapsedRealtime() - lastProgressAt.get() < 90_000L) {
+                        continue
+                    }
+                    if (!watchdogFired.compareAndSet(false, true)) break
+
+                    enginePoisoned = true
+                    runCatching {
+                        Log.w(TAG, "Stall watchdog fired; aborting native analysis")
+                    }
+                    runCatching {
+                        AnalysisLog.log(context, TAG, "看門狗：90 秒無進展，強制中止並標記引擎為卡死")
+                    }
+
+                    // Best effort for lock waits and native calls that respond to interruption.
+                    runCatching { analyzingThread.interrupt() }
+
+                    activeConversation?.let { conversation ->
+                        runCatching {
+                            Log.w(TAG, "Watchdog closing active conversation")
+                        }
+                        runCatching {
+                            AnalysisLog.log(context, TAG, "看門狗：嘗試關閉對話以解除原生呼叫阻塞")
+                        }
+                        runCatching { conversation.close() }
+                    }
+
+                    val engineToClose = activeEngine ?: engine
+                    if (engineToClose != null) {
+                        runCatching {
+                            Log.w(TAG, "Watchdog closing active engine")
+                        }
+                        runCatching {
+                            AnalysisLog.log(context, TAG, "看門狗：嘗試關閉引擎以解除原生呼叫阻塞")
+                        }
+                        runCatching { engineToClose.close() }
+                    }
+                    break
+                }
+            } catch (t: Throwable) {
+                runCatching { Log.w(TAG, "Stall watchdog failed", t) }
+            }
+        }.apply {
+            name = "MediaPipeAnalyzer-stall-watchdog"
+            isDaemon = true
+        }
+
         try {
             if (!isReady(context)) return@withContext null
 
@@ -324,6 +395,8 @@ object MediaPipeAnalyzer {
             Log.d(TAG, "Analyze start (bitmap=${bitmap != null})")
             val startedAt = System.currentTimeMillis()
             AnalysisLog.log(context, TAG, "開始分析（bitmap=${bitmap != null}）")
+            signalProgress()
+            watchdog.start()
             val response = withTimeoutOrNull(300_000L) {
                 Log.d(TAG, "Waiting for engine lock")
                 if (!lock.tryLock(180, TimeUnit.SECONDS)) {
@@ -331,12 +404,18 @@ object MediaPipeAnalyzer {
                     AnalysisLog.log(context, TAG, "引擎忙碌（等候鎖逾時），跳過本機模型")
                     return@withTimeoutOrNull null
                 }
+                signalProgress()
                 try {
                     android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+                    activeEngine = engine
                     val eng = getOrCreateEngine(context)
+                    activeEngine = eng
+                    signalProgress()
                     Log.d(TAG, "Engine ready, creating conversation")
                     AnalysisLog.log(context, TAG, "引擎就緒，建立對話")
                     eng.createConversation(config).use { conversation ->
+                        activeConversation = conversation
+                        signalProgress()
                         Log.d(TAG, "Conversation created, sending message")
                         val accumulated = StringBuilder()
                         var lastPercent = 0
@@ -345,12 +424,16 @@ object MediaPipeAnalyzer {
                         conversation.sendMessageAsync(contents)
                             .timeout(60.seconds)
                             .collect { chunk ->
+                                if (watchdogFired.get()) {
+                                    throw kotlinx.coroutines.CancellationException("Stall watchdog fired")
+                                }
                                 val text = chunk.contents.contents
                                     .filterIsInstance<Content.Text>()
                                     .joinToString("") { it.text }
                                 if (text.isNotEmpty()) {
                                     if (!firstTokenLogged) {
                                         firstTokenLogged = true
+                                        signalProgress()
                                         Log.d(TAG, "First token")
                                         AnalysisLog.log(
                                             context, TAG,
@@ -358,6 +441,7 @@ object MediaPipeAnalyzer {
                                         )
                                     }
                                     accumulated.append(text)
+                                    signalProgress()
                                     val percent = minOf(95, 15 + (accumulated.length * 80 / 800))
                                     if (percent - lastPercent >= 5) {
                                         lastPercent = percent
@@ -374,6 +458,8 @@ object MediaPipeAnalyzer {
                         accumulated.toString()
                     }
                 } finally {
+                    activeConversation = null
+                    activeEngine = null
                     lock.unlock()
                 }
             }
@@ -401,9 +487,17 @@ object MediaPipeAnalyzer {
             enginePoisoned = true
             null
         } catch (t: Throwable) {
+            if (t is kotlinx.coroutines.CancellationException) {
+                enginePoisoned = true
+                Log.w(TAG, "Analysis coroutine cancelled; poisoning engine", t)
+                AnalysisLog.log(context, TAG, "分析協程被取消，標記引擎為卡死")
+            }
             Log.e(TAG, "LiteRT-LM analyze failed", t)
             AnalysisLog.log(context, TAG, "本機模型分析失敗：${t.message ?: t.javaClass.simpleName}")
             null
+        } finally {
+            watchdogRunning.set(false)
+            runCatching { watchdog.interrupt() }
         }
     }
 
