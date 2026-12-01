@@ -7,6 +7,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.widget.Toast
 import com.tommer.pigeonmemory.PigeonApp
+import com.tommer.pigeonmemory.analysis.CloudAnalyzer
 import com.tommer.pigeonmemory.analysis.LocalAnalyzer
 import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
 import com.tommer.pigeonmemory.data.MemoryItem
@@ -114,38 +115,60 @@ object CaptureCoordinator {
                 ocrText = OcrUtil.recognize(bmp)
             }
 
-            LiveUpdateManager.showProgress(context, itemId, "本機 AI 分析中", 75, "分析中")
             // 分類完全動態：餵實際用過嘅分類樹；一個都冇就交俾 AI 自己作
             val categoryTree = app.repository.categoryTree()
-            // 只用本地模型（LiteRT-LM，可直接讀圖）；模型未下載／失敗先用本地規則
-            val mpResult = if (MediaPipeAnalyzer.isReady(context)) {
-                AnalysisLog.log(context, TAG, "使用本機模型分析 #$itemId")
-                MediaPipeAnalyzer.analyze(
-                    context, item.rawText, ocrText, item.sourceLabel, categoryTree, bmp,
-                    onProgress = { p, detail ->
-                        LiveUpdateManager.updateAnalyzingProgress(context, itemId, p, detail)
-                    }
+            val cloudReady = CloudAnalyzer.isReady(context)
+            val cloudResult = if (cloudReady) {
+                LiveUpdateManager.showProgress(context, itemId, "雲端 AI 分析中", 75, "分析中")
+                AnalysisLog.log(context, TAG, "使用雲端 AI 分析 #$itemId")
+                CloudAnalyzer.analyze(
+                    context, item.rawText, ocrText, item.sourceLabel, categoryTree, bmp
                 )
             } else {
-                AnalysisLog.log(context, TAG, "本機模型未就緒，直接使用本地規則 #$itemId")
                 null
             }
-            if (mpResult != null) {
-                applyResult(app, itemId, ocrText, mpResult, "mediapipe")
+            if (cloudResult != null) {
+                applyResult(app, itemId, ocrText, cloudResult, "cloud")
                 AnalysisLog.log(
                     context, TAG,
-                    "分析完成 #$itemId（${mpResult.title}，分類：${mpResult.category}，分析器：mediapipe）"
+                    "分析完成 #$itemId（${cloudResult.title}，分類：${cloudResult.category}，分析器：cloud）"
                 )
-                showCompletionNotification(context, app, itemId, mpResult.category)
+                showCompletionNotification(context, app, itemId, cloudResult.category)
             } else {
-                AnalysisLog.log(context, TAG, "本機模型無結果，改用本地規則 #$itemId")
-                val result = LocalAnalyzer.analyze(item.rawText, ocrText, item.sourceLabel)
-                applyResult(app, itemId, ocrText, result, "local")
-                AnalysisLog.log(
-                    context, TAG,
-                    "分析完成 #$itemId（${result.title}，分類：${result.category}，分析器：local）"
-                )
-                showCompletionNotification(context, app, itemId, result.category)
+                if (cloudReady) {
+                    AnalysisLog.log(context, TAG, "雲端 AI 無結果，改用本機模型 #$itemId")
+                }
+                LiveUpdateManager.showProgress(context, itemId, "本機 AI 分析中", 75, "分析中")
+                // 只用本地模型（LiteRT-LM，可直接讀圖）；模型未下載／失敗先用本地規則
+                val mpResult = if (MediaPipeAnalyzer.isReady(context)) {
+                    AnalysisLog.log(context, TAG, "使用本機模型分析 #$itemId")
+                    MediaPipeAnalyzer.analyze(
+                        context, item.rawText, ocrText, item.sourceLabel, categoryTree, bmp,
+                        onProgress = { p, detail ->
+                            LiveUpdateManager.updateAnalyzingProgress(context, itemId, p, detail)
+                        }
+                    )
+                } else {
+                    AnalysisLog.log(context, TAG, "本機模型未就緒，直接使用本地規則 #$itemId")
+                    null
+                }
+                if (mpResult != null) {
+                    applyResult(app, itemId, ocrText, mpResult, "mediapipe")
+                    AnalysisLog.log(
+                        context, TAG,
+                        "分析完成 #$itemId（${mpResult.title}，分類：${mpResult.category}，分析器：mediapipe）"
+                    )
+                    showCompletionNotification(context, app, itemId, mpResult.category)
+                } else {
+                    AnalysisLog.log(context, TAG, "本機模型無結果，改用本地規則 #$itemId")
+                    val result = LocalAnalyzer.analyze(item.rawText, ocrText, item.sourceLabel)
+                    applyResult(app, itemId, ocrText, result, "local")
+                    AnalysisLog.log(
+                        context, TAG,
+                        "分析完成 #$itemId（${result.title}，分類：${result.category}，分析器：local）"
+                    )
+                    showCompletionNotification(context, app, itemId, result.category)
+                }
             }
         } catch (e: CancellationException) {
             // 被取消（例如前景服務停止）：收好通知之後照樣拋返出去

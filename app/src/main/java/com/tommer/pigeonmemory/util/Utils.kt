@@ -79,6 +79,16 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("local_model_use_gpu", false)
         set(v) = sp.edit().putBoolean("local_model_use_gpu", v).apply()
 
+    /** 優先使用 OpenCode Go 雲端 AI 分析；預設關。 */
+    var cloudEnabled: Boolean
+        get() = sp.getBoolean("cloud_enabled", false)
+        set(v) = sp.edit().putBoolean("cloud_enabled", v).apply()
+
+    /** OpenCode Go API Key，只儲存於本機。 */
+    var cloudKey: String
+        get() = sp.getString("cloud_key", "") ?: ""
+        set(v) = sp.edit().putString("cloud_key", v).apply()
+
     /** 取餐號／取件碼常駐通知；預設開。 */
     var pickupNotificationEnabled: Boolean
         get() = sp.getBoolean("pickup_notification_enabled", true)

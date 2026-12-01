@@ -128,6 +128,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -1414,6 +1415,7 @@ private fun SectionCard(
 }
 
 private fun analyzerLabel(analyzer: String): String = when (analyzer) {
+    "cloud" -> "雲端 AI"
     "mediapipe" -> "本地模型"
     "muse" -> "Muse"
     "local" -> "本地規則"
@@ -1527,6 +1529,8 @@ fun SettingsScreen(onBack: () -> Unit, onOpenOnboarding: () -> Unit = {}) {
     var watch by remember { mutableStateOf(prefs.screenshotWatch) }
     var removeOriginal by remember { mutableStateOf(prefs.removeOriginalAfterAnalyze) }
     var localModelUseGpu by remember { mutableStateOf(prefs.localModelUseGpu) }
+    var cloudEnabled by remember { mutableStateOf(prefs.cloudEnabled) }
+    var cloudKey by remember { mutableStateOf(prefs.cloudKey) }
     var pickupNotification by remember { mutableStateOf(prefs.pickupNotificationEnabled) }
     var showGuide by remember { mutableStateOf(false) }
     var showAnalysisLog by remember { mutableStateOf(false) }
@@ -1704,6 +1708,43 @@ fun SettingsScreen(onBack: () -> Unit, onOpenOnboarding: () -> Unit = {}) {
                                 }
                             })
                         }
+                    )
+                }
+            }
+
+            // 雲端 AI
+            item {
+                SettingsSection("雲端 AI") {
+                    ListItem(
+                        leadingContent = { TonalIcon(Icons.Filled.AutoAwesome) },
+                        headlineContent = { Text("雲端 AI 分析（OpenCode Go）") },
+                        trailingContent = {
+                            Switch(checked = cloudEnabled, onCheckedChange = { v ->
+                                cloudEnabled = v
+                                prefs.cloudEnabled = v
+                            })
+                        }
+                    )
+                    OutlinedTextField(
+                        value = cloudKey,
+                        onValueChange = {
+                            cloudKey = it
+                            prefs.cloudKey = it
+                        },
+                        label = { Text("OpenCode Go API Key") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                    )
+                    Text(
+                        "截圖會上傳至 OpenCode Go 分析；Key 只儲存於本機",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(
+                            start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp
+                        )
                     )
                 }
             }
