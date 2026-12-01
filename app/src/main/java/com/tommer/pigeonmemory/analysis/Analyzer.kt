@@ -48,8 +48,10 @@ object AnalysisParser {
         Output only one JSON object, no explanation or markdown:
         {"title":"≤20 Chinese characters; state topic + key nouns","summary":"• Bulleted key points, max 4, one per line; first bullet: one sentence covering the whole item; copy numbers, amounts, dates, and codes verbatim; no promotional lines; empty string if none","category":"$categoryInstruction","subcategory":"Subcategory (2-6 Chinese characters; empty string if unclear)","eventTime":"yyyy-MM-dd HH:mm (for a booking/event/meeting, use its start time; for an all-day event, use yyyy-MM-dd. Otherwise, for an explicit reminder-worthy deadline such as expiry, cutoff, redemption/pickup period end, or payment due date, use the last deadline day as yyyy-MM-dd only. If both event time and deadline exist, prefer event time. Convert relative dates using today. If no explicit date, leave empty; never pad or invent)","eventEndTime":"yyyy-MM-dd HH:mm or yyyy-MM-dd (end time; empty if none; must be >= start)","tags":["2-4 keywords useful for future search"],"actionItems":["Only the user's own follow-up actions; usually empty"],"entities":{"dates":[],"places":[],"people":[],"phones":[],"codes":[]}}
         Hard rule: include only what is explicitly present in the image; better missing than invented; when unsure, omit.
-        dates: only follow-up-relevant dates (expiry/deadline/end dates); places: only physical addresses/venues (brands, app names, and cities do not count); people: only explicit personal names; phones: only explicit phone numbers.
-        codes: only explicitly labeled codes, copied verbatim; include numbers next to 「訂單號碼」「取餐號」「取件碼」 and preserve # (「訂單號碼：#803」→ ["#803"]); exclude long numbers used only for tracking.
+        summary: when the content is mainly figures (prices, wattage, percentages, quantities, times), the key figures MUST be copied verbatim into the bullets instead of being described vaguely.
+        actionItems: instructions written in manuals, ads, articles, or notices are NOT the user's follow-ups; only include actions the user personally must do later (redeem before a date, bring an item, pay, book, reply).
+        dates: only follow-up-relevant dates (expiry/deadline/end dates); places: only physical addresses/venues (brands, app names, and cities do not count); UI text, buttons, and app features visible in the screenshot (e.g. Google Lens, scan/share buttons, app names) are never places; people: only explicit personal names; phones: only explicit phone numbers.
+        codes: a code must be visibly printed and labeled as a code/number meant for the user to use; copy it verbatim; if the exact printed characters cannot be read with certainty, omit it; never invent, complete, or combine characters into a code; include numbers next to 「訂單號碼」「取餐號」「取件碼」 and preserve # (「訂單號碼：#803」→ ["#803"]); exclude long numbers used only for tracking.
         Example (format only; do not copy content): 「下星期三下晝3點喺灣仔會議室開會，記得帶合約」→ {"title":"灣仔會議下星期三3點","summary":"• 下星期三下午3點在灣仔會議室開會，記得帶合約","category":"工作","subcategory":"會議","eventTime":"2026-12-09 15:00","eventEndTime":"","tags":["灣仔","會議","合約"],"actionItems":["帶合約去開會"],"entities":{"dates":[],"places":["灣仔會議室"],"people":[],"phones":[],"codes":[]}}
         ${if (ocrText.isNotBlank()) "OCR text (use its wording for proper nouns, numbers, and codes):\n" + ocrText.take(1500) else ""}
         Reminder: all output field values MUST be in Traditional Chinese (written Chinese): title, summary, category, subcategory, tags, actionItems, and entity values. Copy numbers, dates, and codes verbatim.
@@ -68,8 +70,10 @@ object AnalysisParser {
         The user just captured a screen (source app: "$sourceLabel"). Analyze the captured text below; it may contain anything (notes, articles, chats, bills, offers, events, etc.). Output only one JSON object, no explanation or markdown:
         {"title":"≤20 Chinese characters; state topic + key nouns","summary":"• Bulleted key points, max 4, one per line; first bullet: one sentence covering the whole item; copy numbers, amounts, dates, and codes verbatim; no promotional lines; empty string if none","category":"$categoryInstruction","subcategory":"Subcategory (2-6 Chinese characters; empty string if unclear)","eventTime":"yyyy-MM-dd HH:mm (for a booking/event/meeting, use its start time; for an all-day event, use yyyy-MM-dd. Otherwise, for an explicit reminder-worthy deadline such as expiry, cutoff, redemption/pickup period end, or payment due date, use the last deadline day as yyyy-MM-dd only. If both event time and deadline exist, prefer event time. Convert relative dates using today. If no explicit date, leave empty; never pad or invent)","eventEndTime":"yyyy-MM-dd HH:mm or yyyy-MM-dd (end time; empty if none; must be >= start)","tags":["2-4 keywords useful for future search"],"actionItems":["Only the user's own follow-up actions; usually empty"],"entities":{"dates":[],"places":[],"people":[],"phones":[],"codes":[]}}
         Hard rule: include only what is explicitly present in the text; better missing than invented; when unsure, omit.
-        dates: only follow-up-relevant dates (expiry/deadline/end dates); places: only physical addresses/venues (brands, app names, and cities do not count); people: only explicit personal names; phones: only explicit phone numbers.
-        codes: only explicitly labeled codes, copied verbatim; include numbers next to 「訂單號碼」「取餐號」「取件碼」 and preserve # (「訂單號碼：#803」→ ["#803"]); exclude long numbers used only for tracking.
+        summary: when the content is mainly figures (prices, wattage, percentages, quantities, times), the key figures MUST be copied verbatim into the bullets instead of being described vaguely.
+        actionItems: instructions written in manuals, ads, articles, or notices are NOT the user's follow-ups; only include actions the user personally must do later (redeem before a date, bring an item, pay, book, reply).
+        dates: only follow-up-relevant dates (expiry/deadline/end dates); places: only physical addresses/venues (brands, app names, and cities do not count); UI text, buttons, and app features visible in the screenshot (e.g. Google Lens, scan/share buttons, app names) are never places; people: only explicit personal names; phones: only explicit phone numbers.
+        codes: a code must be visibly printed and labeled as a code/number meant for the user to use; copy it verbatim; if the exact printed characters cannot be read with certainty, omit it; never invent, complete, or combine characters into a code; include numbers next to 「訂單號碼」「取餐號」「取件碼」 and preserve # (「訂單號碼：#803」→ ["#803"]); exclude long numbers used only for tracking.
         Example (format only; do not copy content): 「下星期三下晝3點喺灣仔會議室開會，記得帶合約」→ {"title":"灣仔會議下星期三3點","summary":"• 下星期三下午3點在灣仔會議室開會，記得帶合約","category":"工作","subcategory":"會議","eventTime":"2026-12-09 15:00","eventEndTime":"","tags":["灣仔","會議","合約"],"actionItems":["帶合約去開會"],"entities":{"dates":[],"places":["灣仔會議室"],"people":[],"phones":[],"codes":[]}}
         Captured text:
         $text
@@ -103,7 +107,7 @@ object AnalysisParser {
             .joinToString("\n") { "• $it" }
     }
 
-    internal fun parse(raw: String): AnalysisResult? {
+    internal fun parse(raw: String, sourceText: String = ""): AnalysisResult? {
         val start = raw.indexOf('{')
         val end = raw.lastIndexOf('}')
         if (start < 0 || end <= start) return null
@@ -120,7 +124,20 @@ object AnalysisParser {
                 values = when (key) {
                     "dates" -> values.filter { v -> v.any { it.isDigit() } }
                     "people" -> values.filterNot { v -> Regex("""^[A-Z]{2,5}$""").matches(v.trim()) }
-                    "codes" -> values.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+                    "codes" -> {
+                        val trimmed = values.map { it.trim() }.filter { it.isNotBlank() }
+                        if (sourceText.isBlank()) {
+                            trimmed.distinct()
+                        } else {
+                            fun normalize(value: String): String = value.uppercase()
+                                .filter { it in 'A'..'Z' || it in '0'..'9' || it in '\u4E00'..'\u9FFF' }
+                            val normalizedSource = normalize(sourceText)
+                            trimmed.filter { code ->
+                                val normalizedCode = normalize(code)
+                                normalizedCode.isNotEmpty() && normalizedSource.contains(normalizedCode)
+                            }.distinct()
+                        }
+                    }
                     "places" -> values.map { it.trim() }.filter { it.isNotBlank() && !Regex("""(?i)app$""").containsMatchIn(it) }
                     else -> values
                 }

@@ -472,7 +472,7 @@ object MediaPipeAnalyzer {
 
             Log.d(TAG, "Response chars=${response.length}")
             Log.d(TAG, "Raw response: ${response.take(800)}")
-            val parsed = AnalysisParser.parse(response)
+            val parsed = AnalysisParser.parse(response, rawText + "\n" + ocrText)
             Log.d(TAG, "Parse result: ${parsed?.title ?: "null"}")
             parsed
         } catch (t: TimeoutCancellationException) {

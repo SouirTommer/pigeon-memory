@@ -142,7 +142,7 @@ object CloudAnalyzer {
                 context, TAG,
                 "回應內容（首 800 字）：${content.take(800)}"
             )
-            AnalysisParser.parse(content)
+            AnalysisParser.parse(content, rawText + "\n" + ocrText)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
