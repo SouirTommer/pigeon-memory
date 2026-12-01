@@ -101,10 +101,10 @@ object LiveUpdateManager {
         } catch (e: Exception) { /* 未授權通知權限就跳過 */ }
     }
 
-    /** 分析進行中：Live Update 顯示階段文字同進度。progress 0–100。 */
+    /** 分析進行中：以普通常駐通知顯示階段文字，唔用 Live Update 進度樣式。 */
     fun showProgress(context: Context, itemId: Long, stageText: String, progress: Int, shortText: String) {
         post(context, itemId, title = stageText, text = "鴿子記憶倉", progress = progress,
-            shortText = shortText, ongoing = true)
+            shortText = shortText, ongoing = true, styled = false)
     }
 
     /** 分析完成：獨立通知（冇進度條）顯示已存入，撳「查看」入詳情頁；唔會自動收起，會一直顯示到用戶撳「查看」或者劃走為止。 */
@@ -138,6 +138,14 @@ object LiveUpdateManager {
             buildCalendarInsertIntent(eventTitle, eventMillis, eventLocation, description),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val dismissDoneIntent = Intent(context, CaptureActionReceiver::class.java).apply {
+            action = CaptureActionReceiver.ACTION_DISMISS_DONE
+            putExtra(CaptureActionReceiver.EXTRA_ITEM_ID, itemId)
+        }
+        val dismissDonePi = PendingIntent.getBroadcast(
+            context, itemId.toInt() + 9_000_000, dismissDoneIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val builder = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .setContentTitle("已存入鴿子記憶倉")
@@ -155,6 +163,12 @@ object LiveUpdateManager {
                 Notification.Action.Builder(
                     null as android.graphics.drawable.Icon?,
                     "加入行事曆", calendarPi
+                ).build()
+            )
+            .addAction(
+                Notification.Action.Builder(
+                    null as android.graphics.drawable.Icon?,
+                    "關閉", dismissDonePi
                 ).build()
             )
         applyLiveUpdateStyle(builder, 100, "已存入")
@@ -245,36 +259,7 @@ object LiveUpdateManager {
             .setOngoing(true)
             .setAutoCancel(false)
             .setOnlyAlertOnce(true)
-        applyLiveUpdateStyle(builder, 75, "分析中")
         return builder.build()
-    }
-
-    /**
-     * 串流分析途中：用同一個 id（3000）更新 Live Update 進度，percent 0–100。
-     * [detail] 例如「已生成 550 字 · 32 秒」，會作為通知內容文字顯示（無則顯示預設文字）。
-     */
-    fun updateAnalyzingProgress(context: Context, itemId: Long, percent: Int, detail: String? = null) {
-        val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "分析進度", NotificationManager.IMPORTANCE_DEFAULT)
-        )
-        val openIntent = PendingIntent.getActivity(
-            context, itemId.toInt(),
-            Intent(context, MainActivity::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val builder = Notification.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_menu_camera)
-            .setContentTitle("本機 AI 分析中")
-            .setContentText(detail ?: "鴿子記憶倉")
-            .setContentIntent(openIntent)
-            .setOngoing(true)
-            .setAutoCancel(false)
-            .setOnlyAlertOnce(true)
-        applyLiveUpdateStyle(builder, percent, detail ?: "分析中")
-        try {
-            nm.notify(NOTIF_ID, builder.build())
-        } catch (e: Exception) { /* 未授權通知權限就跳過 */ }
     }
 
     /** 收起分析通知同「已存入」通知。 */
@@ -288,6 +273,12 @@ object LiveUpdateManager {
     fun dismissPending(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.cancel(NOTIF_ID)
+    }
+
+    /** 收起「已存入」通知（3001）。 */
+    fun dismissDone(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        nm.cancel(NOTIF_ID_DONE)
     }
 
     private fun post(
@@ -322,6 +313,20 @@ object LiveUpdateManager {
                 Notification.Action.Builder(
                     null as android.graphics.drawable.Icon?,
                     "查看", openIntent
+                ).build()
+            )
+            val dismissDoneIntent = Intent(context, CaptureActionReceiver::class.java).apply {
+                action = CaptureActionReceiver.ACTION_DISMISS_DONE
+                putExtra(CaptureActionReceiver.EXTRA_ITEM_ID, itemId)
+            }
+            val dismissDonePi = PendingIntent.getBroadcast(
+                context, itemId.toInt() + 9_000_000, dismissDoneIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(
+                Notification.Action.Builder(
+                    null as android.graphics.drawable.Icon?,
+                    "關閉", dismissDonePi
                 ).build()
             )
         }

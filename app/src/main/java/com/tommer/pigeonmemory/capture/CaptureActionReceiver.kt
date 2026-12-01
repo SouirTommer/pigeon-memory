@@ -51,6 +51,7 @@ class CaptureActionReceiver : BroadcastReceiver() {
             ACTION_DISMISS_CODE -> {
                 LiveUpdateManager.dismissPickupCode(context)
             }
+            ACTION_DISMISS_DONE -> { LiveUpdateManager.dismissDone(context) }
         }
     }
 
@@ -59,6 +60,7 @@ class CaptureActionReceiver : BroadcastReceiver() {
         const val ACTION_DISCARD = "com.tommer.pigeonmemory.DISCARD_PENDING"
         const val ACTION_DISMISS_PENDING = "com.tommer.pigeonmemory.DISMISS_PENDING"
         const val ACTION_DISMISS_CODE = "com.tommer.pigeonmemory.DISMISS_CODE"
+        const val ACTION_DISMISS_DONE = "com.tommer.pigeonmemory.DISMISS_DONE"
         const val EXTRA_ITEM_ID = "item_id"
     }
 }

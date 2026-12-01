@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tommer.pigeonmemory.PigeonApp
+import com.tommer.pigeonmemory.analysis.CloudAnalyzer
 import com.tommer.pigeonmemory.analysis.LocalAnalyzer
 import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
 import com.tommer.pigeonmemory.util.decodeBitmapDownsampled
@@ -182,18 +183,23 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
         // 先標記分析中，詳情頁即刻有進度顯示，唔好撳完冇反應
         repo.update(item.copy(status = "analyzing"))
         val bmp = item.screenshotPath?.let { path ->
-            withContext(Dispatchers.IO) { decodeBitmapDownsampled(path) }
+            withContext(Dispatchers.IO) { decodeBitmapDownsampled(path, 4096) }
         }
-        // 只用本地模型（LiteRT-LM）；模型未下載／失敗先用本地規則
-        val mp = if (MediaPipeAnalyzer.isReady(getApplication<Application>())) {
-            MediaPipeAnalyzer.analyze(
-                getApplication<Application>(), item.rawText, item.ocrText, item.sourceLabel, currentCategoryTree(), bmp,
-                onProgress = { p, _ ->
-                    LiveUpdateManager.updateAnalyzingProgress(getApplication<Application>(), item.id, p)
-                }
+        val context = getApplication<Application>()
+        val cloud = if (CloudAnalyzer.isReady(context)) {
+            LiveUpdateManager.showProgress(context, item.id, "雲端 AI 分析中", 0, "分析中")
+            CloudAnalyzer.analyze(
+                context, item.rawText, item.ocrText, item.sourceLabel, currentCategoryTree(), bmp
             )
         } else null
-        val result = mp ?: LocalAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel)
+        // 雲端無結果先用本機模型（LiteRT-LM）；模型未下載／失敗先用本地規則
+        val mp = if (cloud == null && MediaPipeAnalyzer.isReady(context)) {
+            LiveUpdateManager.showProgress(context, item.id, "本機 AI 分析中", 0, "分析中")
+            MediaPipeAnalyzer.analyze(
+                context, item.rawText, item.ocrText, item.sourceLabel, currentCategoryTree(), bmp
+            )
+        } else null
+        val result = cloud ?: mp ?: LocalAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel)
         repo.update(
             item.copy(
                 title = result.title,
@@ -206,8 +212,13 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
                 entitiesJson = JSONObject(result.entities).toString(),
                 actionItemsCsv = result.actionItems.joinToString("\n"),
                 status = "done",
-                analyzer = if (mp != null) "mediapipe" else "local"
+                analyzer = when {
+                    cloud != null -> "cloud"
+                    mp != null -> "mediapipe"
+                    else -> "local"
+                }
             )
         )
+        LiveUpdateManager.finish(context, item.id)
     }
 }

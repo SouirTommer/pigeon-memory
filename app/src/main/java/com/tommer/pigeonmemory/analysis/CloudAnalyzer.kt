@@ -13,13 +13,11 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
-import kotlin.math.sqrt
 
 /** 透過 OpenCode Go 使用雲端模型分析截圖及 OCR 文字。 */
 object CloudAnalyzer {
     private const val TAG = "CloudAnalyzer"
     private const val ENDPOINT = "https://opencode.ai/zen/go/v1/chat/completions"
-    private const val MAX_IMAGE_PIXELS = 600_000
 
     fun isReady(context: Context): Boolean {
         val prefs = Prefs(context)
@@ -32,10 +30,8 @@ object CloudAnalyzer {
         ocrText: String,
         sourceLabel: String,
         categoryTree: String,
-        bitmap: Bitmap?,
-        onProgress: (Int, String) -> Unit = { _, _ -> }
+        bitmap: Bitmap?
     ): AnalysisResult? = withContext(Dispatchers.IO) {
-        val startTime = System.currentTimeMillis()
         var connection: HttpURLConnection? = null
         try {
             if (!isReady(context) ||
@@ -90,9 +86,9 @@ object CloudAnalyzer {
                 )
 
             val requestBody = JSONObject()
-                .put("model", "deepseek-v4.1-flash")
-                .put("stream", true)
-                .put("max_tokens", 4096)
+                .put("model", "kimi-k3.1-pro")
+                .put("reasoning_effort", "low")
+                .put("max_tokens", 8192)
                 .put("messages", messages)
                 .toString()
                 .toByteArray(Charsets.UTF_8)
@@ -100,7 +96,7 @@ object CloudAnalyzer {
             connection = (URL(ENDPOINT).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 15_000
-                readTimeout = 60_000
+                readTimeout = 120_000
                 doOutput = true
                 setRequestProperty(
                     "Authorization",
@@ -126,43 +122,18 @@ object CloudAnalyzer {
                 return@withContext null
             }
 
-            val accumulated = StringBuilder()
-            var lastPercent = 15
-            connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
-                while (true) {
-                    val line = reader.readLine() ?: break
-                    val trimmed = line.trim()
-                    if (trimmed.isEmpty() || !trimmed.startsWith("data: ")) continue
+            val responseBody = connection.inputStream
+                .bufferedReader(Charsets.UTF_8)
+                .use { it.readText() }
+            val responseJson = JSONObject(responseBody)
+            val choice = responseJson.optJSONArray("choices")?.optJSONObject(0)
+            val content = choice?.optJSONObject("message")?.optString("content").orEmpty()
+            val finishReason = choice?.optString("finish_reason").orEmpty()
+            AnalysisLog.log(
+                context, TAG,
+                "回應完成：finish_reason=$finishReason，內容長度：${content.length}"
+            )
 
-                    val payload = trimmed.removePrefix("data: ").trim()
-                    if (payload == "[DONE]") break
-
-                    val chunkJson = try {
-                        JSONObject(payload)
-                    } catch (e: Exception) {
-                        continue
-                    }
-                    val chunk = chunkJson.optJSONArray("choices")
-                        ?.optJSONObject(0)
-                        ?.optJSONObject("delta")
-                        ?.optString("content")
-                        .orEmpty()
-                    if (chunk.isEmpty()) continue
-
-                    accumulated.append(chunk)
-                    val percent = minOf(95, 15 + (accumulated.length * 80 / 800))
-                    if (percent - lastPercent >= 5) {
-                        val elapsedSeconds = (System.currentTimeMillis() - startTime) / 1000
-                        onProgress(
-                            percent,
-                            "已生成 ${accumulated.length} 字 · $elapsedSeconds 秒"
-                        )
-                        lastPercent = percent
-                    }
-                }
-            }
-
-            val content = accumulated.toString()
             if (content.isBlank()) {
                 AnalysisLog.log(context, TAG, "雲端分析失敗：回應內容為空")
                 return@withContext null
@@ -186,25 +157,11 @@ object CloudAnalyzer {
     }
 
     private fun encodeBitmap(bitmap: Bitmap): String {
-        val scaled = scaleToMaxPixels(bitmap, MAX_IMAGE_PIXELS)
-        return try {
-            ByteArrayOutputStream().use { output ->
-                if (!scaled.compress(Bitmap.CompressFormat.JPEG, 85, output)) {
-                    throw IllegalStateException("JPEG 壓縮失敗")
-                }
-                Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+        return ByteArrayOutputStream().use { output ->
+            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 90, output)) {
+                throw IllegalStateException("JPEG 壓縮失敗")
             }
-        } finally {
-            if (scaled !== bitmap) scaled.recycle()
+            Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
         }
-    }
-
-    private fun scaleToMaxPixels(bitmap: Bitmap, maxPixels: Int): Bitmap {
-        val pixels = bitmap.width.toDouble() * bitmap.height.toDouble()
-        if (pixels <= maxPixels.toDouble() || pixels <= 0.0) return bitmap
-        val factor = sqrt(maxPixels.toDouble() / pixels)
-        val width = (bitmap.width * factor).toInt().coerceAtLeast(1)
-        val height = (bitmap.height * factor).toInt().coerceAtLeast(1)
-        return Bitmap.createScaledBitmap(bitmap, width, height, true)
     }
 }

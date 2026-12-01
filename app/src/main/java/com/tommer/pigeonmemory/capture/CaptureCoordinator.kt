@@ -108,7 +108,7 @@ object CaptureCoordinator {
             var ocrText = item.ocrText
             var bmp: android.graphics.Bitmap? = null
             if (item.screenshotPath != null) {
-                bmp = com.tommer.pigeonmemory.util.decodeBitmapDownsampled(item.screenshotPath)
+                bmp = com.tommer.pigeonmemory.util.decodeBitmapDownsampled(item.screenshotPath, 4096)
             }
             if (ocrText.isBlank() && item.rawText.length < 40 && bmp != null) {
                 LiveUpdateManager.showProgress(context, itemId, "辨識文字中", 35, "分析中")
@@ -122,10 +122,7 @@ object CaptureCoordinator {
                 LiveUpdateManager.showProgress(context, itemId, "雲端 AI 分析中", 75, "分析中")
                 AnalysisLog.log(context, TAG, "使用雲端 AI 分析 #$itemId")
                 CloudAnalyzer.analyze(
-                    context, item.rawText, ocrText, item.sourceLabel, categoryTree, bmp,
-                    onProgress = { p, detail ->
-                        LiveUpdateManager.updateAnalyzingProgress(context, itemId, p, detail)
-                    }
+                    context, item.rawText, ocrText, item.sourceLabel, categoryTree, bmp
                 )
             } else {
                 null
@@ -146,10 +143,7 @@ object CaptureCoordinator {
                 val mpResult = if (MediaPipeAnalyzer.isReady(context)) {
                     AnalysisLog.log(context, TAG, "使用本機模型分析 #$itemId")
                     MediaPipeAnalyzer.analyze(
-                        context, item.rawText, ocrText, item.sourceLabel, categoryTree, bmp,
-                        onProgress = { p, detail ->
-                            LiveUpdateManager.updateAnalyzingProgress(context, itemId, p, detail)
-                        }
+                        context, item.rawText, ocrText, item.sourceLabel, categoryTree, bmp
                     )
                 } else {
                     AnalysisLog.log(context, TAG, "本機模型未就緒，直接使用本地規則 #$itemId")
