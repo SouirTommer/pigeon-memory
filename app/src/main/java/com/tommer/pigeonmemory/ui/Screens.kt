@@ -27,7 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.minimumInteractiveComponentSize
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -1205,7 +1205,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                                                     color = MaterialTheme.colorScheme.primary,
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .minimumInteractiveComponentSize()
+                                                        .sizeIn(minHeight = 48.dp)
                                                         .clickable {
                                                             val intent = when (label) {
                                                                 "地點" -> buildMapsIntent(v)
