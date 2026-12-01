@@ -3,7 +3,9 @@ package com.tommer.pigeonmemory.capture
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
+import android.os.Build
 import android.os.Bundle
 import androidx.core.content.ContextCompat
 import com.tommer.pigeonmemory.util.AnalysisLog
@@ -13,7 +15,13 @@ class QuickCaptureActivity : Activity() {
         super.onCreate(savedInstanceState)
         val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         @Suppress("DEPRECATION")
-        startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_CAPTURE)
+        val captureIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+        } else {
+            manager.createScreenCaptureIntent()
+        }
+        @Suppress("DEPRECATION")
+        startActivityForResult(captureIntent, REQUEST_CAPTURE)
     }
 
     @Suppress("DEPRECATION")
