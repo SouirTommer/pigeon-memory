@@ -200,12 +200,25 @@ object CaptureCoordinator {
             }
             if (codes.isEmpty()) return false
             val text = listOf(item.rawText, item.ocrText, item.title, item.summary).joinToString("\n")
-            val kind = when {
-                text.contains("取餐") -> "取餐號"
-                text.contains("取件") -> "取件碼"
-                else -> return false
+            // 只認真正嘅取餐號／取件碼；普通訂單號碼（追蹤／付款用、冇取餐指示）唔出卡
+            val mealLabel = listOf("取餐號", "取餐碼", "取餐編號").any { text.contains(it) }
+            val pickupLabel = listOf("取件碼", "取件號", "取件編號").any { text.contains(it) }
+            val counterHint = listOf("取餐櫃檯", "取餐處", "取餐口", "櫃檯領取", "到櫃檯領取")
+                .any { text.contains(it) }
+            fun isShortCode(code: String): Boolean {
+                val trimmed = code.trim()
+                return trimmed.length <= 7 && trimmed.any { it.isDigit() }
             }
-            LiveUpdateManager.showPickupCode(context, itemId, codes.first(), kind, item.sourceLabel)
+            val explicitPickupLabel = mealLabel || pickupLabel
+            val shortSceneHint = counterHint || text.contains("取件")
+            val candidate = codes.firstOrNull { code ->
+                explicitPickupLabel || (shortSceneHint && isShortCode(code))
+            } ?: return false
+            val kind = when {
+                mealLabel || counterHint || text.contains("取餐") -> "取餐號"
+                else -> "取件碼"
+            }
+            LiveUpdateManager.showPickupCode(context, itemId, candidate, kind, item.sourceLabel)
             true
         } catch (e: Exception) { false /* 出通知失敗唔影響分析流程 */ }
     }

@@ -46,6 +46,10 @@ object LocalAnalyzer {
     private val moneyRegex = Regex("""(HK\$|HKD|¥|US\$|\$)\s?\d[\d,]*(\.\d+)?""")
     // 候選代碼 token：4-20 位英數；係咪真代碼要再過「上下文關鍵字」閘門先算
     private val codeTokenRegex = Regex("""(?i)(?<![A-Z0-9])[A-Z0-9]{4,20}(?![A-Z0-9])""")
+    // # 開頭嘅短號碼（例如「訂單號碼：#803」／「取件碼：#1234」）：保留 #
+    private val hashNumberRegex = Regex("""#\d{2,8}(?!\d)""")
+    // # 號碼 pass 嘅上下文關鍵字（同一般 pass 分開，唔放寬一般情況）
+    private val hashContextKeywords = listOf("取餐", "取件", "號碼", "編號", "碼")
     private val yearRegex = Regex("""(19|20)\d{2}""")
 
     // 代碼上下文關鍵字：token 前後 25 字內要有其中一個先當係代碼
@@ -68,13 +72,26 @@ object LocalAnalyzer {
     ): List<String> {
         val excluded = urls + phones + dates + amounts
         val out = linkedSetOf<String>()
+        // # 開頭嘅短號碼（例如「訂單號碼：#803」）：保留 #，前後 25 字內要有取餐／取件／號碼／編號／碼
+        for (m in hashNumberRegex.findAll(text)) {
+            val token = m.value
+            if (yearRegex.matches(token.removePrefix("#"))) continue
+            if (excluded.any { it.contains(token, ignoreCase = true) }) continue
+            val from = (m.range.first - CODE_CONTEXT_WINDOW).coerceAtLeast(0)
+            val to = (m.range.last + 1 + CODE_CONTEXT_WINDOW).coerceAtMost(text.length)
+            val window = text.substring(from, to).lowercase()
+            if (hashContextKeywords.none { window.contains(it) }) continue
+            out += token
+            if (out.size >= 8) break
+        }
         for (m in codeTokenRegex.findAll(text)) {
             val token = m.value
             val upper = token.uppercase()
             // 一定要含數字（純字母唔算）
             if (upper.none { it.isDigit() }) continue
-            // 純數字只收 4-8 位
-            if (upper.all { it.isDigit() } && upper.length !in 4..8) continue
+            // 純數字前面有 # 就交俾上面 # 號碼 pass（保留 #）
+            if (upper.all { it.isDigit() } && m.range.first > 0 &&
+                (text[m.range.first - 1] == '#' || text[m.range.first - 1] == '＃')) continue
             // 年份（19xx／20xx）唔算代碼
             if (yearRegex.matches(upper)) continue
             // 唔可以係已偵測到嘅 URL／電話／日期／金額嘅一部分
@@ -84,6 +101,10 @@ object LocalAnalyzer {
             val to = (m.range.last + 1 + CODE_CONTEXT_WINDOW).coerceAtMost(text.length)
             val window = text.substring(from, to).lowercase()
             if (codeContextKeywords.none { window.contains(it.lowercase()) }) continue
+            // 純數字：一般只收 4-8 位；取餐／取件場景放寬到 2-8 位
+            val isPickupScene = window.contains("取餐") || window.contains("取件")
+            if (upper.all { it.isDigit() } && upper.length !in 4..8 &&
+                !(isPickupScene && upper.length in 2..8)) continue
             out += upper
             if (out.size >= 8) break
         }
@@ -229,6 +250,7 @@ object NanoAnalyzer {
         places 只放實體地址、店舖分店或場地名；品牌名、網站名、App 名（例如 iHerB、Threads、7-11呢類連鎖品牌名本身）唔算 places；城市名、國家名、航線起訖地（例如香港、首爾）唔算 places。冇寫具體實體地點 → places 留空。
         people 只放明確寫出嘅人名；帳號名、品牌名、英文縮寫（例如 BF）唔算 people。phones 只放明確寫出嘅電話號碼。摘要提到某店／平台都唔等於 places 有嘢，一切以圖片本身為準。
         codes 只放圖片明確標示為代碼嘅字串（附近有「碼」「編號」「code」「coupon」「promo」等字眼），逐個照原文照抄，唔好改寫、唔好合併、唔好漏；冇明確標示就留空陣列。
+        另外，如果號碼旁邊明確寫住「訂單號碼」「訂單編號」「取餐號」「取餐碼」「取件碼」「取件號」，都要放入 codes，逐字照抄並保留原有嘅 # 號（例如「訂單號碼：#803」→ codes:["#803"]）；但純粹用嚟追蹤／付款、冇取餐／取件指示嘅長訂單編號（例如十幾位英數訂單號）就唔好放。
         輸出前自我檢查：entities 入面每個值都必須係原文真係出現過嘅字；唔係原文出現過嘅就刪走。摘要同標題入面每個數字同每個名詞都要同原文一致；唔肯定就唔好寫。寧可留空都唔好作。
         範例（只學格式同判斷，唔好抄入面嘅內容）：內容「ABC茶餐廳週一至五午市套餐HK$48，憑碼 LUNCH10 再減HK$10，優惠至12月20日，地址：旺角彌敦道100號」→ 輸出 {"title":"ABC茶餐廳午市套餐HK$48","summary":"• ABC茶餐廳平日午市套餐HK$48，使用代碼LUNCH10再減HK$10\n• 優惠至12月20日","category":"餐飲","subcategory":"茶餐廳","eventTime":"","tags":["ABC茶餐廳","午市套餐"],"actionItems":["12月20日前用LUNCH10吃午市套餐"],"entities":{"dates":["12月20日"],"amounts":["HK$48","HK$10"],"places":["旺角彌敦道100號"],"people":[],"phones":[],"codes":["LUNCH10"]}}
         ${if (ocrText.isNotBlank()) "OCR 辨認文字（專有名詞、數字、代碼以這裡的字為準，不要用圖片猜測的字）：\n" + ocrText.take(3000) else ""}
@@ -253,6 +275,7 @@ object NanoAnalyzer {
         places 只放實體地址、店舖分店或場地名；品牌名、網站名、App 名（例如 iHerB、Threads、7-11呢類連鎖品牌名本身）唔算 places；城市名、國家名、航線起訖地（例如香港、首爾）唔算 places。冇寫具體實體地點 → places 留空。
         people 只放明確寫出嘅人名；帳號名、品牌名、英文縮寫（例如 BF）唔算 people。phones 只放明確寫出嘅電話號碼。摘要提到某店／平台都唔等於 places 有嘢，一切以擷取文字本身為準。
         codes 只放擷取文字明確標示為代碼嘅字串（附近有「碼」「編號」「code」「coupon」「promo」等字眼），逐個照原文照抄，唔好改寫、唔好合併、唔好漏；冇明確標示就留空陣列。
+        另外，如果號碼旁邊明確寫住「訂單號碼」「訂單編號」「取餐號」「取餐碼」「取件碼」「取件號」，都要放入 codes，逐字照抄並保留原有嘅 # 號（例如「訂單號碼：#803」→ codes:["#803"]）；但純粹用嚟追蹤／付款、冇取餐／取件指示嘅長訂單編號（例如十幾位英數訂單號）就唔好放。
         輸出前自我檢查：entities 入面每個值都必須係原文真係出現過嘅字；唔係原文出現過嘅就刪走。摘要同標題入面每個數字同每個名詞都要同原文一致；唔肯定就唔好寫。寧可留空都唔好作。
         範例（只學格式同判斷，唔好抄入面嘅內容）：內容「ABC茶餐廳週一至五午市套餐HK$48，憑碼 LUNCH10 再減HK$10，優惠至12月20日，地址：旺角彌敦道100號」→ 輸出 {"title":"ABC茶餐廳午市套餐HK$48","summary":"• ABC茶餐廳平日午市套餐HK$48，使用代碼LUNCH10再減HK$10\n• 優惠至12月20日","category":"餐飲","subcategory":"茶餐廳","eventTime":"","tags":["ABC茶餐廳","午市套餐"],"actionItems":["12月20日前用LUNCH10吃午市套餐"],"entities":{"dates":["12月20日"],"amounts":["HK$48","HK$10"],"places":["旺角彌敦道100號"],"people":[],"phones":[],"codes":["LUNCH10"]}}
         擷取文字：
