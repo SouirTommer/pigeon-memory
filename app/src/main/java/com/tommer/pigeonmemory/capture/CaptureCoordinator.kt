@@ -8,7 +8,7 @@ import android.os.Vibrator
 import android.widget.Toast
 import com.tommer.pigeonmemory.PigeonApp
 import com.tommer.pigeonmemory.analysis.CloudAnalyzer
-import com.tommer.pigeonmemory.analysis.LocalAnalyzer
+import com.tommer.pigeonmemory.analysis.bareFallbackResult
 import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.util.AnalysisLog
@@ -31,7 +31,7 @@ import java.io.FileOutputStream
  * 擷取流程（用戶 2026-11-30 定案）：唔好一律分析。
  * 截圖 -> 先存低畫面（status=pending，唔入主列表）-> Live Update 出「分析」掣 ->
  * 用戶撳分析就喺背景做 OCR + 分析入庫（唔開 App）；撳捨棄／劃走通知就刪走。
- * 分析用本機模型（MediaPipeAnalyzer / LiteRT-LM），唔得先用本地規則兜底。
+ * 分析用本機模型（MediaPipeAnalyzer / LiteRT-LM），唔得就只留基本記錄。
  */
 object CaptureCoordinator {
     private const val TAG = "Capture"
@@ -96,7 +96,7 @@ object CaptureCoordinator {
         scope.launch { analyzePending(context, itemId) }
     }
 
-    /** 用戶撳咗「分析」：OCR（需要時）-> 本機 AI -> 唔得先本地規則。 */
+    /** 用戶撳咗「分析」：OCR（需要時）-> 本機 AI -> 唔得就只留基本記錄。 */
     suspend fun analyzePending(context: Context, itemId: Long) {
         val app = context.applicationContext as PigeonApp
         val item = app.repository.getById(itemId) ?: return
@@ -139,14 +139,14 @@ object CaptureCoordinator {
                     AnalysisLog.log(context, TAG, "雲端 AI 無結果，改用本機模型 #$itemId")
                 }
                 LiveUpdateManager.showProgress(context, itemId, "本機 AI 分析中", 75, "分析中")
-                // 只用本地模型（LiteRT-LM，可直接讀圖）；模型未下載／失敗先用本地規則
+                // 只用本地模型（LiteRT-LM，可直接讀圖）；模型未下載／失敗就只留基本記錄
                 val mpResult = if (MediaPipeAnalyzer.isReady(context)) {
                     AnalysisLog.log(context, TAG, "使用本機模型分析 #$itemId")
                     MediaPipeAnalyzer.analyze(
                         context, item.rawText, ocrText, item.sourceLabel, categoryTree, bmp
                     )
                 } else {
-                    AnalysisLog.log(context, TAG, "本機模型未就緒，直接使用本地規則 #$itemId")
+                    AnalysisLog.log(context, TAG, "本機模型未就緒，直接建立基本記錄 #$itemId")
                     null
                 }
                 if (mpResult != null) {
@@ -157,12 +157,12 @@ object CaptureCoordinator {
                     )
                     showCompletionNotification(context, app, itemId, mpResult.category)
                 } else {
-                    AnalysisLog.log(context, TAG, "本機模型無結果，改用本地規則 #$itemId")
-                    val result = LocalAnalyzer.analyze(item.rawText, ocrText, item.sourceLabel)
-                    applyResult(app, itemId, ocrText, result, "local")
+                    AnalysisLog.log(context, TAG, "本機模型無結果，改用基本記錄 #$itemId")
+                    val result = bareFallbackResult(item.rawText, ocrText, item.sourceLabel)
+                    applyResult(app, itemId, ocrText, result, "none")
                     AnalysisLog.log(
                         context, TAG,
-                        "分析完成 #$itemId（${result.title}，分類：${result.category}，分析器：local）"
+                        "分析完成 #$itemId（${result.title}，分類：${result.category}，分析器：none）"
                     )
                     showCompletionNotification(context, app, itemId, result.category)
                 }
@@ -171,17 +171,17 @@ object CaptureCoordinator {
             // 被取消（例如前景服務停止）：收好通知之後照樣拋返出去
             throw e
         } catch (e: Exception) {
-            // 分析出錯就用本地規則兜底，唔好卡住 analyzing
+            // 分析出錯就只留基本記錄，唔好卡住 analyzing
             AnalysisLog.log(
                 context, TAG,
-                "分析出錯 #$itemId：${e.message ?: e.javaClass.simpleName}，改用本地規則"
+                "分析出錯 #$itemId：${e.message ?: e.javaClass.simpleName}，改用基本記錄"
             )
             try {
-                val result = LocalAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel)
-                applyResult(app, itemId, item.ocrText, result, "local")
+                val result = bareFallbackResult(item.rawText, item.ocrText, item.sourceLabel)
+                applyResult(app, itemId, item.ocrText, result, "none")
                 AnalysisLog.log(
                     context, TAG,
-                    "分析完成 #$itemId（${result.title}，分類：${result.category}，分析器：local）"
+                    "分析完成 #$itemId（${result.title}，分類：${result.category}，分析器：none）"
                 )
                 showCompletionNotification(context, app, itemId, result.category)
             } catch (_: Exception) {
@@ -199,7 +199,7 @@ object CaptureCoordinator {
         }
     }
 
-    /** 清理：超過 24 小時未撳分析嘅 pending 刪走；卡住 analyzing 超過 5 分鐘用本地規則補完。 */
+    /** 清理：超過 24 小時未撳分析嘅 pending 刪走；卡住 analyzing 超過 5 分鐘用基本記錄補完。 */
     suspend fun cleanupStale(context: Context) {
         try {
             val app = context.applicationContext as PigeonApp
@@ -210,8 +210,8 @@ object CaptureCoordinator {
                 LiveUpdateManager.finish(context, item.id)
             }
             app.repository.staleAnalyzing(now - 5 * 60 * 1000L).forEach { item ->
-                val result = LocalAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel)
-                applyResult(app, item.id, item.ocrText, result, "local")
+                val result = bareFallbackResult(item.rawText, item.ocrText, item.sourceLabel)
+                applyResult(app, item.id, item.ocrText, result, "none")
                 // 分析卡死喺 "analyzing"：補完之後收起遺留嘅進度通知
                 LiveUpdateManager.finish(context, item.id)
             }
@@ -321,7 +321,7 @@ object CaptureCoordinator {
         val app = context.applicationContext as PigeonApp
         scope.launch {
             try {
-                val result = LocalAnalyzer.analyze(text, "", sourceLabel)
+                val result = bareFallbackResult(text, "", sourceLabel)
                 app.repository.insert(
                     MemoryItem(
                         sourceLabel = sourceLabel,

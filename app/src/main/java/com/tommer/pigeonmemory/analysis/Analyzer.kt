@@ -13,138 +13,20 @@ data class AnalysisResult(
     val entities: Map<String, List<String>>
 )
 
-/**
- * 分析器。
- * 主分析由本機 AI（MediaPipeAnalyzer / LiteRT-LM）做。
- * LocalAnalyzer：完全離線、規則式，只做本機 AI 不可用時嘅後備。
- */
-object LocalAnalyzer {
-
-    /** 離線規則用嘅分類名（只係規則表本身嘅 key，唔會用嚟限制 AI 分類）。 */
-    private val knownCategories = listOf(
-        "行程活動", "賬單收據", "購物", "餐飲美食", "旅行", "文章知識", "工作", "個人備忘", "其他"
+/** AI 全部失敗時的基本記錄：只保留標題，唔做任何抽取，等用戶之後重新分析。 */
+fun bareFallbackResult(rawText: String, ocrText: String, sourceLabel: String): AnalysisResult {
+    val title = (ocrText + "\n" + rawText).lines()
+        .map { it.trim() }.firstOrNull { it.length >= 2 }?.take(40)
+        ?: sourceLabel.ifBlank { "畫面擷取" }
+    return AnalysisResult(
+        title = title,
+        summary = "",
+        category = "待分類",
+        subcategory = "",
+        tags = emptyList(),
+        actionItems = emptyList(),
+        entities = emptyMap()
     )
-
-    private val categoryKeywords: Map<String, List<String>> = mapOf(
-        "行程活動" to listOf("預約", "活動", "會議", "展覽", "演出", "門票", "報名", "入場", "講座", "課程"),
-        "賬單收據" to listOf("賬單", "收據", "金額", "付款", "到期", "HK$", "$", "總計", "發票", "繳費"),
-        "購物" to listOf("購物", "訂單", "優惠", "優惠碼", "折扣", "買一送一", "促銷", "特價", "限時", "價格", "加入購物車", "送貨", "退貨"),
-        "餐飲美食" to listOf("餐廳", "菜單", "美食", "訂座", "外賣", "咖啡", "食評", "推薦"),
-        "旅行" to listOf("旅行", "航班", "酒店", "機票", "行程", "景點", "簽證", "機場"),
-        "文章知識" to listOf("文章", "教學", "指南", "研究", "新聞", "知識", "筆記"),
-        "工作" to listOf("工作", "項目", "會議紀要", "任務", "截止", "報告", "客戶"),
-        "個人備忘" to listOf("備忘", "提醒", "記得", "待辦", "想法")
-    )
-
-    private val urlRegex = Regex("""https?://[^\s]+""")
-    private val phoneRegex = Regex("""(\+?\d[\d\s\-]{7,}\d)""")
-    private val dateRegex = Regex("""\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?|\d{1,2}月\d{1,2}日""")
-    private val moneyRegex = Regex("""(HK\$|HKD|¥|US\$|\$)\s?\d[\d,]*(\.\d+)?""")
-    // 候選代碼 token：4-20 位英數；係咪真代碼要再過「上下文關鍵字」閘門先算
-    private val codeTokenRegex = Regex("""(?i)(?<![A-Z0-9])[A-Z0-9]{4,20}(?![A-Z0-9])""")
-    // # 開頭嘅短號碼（例如「訂單號碼：#803」／「取件碼：#1234」）：保留 #
-    private val hashNumberRegex = Regex("""#\d{2,8}(?!\d)""")
-    // # 號碼 pass 嘅上下文關鍵字（同一般 pass 分開，唔放寬一般情況）
-    private val hashContextKeywords = listOf("取餐", "取件", "號碼", "編號", "碼")
-    private val yearRegex = Regex("""(19|20)\d{2}""")
-
-    // 代碼上下文關鍵字：token 前後 25 字內要有其中一個先當係代碼
-    private val codeContextKeywords = listOf(
-        "優惠碼", "兌換碼", "取件碼", "取餐碼", "取餐號", "取件號", "驗證碼", "訂單編號", "序號", "代碼", "編號",
-        "coupon", "promo", "code"
-    )
-    private const val CODE_CONTEXT_WINDOW = 25
-
-    /**
-     * 只抽「真·代碼」：要有數字、要唔係年份、要唔係 URL／電話／日期／金額嘅一部分，
-     * 而且前後 25 字內要出現代碼上下文關鍵字。抽唔到就係空陣列，唔會亂認。
-     */
-    private fun extractCodes(
-        text: String,
-        urls: List<String>,
-        phones: List<String>,
-        dates: List<String>,
-        amounts: List<String>
-    ): List<String> {
-        val excluded = urls + phones + dates + amounts
-        val out = linkedSetOf<String>()
-        // # 開頭嘅短號碼（例如「訂單號碼：#803」）：保留 #，前後 25 字內要有取餐／取件／號碼／編號／碼
-        for (m in hashNumberRegex.findAll(text)) {
-            val token = m.value
-            if (yearRegex.matches(token.removePrefix("#"))) continue
-            if (excluded.any { it.contains(token, ignoreCase = true) }) continue
-            val from = (m.range.first - CODE_CONTEXT_WINDOW).coerceAtLeast(0)
-            val to = (m.range.last + 1 + CODE_CONTEXT_WINDOW).coerceAtMost(text.length)
-            val window = text.substring(from, to).lowercase()
-            if (hashContextKeywords.none { window.contains(it) }) continue
-            out += token
-            if (out.size >= 8) break
-        }
-        for (m in codeTokenRegex.findAll(text)) {
-            val token = m.value
-            val upper = token.uppercase()
-            // 一定要含數字（純字母唔算）
-            if (upper.none { it.isDigit() }) continue
-            // 純數字前面有 # 就交俾上面 # 號碼 pass（保留 #）
-            if (upper.all { it.isDigit() } && m.range.first > 0 &&
-                (text[m.range.first - 1] == '#' || text[m.range.first - 1] == '＃')) continue
-            // 年份（19xx／20xx）唔算代碼
-            if (yearRegex.matches(upper)) continue
-            // 唔可以係已偵測到嘅 URL／電話／日期／金額嘅一部分
-            if (excluded.any { it.contains(token, ignoreCase = true) }) continue
-            // 前後 25 字內要有代碼上下文關鍵字
-            val from = (m.range.first - CODE_CONTEXT_WINDOW).coerceAtLeast(0)
-            val to = (m.range.last + 1 + CODE_CONTEXT_WINDOW).coerceAtMost(text.length)
-            val window = text.substring(from, to).lowercase()
-            if (codeContextKeywords.none { window.contains(it.lowercase()) }) continue
-            // 純數字：一般只收 4-8 位；取餐／取件場景放寬到 2-8 位
-            val isPickupScene = window.contains("取餐") || window.contains("取件")
-            if (upper.all { it.isDigit() } && upper.length !in 4..8 &&
-                !(isPickupScene && upper.length in 2..8)) continue
-            out += upper
-            if (out.size >= 8) break
-        }
-        return out.toList()
-    }
-
-    fun analyze(rawText: String, ocrText: String, sourceLabel: String): AnalysisResult {
-        val text = listOf(rawText, ocrText).filter { it.isNotBlank() }.joinToString("\n").trim()
-        val lines = text.lines().map { it.trim() }.filter { it.length >= 2 }
-
-        val title = lines.firstOrNull()?.take(40)
-            ?: sourceLabel.ifBlank { "畫面擷取" }
-
-        // 唔出暫定摘要：摘要交俾本機 AI（MediaPipeAnalyzer）寫，本地只留標題同代碼
-        val summary = ""
-
-        // 分類交俾本機 AI 決定；本地規則唔估分類，暫定用「待分類」
-        val category = "待分類"
-
-        val tags = mutableListOf<String>()
-        if (sourceLabel.isNotBlank() && !sourceLabel.contains(".")) tags += sourceLabel
-
-        val urls = urlRegex.findAll(text).map { it.value }.distinct().take(5).toList()
-        val phones = phoneRegex.findAll(text).map { it.value.trim() }.distinct().take(5).toList()
-        val dates = dateRegex.findAll(text).map { it.value }.distinct().take(5).toList()
-        val amounts = moneyRegex.findAll(text).map { it.value }.distinct().take(5).toList()
-
-        // 本地只抽代碼（俾取餐／取件常駐通知用）；其餘實體交俾 AI
-        val entities = mapOf(
-            "codes" to extractCodes(text, urls, phones, dates, amounts)
-        ).filterValues { it.isNotEmpty() }
-
-        val actions = mutableListOf<String>()
-
-        return AnalysisResult(
-            title = title,
-            summary = summary,
-            category = category,
-            subcategory = "",
-            tags = tags.distinct().take(6),
-            actionItems = actions.distinct(),
-            entities = entities
-        )
-    }
 }
 
 /**

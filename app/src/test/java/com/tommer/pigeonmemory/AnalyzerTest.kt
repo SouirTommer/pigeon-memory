@@ -1,7 +1,7 @@
 package com.tommer.pigeonmemory
 
 import com.tommer.pigeonmemory.analysis.AnalysisParser
-import com.tommer.pigeonmemory.analysis.LocalAnalyzer
+
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,41 +13,6 @@ import java.util.Calendar
 import java.util.Locale
 
 class AnalyzerTest {
-
-    // ---------- LocalAnalyzer ----------
-
-    @Test
-    fun localAnalyzer_extractsPickupCode() {
-        val result = LocalAnalyzer.analyze("KFC 訂單\n取餐號 C946", "", "KFC")
-        assertEquals(listOf("C946"), result.entities["codes"])
-        assertEquals("待分類", result.category)
-        assertEquals("", result.summary)
-        assertTrue(result.actionItems.isEmpty())
-    }
-
-    @Test
-    fun localAnalyzer_extractsPromoCode() {
-        val result = LocalAnalyzer.analyze("輸入優惠碼 BFCMAPAC30 即減", "", "")
-        assertEquals(listOf("BFCMAPAC30"), result.entities["codes"])
-    }
-
-    @Test
-    fun localAnalyzer_codeWithoutContextKeywordIsIgnored() {
-        val result = LocalAnalyzer.analyze("ABC1234 你好世界", "", "")
-        assertTrue(result.entities["codes"].orEmpty().isEmpty())
-    }
-
-    @Test
-    fun localAnalyzer_yearIsNotACode() {
-        val result = LocalAnalyzer.analyze("2026年優惠活動", "", "")
-        assertTrue(result.entities["codes"].orEmpty().isEmpty())
-    }
-
-    @Test
-    fun localAnalyzer_titleIsFirstLine() {
-        val result = LocalAnalyzer.analyze("第一行標題\n第二行", "", "")
-        assertEquals("第一行標題", result.title)
-    }
 
     // ---------- AnalysisParser.parse ----------
 

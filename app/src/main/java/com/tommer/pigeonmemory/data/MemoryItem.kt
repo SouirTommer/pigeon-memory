@@ -21,7 +21,7 @@ data class MemoryItem(
     val entitiesJson: String = "{}",
     val actionItemsCsv: String = "",
     val status: String = "done", // pending | done | failed
-    val analyzer: String = "local", // local | nano
+    val analyzer: String = "none", // none | cloud | mediapipe
     val pinned: Boolean = false,
     /** 圖庫原圖嘅 MediaStore URI（MediaProjection 擷取冇原圖，所以係 null）。 */
     val sourceUri: String? = null,

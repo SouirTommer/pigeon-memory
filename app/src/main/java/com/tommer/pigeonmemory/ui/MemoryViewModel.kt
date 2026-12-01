@@ -5,7 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tommer.pigeonmemory.PigeonApp
 import com.tommer.pigeonmemory.analysis.CloudAnalyzer
-import com.tommer.pigeonmemory.analysis.LocalAnalyzer
+import com.tommer.pigeonmemory.analysis.bareFallbackResult
 import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
 import com.tommer.pigeonmemory.util.decodeBitmapDownsampled
 import kotlinx.coroutines.Dispatchers
@@ -16,7 +16,7 @@ import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import com.tommer.pigeonmemory.capture.LiveUpdateManager
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.util.Prefs
-import com.tommer.pigeonmemory.util.codesOf
+
 import com.tommer.pigeonmemory.util.eventTimeOf
 import com.tommer.pigeonmemory.util.parseEventTimeMillis
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -40,8 +40,7 @@ private data class MemoryFilter(
     val category: String,
     val subcategory: String,
     val query: String,
-    val appFilter: String,
-    val pickupOnly: Boolean
+    val appFilter: String
 )
 
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
@@ -52,7 +51,6 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
     val category = MutableStateFlow("全部")
     val subcategory = MutableStateFlow("全部")
     val appFilter = MutableStateFlow("全部")
-    val pickupOnly = MutableStateFlow(false)
 
     private val firstItemsEmitted = MutableStateFlow(false)
 
@@ -60,8 +58,8 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
     private val calendarAddedIds = MutableStateFlow(Prefs(app).calendarAddedIds)
 
     val items: StateFlow<List<MemoryItem>> =
-        combine(category, subcategory, query.debounce(300), appFilter, pickupOnly) { c, s, q, a, p ->
-            MemoryFilter(c, s, q, a, p)
+        combine(category, subcategory, query.debounce(300), appFilter) { c, s, q, a ->
+            MemoryFilter(c, s, q, a)
         }
             .flatMapLatest { f ->
                 repo.observeFiltered(
@@ -72,7 +70,6 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
                 ).map { list ->
                     var result = list
                     if (f.category == "最愛") result = result.filter { it.pinned }
-                    if (f.pickupOnly) result = result.filter { codesOf(it.entitiesJson).isNotEmpty() }
                     result
                 }
             }
@@ -140,7 +137,7 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
         repo.delete(item)
     }
 
-    /** 首頁底部輸入條：直接存入一句文字（由 CaptureCoordinator 用本地規則分析）。 */
+    /** 首頁底部輸入條：直接存入一句文字（由 CaptureCoordinator 建立基本記錄）。 */
     fun saveText(text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
@@ -192,14 +189,14 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
                 context, item.rawText, item.ocrText, item.sourceLabel, currentCategoryTree(), bmp
             )
         } else null
-        // 雲端無結果先用本機模型（LiteRT-LM）；模型未下載／失敗先用本地規則
+        // 雲端無結果先用本機模型（LiteRT-LM）；模型未下載／失敗就只留基本記錄
         val mp = if (cloud == null && MediaPipeAnalyzer.isReady(context)) {
             LiveUpdateManager.showProgress(context, item.id, "本機 AI 分析中", 0, "分析中")
             MediaPipeAnalyzer.analyze(
                 context, item.rawText, item.ocrText, item.sourceLabel, currentCategoryTree(), bmp
             )
         } else null
-        val result = cloud ?: mp ?: LocalAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel)
+        val result = cloud ?: mp ?: bareFallbackResult(item.rawText, item.ocrText, item.sourceLabel)
         repo.update(
             item.copy(
                 title = result.title,
@@ -215,7 +212,7 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
                 analyzer = when {
                     cloud != null -> "cloud"
                     mp != null -> "mediapipe"
-                    else -> "local"
+                    else -> "none"
                 }
             )
         )

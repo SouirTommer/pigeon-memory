@@ -6,16 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.service.quicksettings.TileService
+
 import com.tommer.pigeonmemory.util.Prefs
 
-/** 快捷設定磚：撳一下即擷取（MediaProjection），代替三指上滑。 */
-class CaptureTileService : TileService() {
-    override fun onClick() {
-        super.onClick()
-        CapturePressHandler.captureNow(applicationContext)
-    }
-}
 
 /** 分享目標：喺其他 App 分享文字／圖片入倉。 */
 class ShareReceiverActivity : Activity() {

@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.tommer.pigeonmemory.PigeonApp
+import com.tommer.pigeonmemory.util.Prefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -49,7 +50,26 @@ class CaptureActionReceiver : BroadcastReceiver() {
                 LiveUpdateManager.dismissPending(context)
             }
             ACTION_DISMISS_CODE -> {
-                LiveUpdateManager.dismissPickupCode(context)
+                if (Prefs(context).autoDeleteOnPickup) {
+                    val pending = goAsync()
+                    CoroutineScope(Dispatchers.IO).launch {
+                        try {
+                            val app = context.applicationContext as PigeonApp
+                            val item = app.repository.getById(itemId)
+                            if (item != null) {
+                                item.screenshotPath?.let { File(it).delete() }
+                                app.repository.delete(item)
+                            }
+                        } catch (e: Exception) {
+                            /* 刪唔到都唔好 crash，通知照樣收起 */
+                        } finally {
+                            LiveUpdateManager.dismissPickupCode(context)
+                            pending.finish()
+                        }
+                    }
+                } else {
+                    LiveUpdateManager.dismissPickupCode(context)
+                }
             }
             ACTION_DISMISS_DONE -> { LiveUpdateManager.dismissDone(context) }
         }

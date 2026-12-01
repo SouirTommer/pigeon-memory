@@ -1,10 +1,8 @@
 package com.tommer.pigeonmemory
 
 import android.Manifest
-import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -24,12 +22,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.lifecycle.lifecycleScope
 import com.tommer.pigeonmemory.capture.CaptureCoordinator
-import com.tommer.pigeonmemory.capture.MediaProjectionCapture
 import kotlinx.coroutines.launch
 import com.tommer.pigeonmemory.capture.ScreenshotJobService
 import com.tommer.pigeonmemory.capture.ScreenshotWatcher
-import com.tommer.pigeonmemory.capture.CapturePressHandler
-import com.tommer.pigeonmemory.capture.CaptureService
 import com.tommer.pigeonmemory.util.Prefs
 import com.tommer.pigeonmemory.ui.DetailScreen
 import com.tommer.pigeonmemory.ui.HomeScreen
@@ -45,29 +40,11 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_ITEM_ID = "item_id"
     }
 
-    private var pendingCapture = false
     private var pendingNavItemId by mutableStateOf<Long?>(null)
-
-    private val projectionLauncher =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-                CaptureService.startWithProjection(
-                    this, result.resultCode, result.data!!, pendingCapture
-                )
-            }
-            pendingCapture = false
-        }
 
     /** 一次性權限請求；fire-and-forget，唔阻 UI。 */
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
-
-    /** 請求螢幕擷取授權（MediaProjection）；captureAfter=true 時授權後即刻擷取。 */
-    fun requestProjection(captureAfter: Boolean) {
-        pendingCapture = captureAfter
-        val mpm = getSystemService(MediaProjectionManager::class.java)
-        projectionLauncher.launch(mpm.createScreenCaptureIntent())
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -193,13 +170,6 @@ class MainActivity : ComponentActivity() {
                 try { ScreenshotWatcher(this@MainActivity).checkLatest() } catch (e: Exception) { }
             }
             return
-        }
-        if (intent?.action == "com.tommer.pigeonmemory.CAPTURE") {
-            if (MediaProjectionCapture.isReady()) {
-                CapturePressHandler.captureNow(this)
-            } else {
-                requestProjection(captureAfter = true)
-            }
         }
     }
 }

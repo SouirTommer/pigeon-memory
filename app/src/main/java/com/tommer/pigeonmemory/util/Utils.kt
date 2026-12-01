@@ -39,17 +39,6 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("screenshot_watch", sp.getBoolean("snap_" + "key_watch", false))
         set(v) = sp.edit().putBoolean("screenshot_watch", v).apply()
 
-    var useGemini: Boolean
-        get() = sp.getBoolean("use_gemini", false)
-        set(v) = sp.edit().putBoolean("use_gemini", v).apply()
-
-    var geminiKey: String
-        get() = sp.getString("gemini_key", "") ?: ""
-        set(v) = sp.edit().putString("gemini_key", v).apply()
-
-    var debugKeys: Boolean
-        get() = sp.getBoolean("debug_keys", false)
-        set(v) = sp.edit().putBoolean("debug_keys", v).apply()
 
     var lastScreenshotId: Long
         get() = sp.getLong("last_screenshot_id", 0L)
@@ -93,6 +82,10 @@ class Prefs(context: Context) {
     var pickupNotificationEnabled: Boolean
         get() = sp.getBoolean("pickup_notification_enabled", true)
         set(v) = sp.edit().putBoolean("pickup_notification_enabled", v).apply()
+
+    var autoDeleteOnPickup: Boolean
+        get() = sp.getBoolean("auto_delete_on_pickup", true)
+        set(v) = sp.edit().putBoolean("auto_delete_on_pickup", v).apply()
 
     /** 是否已完成首次設定引導；預設未完成。 */
     var onboardingDone: Boolean

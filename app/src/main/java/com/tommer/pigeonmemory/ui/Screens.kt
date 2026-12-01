@@ -201,7 +201,6 @@ fun HomeScreen(
     val subcategory by vm.subcategory.collectAsStateWithLifecycle()
     val subcategories by vm.subcategories.collectAsStateWithLifecycle()
     val appFilter by vm.appFilter.collectAsStateWithLifecycle()
-    val pickupOnly by vm.pickupOnly.collectAsStateWithLifecycle()
     LaunchedEffect(initialQuery) {
         if (!initialQuery.isNullOrBlank()) {
             vm.query.value = initialQuery
@@ -218,9 +217,6 @@ fun HomeScreen(
 
     // 分類數量：一律由未篩選清單計算，揀咗分類都唔會令其他數字變 0
     val counts = remember(allItems) { allItems.groupingBy { it.category }.eachCount() }
-    val pickupCount = remember(allItems) {
-        allItems.count { codesOf(it.entitiesJson).isNotEmpty() }
-    }
 
     // 「篩選」面板
     var showFilterSheet by remember { mutableStateOf(false) }
@@ -237,12 +233,11 @@ fun HomeScreen(
         when {
             selectionMode -> exitSelection()
             query.isNotBlank() || category != "全部" || subcategory != "全部" ||
-                appFilter != "全部" || pickupOnly -> {
+                appFilter != "全部" -> {
                 vm.query.value = ""
                 vm.category.value = "全部"
                 vm.subcategory.value = "全部"
                 vm.appFilter.value = "全部"
-                vm.pickupOnly.value = false
                 scope.launch { snackbarHostState.showSnackbar("已清除篩選") }
             }
             System.currentTimeMillis() - lastBackAt < 2000 ->
@@ -476,7 +471,6 @@ fun HomeScreen(
                         onClick = {
                             vm.category.value = c
                             vm.subcategory.value = "全部"
-                            vm.pickupOnly.value = false
                         },
                         label = { Text(c) },
                         leadingIcon = if (selected) {
@@ -489,28 +483,7 @@ fun HomeScreen(
                         )
                     )
                 }
-                item {
-                    FilterChip(
-                        selected = pickupOnly,
-                        onClick = {
-                            val next = !pickupOnly
-                            vm.pickupOnly.value = next
-                            if (next) {
-                                vm.category.value = "全部"
-                                vm.subcategory.value = "全部"
-                            }
-                        },
-                        label = { Text("取餐號 $pickupCount") },
-                        leadingIcon = if (pickupOnly) {
-                            { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                        } else null,
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
-                        )
-                    )
-                }
+
                 items(listOf("最愛") + allCategories) { c ->
                     val selected = category == c
                     val count = when (c) {
@@ -523,7 +496,6 @@ fun HomeScreen(
                         onClick = {
                             vm.category.value = c
                             vm.subcategory.value = "全部"
-                            vm.pickupOnly.value = false
                         },
                         label = { Text(if (c == "全部") c else "$c $count") },
                         leadingIcon = when {
@@ -611,7 +583,7 @@ fun HomeScreen(
                         }
                         Spacer(Modifier.height(16.dp))
                         val filtering = query.isNotBlank() || category != "全部" ||
-                            subcategory != "全部" || appFilter != "全部" || pickupOnly
+                            subcategory != "全部" || appFilter != "全部"
                         Text(
                             if (filtering) "找不到符合的記憶" else "尚無記憶",
                             style = MaterialTheme.typography.titleMedium
@@ -631,7 +603,6 @@ fun HomeScreen(
                                 vm.category.value = "全部"
                                 vm.subcategory.value = "全部"
                                 vm.appFilter.value = "全部"
-                                vm.pickupOnly.value = false
                             }) { Text("清除篩選") }
                             Spacer(Modifier.height(8.dp))
                         }
@@ -640,7 +611,7 @@ fun HomeScreen(
                 }
             } else {
                 val listState = rememberLazyListState()
-                LaunchedEffect(category, subcategory, appFilter, query, pickupOnly) {
+                LaunchedEffect(category, subcategory, appFilter, query) {
                     listState.scrollToItem(0)
                 }
                 LazyColumn(
@@ -768,10 +739,10 @@ private fun MemoryCard(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    if (item.status != "analyzing" && item.analyzer == "local") {
+                    if (item.status != "analyzing" && item.analyzer == "none") {
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "待本機 AI 補充分析",
+                            "待 AI 補充分析",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.tertiary
                         )
@@ -1418,7 +1389,7 @@ private fun analyzerLabel(analyzer: String): String = when (analyzer) {
     "cloud" -> "雲端 AI"
     "mediapipe" -> "本地模型"
     "muse" -> "Muse"
-    "local" -> "本地規則"
+    "none" -> "未分析"
     else -> analyzer
 }
 
@@ -1532,6 +1503,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenOnboarding: () -> Unit = {}) {
     var cloudEnabled by remember { mutableStateOf(prefs.cloudEnabled) }
     var cloudKey by remember { mutableStateOf(prefs.cloudKey) }
     var pickupNotification by remember { mutableStateOf(prefs.pickupNotificationEnabled) }
+    var autoDeleteOnPickup by remember { mutableStateOf(prefs.autoDeleteOnPickup) }
     var showGuide by remember { mutableStateOf(false) }
     var showAnalysisLog by remember { mutableStateOf(false) }
     val guideRotation by animateFloatAsState(
@@ -1674,6 +1646,16 @@ fun SettingsScreen(onBack: () -> Unit, onOpenOnboarding: () -> Unit = {}) {
                             Switch(checked = pickupNotification, onCheckedChange = { v ->
                                 pickupNotification = v
                                 prefs.pickupNotificationEnabled = v
+                            })
+                        }
+                    )
+                    ListItem(
+                        headlineContent = { Text("已取餐後自動刪除") },
+                        supportingContent = { Text("撳「已取餐」後自動刪除該則記憶") },
+                        trailingContent = {
+                            Switch(checked = autoDeleteOnPickup, onCheckedChange = { v ->
+                                autoDeleteOnPickup = v
+                                prefs.autoDeleteOnPickup = v
                             })
                         }
                     )
