@@ -78,10 +78,10 @@ class QuickCaptureService : Service() {
             projectionCallback = callback
             projection.registerCallback(callback, Handler(Looper.getMainLooper()))
 
-            val delaySec = Prefs(this).captureDelaySec
+            val delayMs = Prefs(this).captureDelayMs
             captureJob = scope.launch {
                 try {
-                    delay(delaySec * 1000L)
+                    delay(delayMs.toLong())
                     val screenshot = captureOneFrame(projection)
                     val app = applicationContext as PigeonApp
                     val itemId = app.repository.insert(

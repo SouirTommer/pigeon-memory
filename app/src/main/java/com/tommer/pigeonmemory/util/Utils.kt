@@ -48,10 +48,10 @@ class Prefs(context: Context) {
         get() = sp.getLong("last_screenshot_date_added_sec", 0L)
         set(v) = sp.edit().putLong("last_screenshot_date_added_sec", v).apply()
 
-    /** 快速擷取前嘅延遲（秒）。 */
-    var captureDelaySec: Int
-        get() = sp.getInt("capture_delay_sec", 3).coerceIn(0, 10)
-        set(v) = sp.edit().putInt("capture_delay_sec", v.coerceIn(0, 10)).apply()
+    /** 快速擷取前嘅延遲（毫秒）。 */
+    var captureDelayMs: Int
+        get() = sp.getInt("capture_delay_ms", 500).coerceIn(0, 1000)
+        set(v) = sp.edit().putInt("capture_delay_ms", v.coerceIn(0, 1000)).apply()
 
     /** 已加入行事曆嘅記憶 id（唔再喺待辦區顯示）。 */
     var calendarAddedIds: Set<Long>

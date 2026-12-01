@@ -1553,7 +1553,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenOnboarding: () -> Unit = {}) {
     var cloudKey by remember { mutableStateOf(prefs.cloudKey) }
     var pickupNotification by remember { mutableStateOf(prefs.pickupNotificationEnabled) }
     var autoAnalyze by remember { mutableStateOf(prefs.autoAnalyze) }
-    var captureDelaySec by remember { mutableStateOf(prefs.captureDelaySec) }
+    var captureDelayMs by remember { mutableStateOf(prefs.captureDelayMs) }
     var autoDeleteOnPickup by remember { mutableStateOf(prefs.autoDeleteOnPickup) }
     var showGuide by remember { mutableStateOf(false) }
     var showAnalysisLog by remember { mutableStateOf(false) }
@@ -1686,17 +1686,17 @@ fun SettingsScreen(onBack: () -> Unit, onOpenOnboarding: () -> Unit = {}) {
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text("快速擷取延遲", modifier = Modifier.weight(1f))
-                                Text("$captureDelaySec 秒")
+                                Text("$captureDelayMs ms")
                             }
                         },
                         supportingContent = {
                             Slider(
-                                value = captureDelaySec.toFloat(),
+                                value = captureDelayMs.toFloat(),
                                 onValueChange = { value ->
-                                    captureDelaySec = value.toInt()
-                                    prefs.captureDelaySec = captureDelaySec
+                                    captureDelayMs = value.toInt()
+                                    prefs.captureDelayMs = captureDelayMs
                                 },
-                                valueRange = 0f..10f,
+                                valueRange = 0f..1000f,
                                 steps = 9
                             )
                         }
