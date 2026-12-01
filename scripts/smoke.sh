@@ -43,7 +43,7 @@ adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:
 MEDIA_STORE_OK=0
 for i in $(seq 1 30); do
   sleep 1
-  adb shell content query --uri content://media/external/images/media --projection _id,relative_path > media_store.txt || true
+  adb shell content query --uri content://media/external/images/media --projection _id --projection relative_path > media_store.txt || true
   if grep -q "Screenshots" media_store.txt; then MEDIA_STORE_OK=1; break; fi
 done
 if [ "$MEDIA_STORE_OK" != "1" ]; then
@@ -54,7 +54,7 @@ if [ "$MEDIA_STORE_OK" != "1" ]; then
 fi
 
 WATCH_OK=0
-for i in $(seq 1 45); do
+for i in $(seq 1 30); do
   sleep 1
   # JobScheduler content triggers can lag on the emulator; re-trigger an
   # immediate check via START_WATCH so the test does not depend on them.
