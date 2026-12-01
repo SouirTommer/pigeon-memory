@@ -75,17 +75,13 @@ object LiveUpdateManager {
             .setTimeoutAfter(10_000)
             .addAction(
                 Notification.Action.Builder(
-                    android.graphics.drawable.Icon.createWithResource(
-                        context, android.R.drawable.ic_menu_search
-                    ),
+                    null as android.graphics.drawable.Icon?,
                     "分析", analyzePi
                 ).build()
             )
             .addAction(
                 Notification.Action.Builder(
-                    android.graphics.drawable.Icon.createWithResource(
-                        context, android.R.drawable.ic_menu_close_clear_cancel
-                    ),
+                    null as android.graphics.drawable.Icon?,
                     "取消", discardPi
                 ).build()
             )
@@ -145,17 +141,13 @@ object LiveUpdateManager {
             .setAutoCancel(false)
             .addAction(
                 Notification.Action.Builder(
-                    android.graphics.drawable.Icon.createWithResource(
-                        context, android.R.drawable.ic_menu_search
-                    ),
+                    null as android.graphics.drawable.Icon?,
                     "查看", openPi
                 ).build()
             )
             .addAction(
                 Notification.Action.Builder(
-                    android.graphics.drawable.Icon.createWithResource(
-                        context, android.R.drawable.ic_menu_my_calendar
-                    ),
+                    null as android.graphics.drawable.Icon?,
                     "加入行事曆", calendarPi
                 ).build()
             )
@@ -205,9 +197,7 @@ object LiveUpdateManager {
             .setAutoCancel(false)
             .addAction(
                 Notification.Action.Builder(
-                    android.graphics.drawable.Icon.createWithResource(
-                        context, android.R.drawable.ic_menu_close_clear_cancel
-                    ),
+                    null as android.graphics.drawable.Icon?,
                     "已取餐", donePi
                 ).build()
             )
@@ -310,9 +300,7 @@ object LiveUpdateManager {
         if (openDetail) {
             builder.addAction(
                 Notification.Action.Builder(
-                    android.graphics.drawable.Icon.createWithResource(
-                        context, android.R.drawable.ic_menu_search
-                    ),
+                    null as android.graphics.drawable.Icon?,
                     "查看", openIntent
                 ).build()
             )
