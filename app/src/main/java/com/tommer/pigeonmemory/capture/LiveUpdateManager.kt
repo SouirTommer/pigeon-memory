@@ -244,14 +244,14 @@ object LiveUpdateManager {
     /** 前景服務用：砌「本機 AI 分析中」通知俾 startForeground 用（同 id 3000）。 */
     fun buildAnalyzingNotification(context: Context, itemId: Long): Notification {
         context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "分析進度", NotificationManager.IMPORTANCE_DEFAULT)
+            NotificationChannel(PENDING_CHANNEL_ID, "待分析提示", NotificationManager.IMPORTANCE_HIGH)
         )
         val openIntent = PendingIntent.getActivity(
             context, itemId.toInt(),
             Intent(context, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val builder = Notification.Builder(context, CHANNEL_ID)
+        val builder = Notification.Builder(context, PENDING_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .setContentTitle("本機 AI 分析中")
             .setContentText("鴿子記憶倉")
@@ -288,9 +288,10 @@ object LiveUpdateManager {
         notifId: Int = NOTIF_ID, styled: Boolean = true, indeterminate: Boolean = false
     ) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "分析進度", NotificationManager.IMPORTANCE_DEFAULT)
-        )
+        val channelId = if (notifId == NOTIF_ID) PENDING_CHANNEL_ID else CHANNEL_ID
+        val channelName = if (notifId == NOTIF_ID) "待分析提示" else "分析進度"
+        val importance = if (notifId == NOTIF_ID) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT
+        nm.createNotificationChannel(NotificationChannel(channelId, channelName, importance))
         val openIntent = PendingIntent.getActivity(
             context, itemId.toInt(),
             Intent(context, MainActivity::class.java).apply {
@@ -301,7 +302,7 @@ object LiveUpdateManager {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val builder = Notification.Builder(context, CHANNEL_ID)
+        val builder = Notification.Builder(context, channelId)
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .setContentTitle(title)
             .setContentText(text)
