@@ -8,6 +8,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
@@ -53,7 +54,19 @@ class MainActivity : ComponentActivity() {
         if (prefs.onboardingDone) requestRuntimePermissionsIfNeeded()
         handleCaptureIntent(intent)
         setContent {
-            PigeonTheme {
+            var themeMode by remember { mutableStateOf(prefs.themeMode) }
+            var useDynamicColor by remember { mutableStateOf(prefs.useDynamicColor) }
+            var accentColor by remember { mutableStateOf(prefs.accentColor) }
+            val darkTheme = when (themeMode) {
+                "light" -> false
+                "dark" -> true
+                else -> isSystemInDarkTheme()
+            }
+            PigeonTheme(
+                darkTheme = darkTheme,
+                useDynamicColor = useDynamicColor,
+                accentColor = accentColor
+            ) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val nav = rememberNavController()
                     var pendingTagQuery by remember { mutableStateOf<String?>(null) }
@@ -97,6 +110,21 @@ class MainActivity : ComponentActivity() {
                         composable("settings") {
                             SettingsScreen(
                                 onBack = { nav.popBackStack() },
+                                themeMode = themeMode,
+                                onThemeModeChange = {
+                                    themeMode = it
+                                    prefs.themeMode = it
+                                },
+                                useDynamicColor = useDynamicColor,
+                                onUseDynamicColorChange = {
+                                    useDynamicColor = it
+                                    prefs.useDynamicColor = it
+                                },
+                                accentColor = accentColor,
+                                onAccentColorChange = {
+                                    accentColor = it
+                                    prefs.accentColor = it
+                                },
                                 onOpenOnboarding = { nav.navigate("onboarding") }
                             )
                         }

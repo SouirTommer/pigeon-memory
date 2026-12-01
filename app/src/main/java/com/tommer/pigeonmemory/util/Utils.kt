@@ -105,6 +105,21 @@ class Prefs(context: Context) {
     var onboardingDone: Boolean
         get() = sp.getBoolean("onboarding_done", false)
         set(v) = sp.edit().putBoolean("onboarding_done", v).apply()
+
+    /** 主題模式：system（跟隨系統）、light（淺色）或 dark（深色）。 */
+    var themeMode: String
+        get() = sp.getString("theme_mode", "system") ?: "system"
+        set(v) = sp.edit().putString("theme_mode", v).apply()
+
+    /** 是否使用系統動態配色（Material You）；預設開啟。 */
+    var useDynamicColor: Boolean
+        get() = sp.getBoolean("use_dynamic_color", true)
+        set(v) = sp.edit().putBoolean("use_dynamic_color", v).apply()
+
+    /** 未使用動態配色時的強調色；預設為藍色。 */
+    var accentColor: String
+        get() = sp.getString("accent_color", "blue") ?: "blue"
+        set(v) = sp.edit().putString("accent_color", v).apply()
 }
 
 /** 解析 "yyyy-MM-dd HH:mm" 或 "yyyy-MM-dd" 成 epoch millis；解析唔到回 null。 */

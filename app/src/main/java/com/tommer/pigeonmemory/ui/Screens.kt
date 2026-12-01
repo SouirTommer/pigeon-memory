@@ -11,6 +11,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -39,10 +40,12 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -52,6 +55,7 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Delete
@@ -75,6 +79,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -1619,7 +1625,16 @@ private fun isNotificationPermissionGranted(context: Context): Boolean =
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onOpenOnboarding: () -> Unit = {}) {
+fun SettingsScreen(
+    onBack: () -> Unit,
+    themeMode: String,
+    onThemeModeChange: (String) -> Unit,
+    useDynamicColor: Boolean,
+    onUseDynamicColorChange: (Boolean) -> Unit,
+    accentColor: String,
+    onAccentColorChange: (String) -> Unit,
+    onOpenOnboarding: () -> Unit = {}
+) {
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
     var watch by remember { mutableStateOf(prefs.screenshotWatch) }
@@ -1635,6 +1650,17 @@ fun SettingsScreen(onBack: () -> Unit, onOpenOnboarding: () -> Unit = {}) {
     var autoDeleteOnPickup by remember { mutableStateOf(prefs.autoDeleteOnPickup) }
     var showGuide by remember { mutableStateOf(false) }
     var showAnalysisLog by remember { mutableStateOf(false) }
+    var showAccentDialog by remember { mutableStateOf(false) }
+    var themeMenuExpanded by remember { mutableStateOf(false) }
+    val currentAccent = AccentOptions.firstOrNull { it.key == accentColor }
+        ?: AccentOptions.first()
+    val themeModeOptions = listOf(
+        "system" to "跟隨系統",
+        "light" to "淺色",
+        "dark" to "深色"
+    )
+    val currentThemeModeLabel = themeModeOptions.firstOrNull { it.first == themeMode }?.second
+        ?: "跟隨系統"
     val settingsScope = rememberCoroutineScope()
     val guideRotation by animateFloatAsState(
         targetValue = if (showGuide) 180f else 0f,
@@ -1672,6 +1698,76 @@ fun SettingsScreen(onBack: () -> Unit, onOpenOnboarding: () -> Unit = {}) {
 
     if (showAnalysisLog) {
         AnalysisLogDialog(onDismiss = { showAnalysisLog = false })
+    }
+
+    if (showAccentDialog) {
+        AlertDialog(
+            onDismissRequest = { showAccentDialog = false },
+            title = { Text("強調色") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    AccentOptions.chunked(4).forEach { rowOptions ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            rowOptions.forEach { option ->
+                                val selected = option.key == currentAccent.key
+                                Box(
+                                    modifier = Modifier
+                                        .size(52.dp)
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            onAccentColorChange(option.key)
+                                            onUseDynamicColorChange(false)
+                                            showAccentDialog = false
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(46.dp)
+                                            .border(
+                                                width = if (selected) 3.dp else 0.dp,
+                                                color = if (selected) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    Color.Transparent
+                                                },
+                                                shape = CircleShape
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .background(option.swatch, CircleShape)
+                                        )
+                                        if (selected) {
+                                            Icon(
+                                                Icons.Filled.Check,
+                                                contentDescription = option.name,
+                                                tint = if (option.key == "yellow" || option.key == "orange") {
+                                                    Color(0xFF3B2F00)
+                                                } else {
+                                                    Color.White
+                                                },
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAccentDialog = false }) {
+                    Text("取消")
+                }
+            }
+        )
     }
 
     Scaffold(
@@ -1923,6 +2019,102 @@ fun SettingsScreen(onBack: () -> Unit, onOpenOnboarding: () -> Unit = {}) {
                             val v = !autoDeleteOnPickup
                             autoDeleteOnPickup = v
                             prefs.autoDeleteOnPickup = v
+                        }
+                    )
+                }
+            }
+
+            // 主題
+            item {
+                SettingsSection("主題") {
+                    SettingsRow(
+                        icon = Icons.Filled.Palette,
+                        title = "強調色",
+                        supporting = "選擇一個顏色主題",
+                        onClick = { showAccentDialog = true },
+                        trailing = {
+                            Box(
+                                modifier = Modifier.size(32.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .border(
+                                            2.dp,
+                                            MaterialTheme.colorScheme.outline,
+                                            CircleShape
+                                        )
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .background(currentAccent.swatch, CircleShape)
+                                )
+                            }
+                        }
+                    )
+                    SettingsRow(
+                        icon = Icons.Filled.Brush,
+                        title = "Material You",
+                        supporting = "使用彩色介面",
+                        onClick = { onUseDynamicColorChange(!useDynamicColor) },
+                        trailing = {
+                            Switch(
+                                checked = useDynamicColor,
+                                onCheckedChange = onUseDynamicColorChange
+                            )
+                        }
+                    )
+                    SettingsRow(
+                        icon = Icons.Filled.DarkMode,
+                        title = "主題模式",
+                        onClick = { themeMenuExpanded = true },
+                        trailing = {
+                            Box {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .clickable { themeMenuExpanded = true }
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(
+                                            horizontal = 12.dp,
+                                            vertical = 8.dp
+                                        )
+                                    ) {
+                                        Text(
+                                            currentThemeModeLabel,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Icon(
+                                            Icons.Filled.ArrowDropDown,
+                                            contentDescription = "選擇主題模式",
+                                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                                DropdownMenu(
+                                    expanded = themeMenuExpanded,
+                                    onDismissRequest = { themeMenuExpanded = false }
+                                ) {
+                                    themeModeOptions.forEach { (key, label) ->
+                                        DropdownMenuItem(
+                                            text = { Text(label) },
+                                            onClick = {
+                                                themeMenuExpanded = false
+                                                onThemeModeChange(key)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
                         }
                     )
                 }

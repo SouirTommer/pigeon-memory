@@ -1,7 +1,6 @@
 package com.tommer.pigeonmemory.ui
 
 import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
@@ -108,18 +107,161 @@ private val SeedDark = darkColorScheme(
     onErrorContainer = Color(0xFFF9DEDC)
 )
 
+data class AccentOption(
+    val key: String,
+    val name: String,
+    val swatch: Color
+)
+
+val AccentOptions = listOf(
+    AccentOption("blue", "藍色", Color(0xFF2196F3)),
+    AccentOption("teal", "青色", Color(0xFF009688)),
+    AccentOption("green", "綠色", Color(0xFF4CAF50)),
+    AccentOption("purple", "紫色", Color(0xFF9C27B0)),
+    AccentOption("pink", "粉紅色", Color(0xFFE91E63)),
+    AccentOption("orange", "橙色", Color(0xFFFF9800)),
+    AccentOption("red", "紅色", Color(0xFFF44336)),
+    AccentOption("yellow", "黃色", Color(0xFFFBC02D))
+)
+
+/**
+ * 以指定強調色產生完整配色，只替換 primary、secondary、tertiary 三組顏色。
+ * surface、background、error 等顏色一律沿用種子配色。
+ */
+fun accentColorScheme(accentKey: String, dark: Boolean): ColorScheme {
+    val base = if (dark) SeedDark else SeedLight
+    fun tone(lightHex: Long, darkHex: Long): Color =
+        Color(if (dark) darkHex else lightHex)
+
+    return when (accentKey) {
+        "teal" -> base.copy(
+            primary = tone(0xFF00695C, 0xFF80D5C8),
+            onPrimary = tone(0xFFFFFFFF, 0xFF00372F),
+            primaryContainer = tone(0xFFB2DFDB, 0xFF004D40),
+            onPrimaryContainer = tone(0xFF00201A, 0xFFB2DFDB),
+            secondary = tone(0xFF4A6360, 0xFFB0CCCA),
+            onSecondary = tone(0xFFFFFFFF, 0xFF1B3532),
+            secondaryContainer = tone(0xFFCCE8E4, 0xFF324B49),
+            onSecondaryContainer = tone(0xFF051F1C, 0xFFCCE8E4),
+            tertiary = tone(0xFF456179, 0xFFAFC9E8),
+            onTertiary = tone(0xFFFFFFFF, 0xFF152F45),
+            tertiaryContainer = tone(0xFFD7E4FF, 0xFF2C4961),
+            onTertiaryContainer = tone(0xFF0A1C2E, 0xFFD7E4FF)
+        )
+        "green" -> base.copy(
+            primary = tone(0xFF2E6B2F, 0xFF8FD684),
+            onPrimary = tone(0xFFFFFFFF, 0xFF00390A),
+            primaryContainer = tone(0xFFB7F0A7, 0xFF18541E),
+            onPrimaryContainer = tone(0xFF062105, 0xFFB7F0A7),
+            secondary = tone(0xFF52634E, 0xFFB9CCB2),
+            onSecondary = tone(0xFFFFFFFF, 0xFF243422),
+            secondaryContainer = tone(0xFFD5E8D0, 0xFF3A4B37),
+            onSecondaryContainer = tone(0xFF101F0E, 0xFFD5E8D0),
+            tertiary = tone(0xFF38656A, 0xFFA0CED4),
+            onTertiary = tone(0xFFFFFFFF, 0xFF00363B),
+            tertiaryContainer = tone(0xFFBCEBF0, 0xFF1E4D52),
+            onTertiaryContainer = tone(0xFF001F23, 0xFFBCEBF0)
+        )
+        "purple" -> base.copy(
+            primary = tone(0xFF7450A5, 0xFFD9B9FF),
+            onPrimary = tone(0xFFFFFFFF, 0xFF2E0B52),
+            primaryContainer = tone(0xFFEEDBFF, 0xFF5B3785),
+            onPrimaryContainer = tone(0xFF25005A, 0xFFEEDBFF),
+            secondary = tone(0xFF645A70, 0xFFCEC2DB),
+            onSecondary = tone(0xFFFFFFFF, 0xFF332D3D),
+            secondaryContainer = tone(0xFFEADDF1, 0xFF4A4254),
+            onSecondaryContainer = tone(0xFF1F1727, 0xFFEADDF1),
+            tertiary = tone(0xFF7E5263, 0xFFEFB8CC),
+            onTertiary = tone(0xFFFFFFFF, 0xFF492535),
+            tertiaryContainer = tone(0xFFFFD8E7, 0xFF63384A),
+            onTertiaryContainer = tone(0xFF30101F, 0xFFFFD8E7)
+        )
+        "pink" -> base.copy(
+            primary = tone(0xFFAD3F72, 0xFFFFAFD0),
+            onPrimary = tone(0xFFFFFFFF, 0xFF4B0A2B),
+            primaryContainer = tone(0xFFFFD8E7, 0xFF7F294F),
+            onPrimaryContainer = tone(0xFF3E001F, 0xFFFFD8E7),
+            secondary = tone(0xFF74565F, 0xFFE3BDC5),
+            onSecondary = tone(0xFFFFFFFF, 0xFF2A1520),
+            secondaryContainer = tone(0xFFFCD9E2, 0xFF5B3F48),
+            onSecondaryContainer = tone(0xFF28141C, 0xFFFCD9E2),
+            tertiary = tone(0xFF7D563B, 0xFFF0BB98),
+            onTertiary = tone(0xFFFFFFFF, 0xFF4A2813),
+            tertiaryContainer = tone(0xFFFFDBC8, 0xFF653F2A),
+            onTertiaryContainer = tone(0xFF311302, 0xFFFFDBC8)
+        )
+        "orange" -> base.copy(
+            primary = tone(0xFF9A4A00, 0xFFFFB77A),
+            onPrimary = tone(0xFFFFFFFF, 0xFF431200),
+            primaryContainer = tone(0xFFFFDBC5, 0xFF713700),
+            onPrimaryContainer = tone(0xFF321200, 0xFFFFDBC5),
+            secondary = tone(0xFF765847, 0xFFE5BFA9),
+            onSecondary = tone(0xFFFFFFFF, 0xFF432B1B),
+            secondaryContainer = tone(0xFFFFDBC9, 0xFF5D402E),
+            onSecondaryContainer = tone(0xFF2C160B, 0xFFFFDBC9),
+            tertiary = tone(0xFF646031, 0xFFCFCA8A),
+            onTertiary = tone(0xFFFFFFFF, 0xFF333107),
+            tertiaryContainer = tone(0xFFECE6B0, 0xFF4B491B),
+            onTertiaryContainer = tone(0xFF1E1C00, 0xFFECE6B0)
+        )
+        "red" -> base.copy(
+            primary = tone(0xFFBA1A1A, 0xFFFFB4AB),
+            onPrimary = tone(0xFFFFFFFF, 0xFF690005),
+            primaryContainer = tone(0xFFFFDAD6, 0xFF93000A),
+            onPrimaryContainer = tone(0xFF410002, 0xFFFFDAD6),
+            secondary = tone(0xFF775653, 0xFFE7BDB8),
+            onSecondary = tone(0xFFFFFFFF, 0xFF442926),
+            secondaryContainer = tone(0xFFFFDAD6, 0xFF5D3F3C),
+            onSecondaryContainer = tone(0xFF2C1513, 0xFFFFDAD6),
+            tertiary = tone(0xFF715B2E, 0xFFE0C38D),
+            onTertiary = tone(0xFFFFFFFF, 0xFF402D00),
+            tertiaryContainer = tone(0xFFFDE1A6, 0xFF584419),
+            onTertiaryContainer = tone(0xFF261900, 0xFFFDE1A6)
+        )
+        "yellow" -> base.copy(
+            primary = tone(0xFF6D5E00, 0xFFE7C349),
+            onPrimary = tone(0xFFFFFFFF, 0xFF393000),
+            primaryContainer = tone(0xFFFFEA6B, 0xFF544600),
+            onPrimaryContainer = tone(0xFF221B00, 0xFFFFEA6B),
+            secondary = tone(0xFF665F3F, 0xFFD0C6A0),
+            onSecondary = tone(0xFFFFFFFF, 0xFF353015),
+            secondaryContainer = tone(0xFFEDE3B8, 0xFF4D462A),
+            onSecondaryContainer = tone(0xFF201C04, 0xFFEDE3B8),
+            tertiary = tone(0xFF43664F, 0xFFA9D0B3),
+            onTertiary = tone(0xFFFFFFFF, 0xFF113421),
+            tertiaryContainer = tone(0xFFC5ECCE, 0xFF2C4D37),
+            onTertiaryContainer = tone(0xFF002110, 0xFFC5ECCE)
+        )
+        else -> base.copy(
+            primary = tone(0xFF2F6DB3, 0xFF8FC3F2),
+            onPrimary = tone(0xFFFFFFFF, 0xFF06325E),
+            primaryContainer = tone(0xFFD8E9F8, 0xFF1D4E79),
+            onPrimaryContainer = tone(0xFF0A2C4E, 0xFFD8E9F8),
+            secondary = tone(0xFF5A6B7D, 0xFFB7C7D9),
+            onSecondary = tone(0xFFFFFFFF, 0xFF22303F),
+            secondaryContainer = tone(0xFFDCE4EC, 0xFF36475B),
+            onSecondaryContainer = tone(0xFF16232F, 0xFFDCE4EC),
+            tertiary = tone(0xFFB26A00, 0xFFFFC46B),
+            onTertiary = tone(0xFFFFFFFF, 0xFF3A2400),
+            tertiaryContainer = tone(0xFFFFE3B8, 0xFF6B4700),
+            onTertiaryContainer = tone(0xFF3A2400, 0xFFFFE3B8)
+        )
+    }
+}
+
 @Composable
 fun PigeonTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean,
+    useDynamicColor: Boolean,
+    accentColor: String,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
     val colorScheme: ColorScheme = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+        useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-        darkTheme -> SeedDark
-        else -> SeedLight
+        else -> accentColorScheme(accentColor, darkTheme)
     }
     MaterialExpressiveTheme(
         colorScheme = colorScheme,
