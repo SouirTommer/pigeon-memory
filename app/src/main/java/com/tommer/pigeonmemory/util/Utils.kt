@@ -97,14 +97,26 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putBoolean("onboarding_done", v).apply()
 }
 
-/** 解析 "yyyy-MM-dd HH:mm" 成 epoch millis；解析唔到回 null。 */
-fun parseEventTimeMillis(s: String): Long? = try {
-    SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).parse(s.trim())?.time
-} catch (e: Exception) { null }
+/** 解析 "yyyy-MM-dd HH:mm" 或 "yyyy-MM-dd" 成 epoch millis；解析唔到回 null。 */
+fun parseEventTimeMillis(s: String): Long? {
+    val value = s.trim()
+    val timed = try {
+        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).parse(value)?.time
+    } catch (e: Exception) { null }
+    if (timed != null) return timed
+    return try {
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(value)?.time
+    } catch (e: Exception) { null }
+}
 
 /** 由 entitiesJson 攞 eventTime 字串（冇就 null）。 */
 fun eventTimeOf(entitiesJson: String): String? = try {
     JSONObject(entitiesJson).optJSONArray("eventTime")?.optString(0)?.takeIf { it.isNotBlank() }
+} catch (e: Exception) { null }
+
+/** 由 entitiesJson 攞 eventEndTime 字串（冇就 null）。 */
+fun eventEndTimeOf(entitiesJson: String): String? = try {
+    JSONObject(entitiesJson).optJSONArray("eventEndTime")?.optString(0)?.takeIf { it.isNotBlank() }
 } catch (e: Exception) { null }
 
 /** 由 entitiesJson 攞 codes 陣列（取餐號／取件碼等）；冇就回空清單。 */
@@ -119,15 +131,25 @@ fun codesOf(entitiesJson: String): List<String> {
     }
 }
 
-/** 開日曆 App 預填新活動（用戶確認先入）。預設長度 1 小時。 */
-fun buildCalendarInsertIntent(title: String, beginMillis: Long, location: String?, description: String): Intent =
+/** 開日曆 App 預填新活動（用戶確認先入）。冇結束時間時預設長度 1 小時。 */
+fun buildCalendarInsertIntent(
+    title: String,
+    beginMillis: Long,
+    location: String?,
+    description: String,
+    endMillis: Long? = null,
+    allDay: Boolean = false
+): Intent =
     Intent(Intent.ACTION_INSERT)
         .setData(CalendarContract.Events.CONTENT_URI)
         .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, beginMillis)
-        .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, beginMillis + 3600_000L)
+        .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, endMillis ?: beginMillis + 3600_000L)
         .putExtra(CalendarContract.Events.TITLE, title)
         .putExtra(CalendarContract.Events.EVENT_LOCATION, location ?: "")
         .putExtra(CalendarContract.Events.DESCRIPTION, description)
+        .apply {
+            if (allDay) putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, true)
+        }
 
 /** 開 Google Maps 搜尋地址。 */
 fun buildMapsIntent(place: String): Intent =

@@ -45,7 +45,7 @@ object AnalysisParser {
         return """
         你係一個個人記憶整理助手。今日係 $today。用戶截咗一張圖（來源 App 係「$sourceLabel」），請直接閱讀圖片，整理成結構化記憶。只可以用圖片睇到嘅內容，唔准估、唔准用常識補完。
         用繁體中文回覆，只輸出一個 JSON 物件，唔好加解釋或 markdown：
-        {"title":"20字內標題，寫明主題＋關鍵品牌／店名（例：「11月30日優惠：7-11咖啡買一送一」）；不要用「內容整理」「貼文整理」「資訊整理」這類空泛字眼","summary":"• 逐點列重點，每點一行、直接寫內容不要前綴；summary 是一個字串用換行分隔，不要 JSON 陣列；寫明邊間店／品牌做咩（什麼優惠、到幾時），有換領期／完結日／截止日要寫；最多4點，第一點一句講完整件事（邊個／邊間＋做咩＋最重要數字或期限）；只寫明確寫出嘅事實，數字、金額、日期、代碼逐字照抄，看不清寧可不寫；不要抄 follow／DM／留言／推廣網站等宣傳句；不要重複標題、不要逐句引用原文，要自己概括；專有名詞（產品、食物、品牌、人名）逐字照抄，不准改寫或猜近似字；冇值得記嘅重點就留空字串","category":"$categoryInstruction","subcategory":"細分類（2-6字；看不出就空字串）","eventTime":"yyyy-MM-dd HH:mm（只限明確寫出嘅預約／活動／會議日期時間；優惠期、推廣活動、航班日期不算；冇明確日期時間就空字串，絕對不准用今日日期充數）","tags":["2-4個日後搵返用嘅關鍵字（品牌、型號、產品、地點、活動、店名）；不要分類名稱或「優惠」「價格」「比較」這類泛詞；沒有就空陣列"],"actionItems":["只放用戶本人要跟進嘅動作（例：「12月6日前用優惠碼買甜筒」「期限前付款」「回覆訊息」）；淨係日期加名詞不算；follow／DM／留言這類宣傳句不算；通常係空，冇就空陣列"],"entities":{"dates":[],"amounts":[],"places":[],"people":[],"phones":[],"codes":[]}}
+        {"title":"20字內標題，寫明主題＋關鍵品牌／店名（例：「11月30日優惠：7-11咖啡買一送一」）；不要用「內容整理」「貼文整理」「資訊整理」這類空泛字眼","summary":"• 逐點列重點，每點一行、直接寫內容不要前綴；summary 是一個字串用換行分隔，不要 JSON 陣列；寫明邊間店／品牌做咩（什麼優惠、到幾時），有換領期／完結日／截止日要寫；最多4點，第一點一句講完整件事（邊個／邊間＋做咩＋最重要數字或期限）；只寫明確寫出嘅事實，數字、金額、日期、代碼逐字照抄，看不清寧可不寫；不要抄 follow／DM／留言／推廣網站等宣傳句；不要重複標題、不要逐句引用原文，要自己概括；專有名詞（產品、食物、品牌、人名）逐字照抄，不准改寫或猜近似字；冇值得記嘅重點就留空字串","category":"$categoryInstruction","subcategory":"細分類（2-6字；看不出就空字串）","eventTime":"yyyy-MM-dd HH:mm（預約／活動／會議嘅開始日期時間；只有日期冇時間嘅全日活動就寫 yyyy-MM-dd；相對日期如今日、聽日、下星期X 要按今日日期換算成實際日期；優惠期、推廣活動、航班日期不算；冇明確日期就空字串，絕對不准充數）","eventEndTime":"yyyy-MM-dd HH:mm 或 yyyy-MM-dd（活動結束日期時間；冇明確結束就空字串；結束必須等於或遲過開始）","tags":["2-4個日後搵返用嘅關鍵字（品牌、型號、產品、地點、活動、店名）；不要分類名稱或「優惠」「價格」「比較」這類泛詞；沒有就空陣列"],"actionItems":["只放用戶本人要跟進嘅動作（例：「12月6日前用優惠碼買甜筒」「期限前付款」「回覆訊息」）；淨係日期加名詞不算；follow／DM／留言這類宣傳句不算；通常係空，冇就空陣列"],"entities":{"dates":[],"amounts":[],"places":[],"people":[],"phones":[],"codes":[]}}
         摘要＝一眼睇返重點；entities＝之後㩒嚟用（複製代碼、打電話、去地點、跟進日期、記金額）；actionItems＝用戶自己要做嘅嘢。唔符合用途唔好硬塞。
         鐵律：只寫圖片明確有嘅嘢；actionItems 同每個 entities 陣列多數係空，冇就留 []，唔准估、唔准推斷、唔准用常識補完，寧缺勿濫。
         dates 只放有跟進意義、有數字嘅日期（活動／到期／截止／優惠完結日）；有範圍只放完結／截止嗰個，唔放開始日；貼文／發佈日期、「聽日」「下星期」等相對詞唔放。
@@ -53,7 +53,7 @@ object AnalysisParser {
         places 只放實體地址／分店／場地名；品牌、網站、App 名（iHerB、Threads、7-11）、城市、國家、航線起訖地（香港、首爾）唔算。people 只放明確人名（帳號名、品牌名、縮寫如 BF 唔算）；phones 只放明確電話號碼。摘要提到某店／平台唔等於 places 有嘢。
         codes 只放明確標示為代碼嘅字串（附近有「碼」「編號」「code」「coupon」「promo」），逐字照抄，唔改寫、唔合併、唔漏；「訂單號碼」「訂單編號」「取餐號」「取餐碼」「取件碼」「取件號」旁邊嘅號碼都要放入並保留 #（「訂單號碼：#803」→ ["#803"]），但純追蹤／付款用、冇取餐／取件指示嘅長訂單編號唔好放。
         自我檢查：entities 每個值都要係原文真係出現過嘅字，唔係就刪；摘要同標題每個數字同名詞都要同原文一致，唔肯定就唔寫。
-        範例（只學格式，唔好抄內容）：「ABC茶餐廳平日午市套餐HK$48，憑碼 LUNCH10 再減HK$10，優惠至12月20日，地址：旺角彌敦道100號」→ {"title":"ABC茶餐廳午市套餐HK$48","summary":"• ABC茶餐廳平日午市套餐HK$48，用LUNCH10再減HK$10\n• 優惠至12月20日","category":"餐飲","subcategory":"茶餐廳","eventTime":"","tags":["ABC茶餐廳","午市套餐"],"actionItems":["12月20日前用LUNCH10吃午市套餐"],"entities":{"dates":["12月20日"],"amounts":["HK$48","HK$10"],"places":["旺角彌敦道100號"],"people":[],"phones":[],"codes":["LUNCH10"]}}
+        範例（只學格式，唔好抄內容）：「ABC茶餐廳平日午市套餐HK$48，憑碼 LUNCH10 再減HK$10，優惠至12月20日，地址：旺角彌敦道100號」→ {"title":"ABC茶餐廳午市套餐HK$48","summary":"• ABC茶餐廳平日午市套餐HK$48，用LUNCH10再減HK$10\n• 優惠至12月20日","category":"餐飲","subcategory":"茶餐廳","eventTime":"","eventEndTime":"","tags":["ABC茶餐廳","午市套餐"],"actionItems":["12月20日前用LUNCH10吃午市套餐"],"entities":{"dates":["12月20日"],"amounts":["HK$48","HK$10"],"places":["旺角彌敦道100號"],"people":[],"phones":[],"codes":["LUNCH10"]}}
         ${if (ocrText.isNotBlank()) "OCR 辨認文字（專有名詞、數字、代碼以這裡的字為準）：\n" + ocrText.take(1500) else ""}
         """.trimIndent()
     }
@@ -67,7 +67,7 @@ object AnalysisParser {
         val today = java.text.SimpleDateFormat("yyyy-MM-dd（EEEE）", java.util.Locale.CHINESE).format(java.util.Date())
         return """
         你係一個個人記憶整理助手。今日係 $today。用戶啱啱擷取咗一個畫面，來源 App 係「$sourceLabel」。請分析以下擷取文字，用繁體中文回覆，只輸出一個 JSON 物件，唔好加解釋或 markdown：
-        {"title":"20字內標題，寫明主題＋關鍵品牌／店名（例：「11月30日優惠：7-11咖啡買一送一」）；不要用「內容整理」「貼文整理」「資訊整理」這類空泛字眼","summary":"• 逐點列重點，每點一行、直接寫內容不要前綴；summary 是一個字串用換行分隔，不要 JSON 陣列；寫明邊間店／品牌做咩（什麼優惠、到幾時），有換領期／完結日／截止日要寫；最多4點，第一點一句講完整件事（邊個／邊間＋做咩＋最重要數字或期限）；只寫文字明確寫出嘅事實，數字、金額、日期、代碼逐字照抄，看不清寧可不寫；不要抄 follow／DM／留言／推廣網站等宣傳句；不要重複標題、不要逐句引用原文，要自己概括；專有名詞（產品、食物、品牌、人名）逐字照抄，不准改寫或猜近似字；冇值得記嘅重點就留空字串","category":"$categoryInstruction","subcategory":"細分類（2-6字；看不出就空字串）","eventTime":"yyyy-MM-dd HH:mm（只限明確寫出嘅預約／活動／會議日期時間；優惠期、推廣活動、航班日期不算；冇明確日期時間就空字串，絕對不准用今日日期充數）","tags":["2-4個日後搵返用嘅關鍵字（品牌、型號、產品、地點、活動、店名）；不要分類名稱或「優惠」「價格」「比較」這類泛詞；沒有就空陣列"],"actionItems":["只放用戶本人要跟進嘅動作（例：「12月6日前用優惠碼買甜筒」「期限前付款」「回覆訊息」）；淨係日期加名詞不算；follow／DM／留言這類宣傳句不算；通常係空，冇就空陣列"],"entities":{"dates":[],"amounts":[],"places":[],"people":[],"phones":[],"codes":[]}}
+        {"title":"20字內標題，寫明主題＋關鍵品牌／店名（例：「11月30日優惠：7-11咖啡買一送一」）；不要用「內容整理」「貼文整理」「資訊整理」這類空泛字眼","summary":"• 逐點列重點，每點一行、直接寫內容不要前綴；summary 是一個字串用換行分隔，不要 JSON 陣列；寫明邊間店／品牌做咩（什麼優惠、到幾時），有換領期／完結日／截止日要寫；最多4點，第一點一句講完整件事（邊個／邊間＋做咩＋最重要數字或期限）；只寫文字明確寫出嘅事實，數字、金額、日期、代碼逐字照抄，看不清寧可不寫；不要抄 follow／DM／留言／推廣網站等宣傳句；不要重複標題、不要逐句引用原文，要自己概括；專有名詞（產品、食物、品牌、人名）逐字照抄，不准改寫或猜近似字；冇值得記嘅重點就留空字串","category":"$categoryInstruction","subcategory":"細分類（2-6字；看不出就空字串）","eventTime":"yyyy-MM-dd HH:mm（預約／活動／會議嘅開始日期時間；只有日期冇時間嘅全日活動就寫 yyyy-MM-dd；相對日期如今日、聽日、下星期X 要按今日日期換算成實際日期；優惠期、推廣活動、航班日期不算；冇明確日期就空字串，絕對不准充數）","eventEndTime":"yyyy-MM-dd HH:mm 或 yyyy-MM-dd（活動結束日期時間；冇明確結束就空字串；結束必須等於或遲過開始）","tags":["2-4個日後搵返用嘅關鍵字（品牌、型號、產品、地點、活動、店名）；不要分類名稱或「優惠」「價格」「比較」這類泛詞；沒有就空陣列"],"actionItems":["只放用戶本人要跟進嘅動作（例：「12月6日前用優惠碼買甜筒」「期限前付款」「回覆訊息」）；淨係日期加名詞不算；follow／DM／留言這類宣傳句不算；通常係空，冇就空陣列"],"entities":{"dates":[],"amounts":[],"places":[],"people":[],"phones":[],"codes":[]}}
         摘要＝一眼睇返重點；entities＝之後㩒嚟用（複製代碼、打電話、去地點、跟進日期、記金額）；actionItems＝用戶自己要做嘅嘢。唔符合用途唔好硬塞。
         鐵律：只寫擷取文字明確有嘅嘢；actionItems 同每個 entities 陣列多數係空，冇就留 []，唔准估、唔准推斷、唔准用常識補完，寧缺勿濫。
         dates 只放有跟進意義、有數字嘅日期（活動／到期／截止／優惠完結日）；有範圍只放完結／截止嗰個，唔放開始日；貼文／發佈日期、「聽日」「下星期」等相對詞唔放。
@@ -75,7 +75,7 @@ object AnalysisParser {
         places 只放實體地址／分店／場地名；品牌、網站、App 名（iHerB、Threads、7-11）、城市、國家、航線起訖地（香港、首爾）唔算。people 只放明確人名（帳號名、品牌名、縮寫如 BF 唔算）；phones 只放明確電話號碼。摘要提到某店／平台唔等於 places 有嘢。
         codes 只放明確標示為代碼嘅字串（附近有「碼」「編號」「code」「coupon」「promo」），逐字照抄，唔改寫、唔合併、唔漏；「訂單號碼」「訂單編號」「取餐號」「取餐碼」「取件碼」「取件號」旁邊嘅號碼都要放入並保留 #（「訂單號碼：#803」→ ["#803"]），但純追蹤／付款用、冇取餐／取件指示嘅長訂單編號唔好放。
         自我檢查：entities 每個值都要係原文真係出現過嘅字，唔係就刪；摘要同標題每個數字同名詞都要同原文一致，唔肯定就唔寫。
-        範例（只學格式，唔好抄內容）：「ABC茶餐廳平日午市套餐HK$48，憑碼 LUNCH10 再減HK$10，優惠至12月20日，地址：旺角彌敦道100號」→ {"title":"ABC茶餐廳午市套餐HK$48","summary":"• ABC茶餐廳平日午市套餐HK$48，用LUNCH10再減HK$10\n• 優惠至12月20日","category":"餐飲","subcategory":"茶餐廳","eventTime":"","tags":["ABC茶餐廳","午市套餐"],"actionItems":["12月20日前用LUNCH10吃午市套餐"],"entities":{"dates":["12月20日"],"amounts":["HK$48","HK$10"],"places":["旺角彌敦道100號"],"people":[],"phones":[],"codes":["LUNCH10"]}}
+        範例（只學格式，唔好抄內容）：「ABC茶餐廳平日午市套餐HK$48，憑碼 LUNCH10 再減HK$10，優惠至12月20日，地址：旺角彌敦道100號」→ {"title":"ABC茶餐廳午市套餐HK$48","summary":"• ABC茶餐廳平日午市套餐HK$48，用LUNCH10再減HK$10\n• 優惠至12月20日","category":"餐飲","subcategory":"茶餐廳","eventTime":"","eventEndTime":"","tags":["ABC茶餐廳","午市套餐"],"actionItems":["12月20日前用LUNCH10吃午市套餐"],"entities":{"dates":["12月20日"],"amounts":["HK$48","HK$10"],"places":["旺角彌敦道100號"],"people":[],"phones":[],"codes":["LUNCH10"]}}
         擷取文字：
         $text
         """.trimIndent()
@@ -132,13 +132,44 @@ object AnalysisParser {
                 if (values.isNotEmpty()) entities[key] = values
             }
             val eventTime = obj.optString("eventTime", "").trim()
-            if (Regex("""\d{4}-\d{2}-\d{2} \d{2}:\d{2}""").matches(eventTime) && !eventTime.endsWith(" 00:00")) {
-                // 00:00 多數係 AI 用今日日期充數；過去日期都唔收
-                val eventMillis = try {
-                    java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).parse(eventTime)?.time
-                } catch (e: Exception) { null }
-                if (eventMillis != null && eventMillis >= System.currentTimeMillis() - 24 * 3600 * 1000L) {
-                    entities["eventTime"] = listOf(eventTime)
+            val now = System.currentTimeMillis()
+            val startOfToday = java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }.timeInMillis
+
+            /** 回傳用於比較嘅 millis；純日期結束會視為當日 23:59。 */
+            fun eventValueMillis(value: String, dateOnlyEndOfDay: Boolean): Long? {
+                return when {
+                    Regex("""\d{4}-\d{2}-\d{2} \d{2}:\d{2}""").matches(value) &&
+                        !value.endsWith(" 00:00") -> {
+                        // 00:00 多數係 AI 用今日日期充數；過去日期都唔收
+                        val millis = try {
+                            java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).parse(value)?.time
+                        } catch (e: Exception) { null }
+                        if (millis != null && millis >= now - 24 * 3600 * 1000L) millis else null
+                    }
+                    Regex("""\d{4}-\d{2}-\d{2}""").matches(value) -> {
+                        val millis = try {
+                            java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(value)?.time
+                        } catch (e: Exception) { null }
+                        if (millis != null && millis >= startOfToday) {
+                            if (dateOnlyEndOfDay) millis + 24 * 3600 * 1000L - 1000L else millis
+                        } else null
+                    }
+                    else -> null
+                }
+            }
+
+            val eventStartMillis = eventValueMillis(eventTime, dateOnlyEndOfDay = false)
+            if (eventStartMillis != null) {
+                entities["eventTime"] = listOf(eventTime)
+                val eventEndTime = obj.optString("eventEndTime", "").trim()
+                val eventEndMillis = eventValueMillis(eventEndTime, dateOnlyEndOfDay = true)
+                if (eventEndMillis != null && eventEndMillis >= eventStartMillis) {
+                    entities["eventEndTime"] = listOf(eventEndTime)
                 }
             }
             // 分類動態生成：接受 AI 作嘅新分類名（短名先收），空白／過長就歸「其他」

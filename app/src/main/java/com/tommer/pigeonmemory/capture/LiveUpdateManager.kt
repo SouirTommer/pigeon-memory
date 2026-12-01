@@ -119,7 +119,8 @@ object LiveUpdateManager {
     /** 分析完成且偵測到行事曆活動：附「加入行事曆」掣；唔會自動收起，會一直顯示到用戶撳掣或者劃走為止。 */
     fun showDoneWithEvent(
         context: Context, itemId: Long, category: String,
-        eventTitle: String, eventMillis: Long, eventLocation: String?, description: String
+        eventTitle: String, eventMillis: Long, eventLocation: String?, description: String,
+        eventEndMillis: Long? = null, eventAllDay: Boolean = false
     ) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(
@@ -135,7 +136,10 @@ object LiveUpdateManager {
         )
         val calendarPi = PendingIntent.getActivity(
             context, itemId.toInt() + 7_000_000,
-            buildCalendarInsertIntent(eventTitle, eventMillis, eventLocation, description),
+            buildCalendarInsertIntent(
+                eventTitle, eventMillis, eventLocation, description,
+                endMillis = eventEndMillis, allDay = eventAllDay
+            ),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val dismissDoneIntent = Intent(context, CaptureActionReceiver::class.java).apply {

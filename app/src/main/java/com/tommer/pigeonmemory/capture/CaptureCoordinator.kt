@@ -14,6 +14,7 @@ import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.OcrUtil
 import com.tommer.pigeonmemory.util.Prefs
+import com.tommer.pigeonmemory.util.eventEndTimeOf
 import com.tommer.pigeonmemory.util.eventTimeOf
 import com.tommer.pigeonmemory.util.parseEventTimeMillis
 import kotlinx.coroutines.CancellationException
@@ -286,7 +287,12 @@ object CaptureCoordinator {
             val location = try {
                 org.json.JSONObject(item.entitiesJson).optJSONArray("places")?.optString(0)?.takeIf { it.isNotBlank() }
             } catch (e: Exception) { null }
-            LiveUpdateManager.showDoneWithEvent(context, itemId, category, item.title, millis, location, item.summary)
+            val endMillis = eventEndTimeOf(item.entitiesJson)?.let { parseEventTimeMillis(it) }
+            val allDay = eventTimeOf(item.entitiesJson)?.length == 10
+            LiveUpdateManager.showDoneWithEvent(
+                context, itemId, category, item.title, millis, location, item.summary,
+                eventEndMillis = endMillis, eventAllDay = allDay
+            )
         } else {
             LiveUpdateManager.showDone(context, itemId, category)
         }

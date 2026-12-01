@@ -151,6 +151,7 @@ import com.tommer.pigeonmemory.util.Prefs
 import com.tommer.pigeonmemory.util.codesOf
 import com.tommer.pigeonmemory.util.buildCalendarInsertIntent
 import com.tommer.pigeonmemory.util.buildMapsIntent
+import com.tommer.pigeonmemory.util.eventEndTimeOf
 import com.tommer.pigeonmemory.util.eventTimeOf
 import com.tommer.pigeonmemory.util.parseEventTimeMillis
 import kotlinx.coroutines.Dispatchers
@@ -573,7 +574,14 @@ fun HomeScreen(
                                     val place = try {
                                         JSONObject(item.entitiesJson).optJSONArray("places")?.optString(0)?.takeIf { it.isNotBlank() }
                                     } catch (e: Exception) { null }
-                                    context.startActivity(buildCalendarInsertIntent(item.title, millis, place, item.summary))
+                                    val endMillis = eventEndTimeOf(item.entitiesJson)?.let { parseEventTimeMillis(it) }
+                                    val allDay = eventTimeOf(item.entitiesJson)?.length == 10
+                                    context.startActivity(
+                                        buildCalendarInsertIntent(
+                                            item.title, millis, place, item.summary,
+                                            endMillis = endMillis, allDay = allDay
+                                        )
+                                    )
                                     vm.markCalendarAdded(item.id)
                                 }) { Text("新增") }
                             }
@@ -1025,7 +1033,10 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val headerEventMillis = eventTimeOf(current.entitiesJson)?.let { parseEventTimeMillis(it) }
+                        val headerEventTime = eventTimeOf(current.entitiesJson)
+                        val headerEventMillis = headerEventTime?.let { parseEventTimeMillis(it) }
+                        val headerEventEndMillis = eventEndTimeOf(current.entitiesJson)?.let { parseEventTimeMillis(it) }
+                        val headerEventAllDay = headerEventTime?.length == 10
                         if (headerEventMillis != null) {
                             item {
                                 SuggestionChip(
@@ -1033,7 +1044,12 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                                         val place = try {
                                             JSONObject(current.entitiesJson).optJSONArray("places")?.optString(0)?.takeIf { it.isNotBlank() }
                                         } catch (e: Exception) { null }
-                                        context.startActivity(buildCalendarInsertIntent(current.title, headerEventMillis, place, current.summary))
+                                        context.startActivity(
+                                            buildCalendarInsertIntent(
+                                                current.title, headerEventMillis, place, current.summary,
+                                                endMillis = headerEventEndMillis, allDay = headerEventAllDay
+                                            )
+                                        )
                                         val prefs = Prefs(context)
                                         prefs.calendarAddedIds = prefs.calendarAddedIds + current.id
                                     },
@@ -1178,40 +1194,74 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                     }
                 }
             }
-            val eventMillis = eventTimeOf(current.entitiesJson)?.let { parseEventTimeMillis(it) }
+            val eventTime = eventTimeOf(current.entitiesJson)
+            val eventMillis = eventTime?.let { parseEventTimeMillis(it) }
+            val eventEndTime = eventEndTimeOf(current.entitiesJson)
+            val eventEndMillis = eventEndTime?.let { parseEventTimeMillis(it) }
+            val eventAllDay = eventTime?.length == 10
+            val eventRangeText = run {
+                fun formatEventValue(value: String): String? =
+                    parseEventTimeMillis(value)?.let { millis ->
+                        val pattern = if (value.length == 10) "M月d日" else "M月d日 HH:mm"
+                        SimpleDateFormat(pattern, Locale.CHINESE).format(Date(millis))
+                    }
+                val startText = eventTime?.let { formatEventValue(it) }
+                val endText = eventEndTime?.let { formatEventValue(it) }
+                if (startText == null) null
+                else "活動時間：" + startText + (endText?.let { " – $it" } ?: "")
+            }
             if (eventMillis != null) {
                 item {
-                    FilledTonalButton(
-                        onClick = {
-                            val place = try {
-                                JSONObject(current.entitiesJson).optJSONArray("places")?.optString(0)?.takeIf { it.isNotBlank() }
-                            } catch (e: Exception) { null }
-                            context.startActivity(buildCalendarInsertIntent(current.title, eventMillis, place, current.summary))
-                            val prefs = Prefs(context)
-                            prefs.calendarAddedIds = prefs.calendarAddedIds + current.id
-                        },
-                        modifier = Modifier.fillMaxWidth()
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Filled.DateRange, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("加入行事曆")
+                        if (eventRangeText != null) {
+                            Text(
+                                eventRangeText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                val place = try {
+                                    JSONObject(current.entitiesJson).optJSONArray("places")?.optString(0)?.takeIf { it.isNotBlank() }
+                                } catch (e: Exception) { null }
+                                context.startActivity(
+                                    buildCalendarInsertIntent(
+                                        current.title, eventMillis, place, current.summary,
+                                        endMillis = eventEndMillis, allDay = eventAllDay
+                                    )
+                                )
+                                val prefs = Prefs(context)
+                                prefs.calendarAddedIds = prefs.calendarAddedIds + current.id
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Filled.DateRange, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("加入行事曆")
+                        }
                     }
                 }
             }
             if (current.actionItems().isNotEmpty()) {
                 item {
                     SectionCard(title = "跟進事項") {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            current.actionItems().forEach { action ->
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        Icons.Outlined.CheckCircle,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(action, style = MaterialTheme.typography.bodyMedium)
+                        SelectionContainer {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                current.actionItems().forEach { action ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            Icons.Outlined.CheckCircle,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(action, style = MaterialTheme.typography.bodyMedium)
+                                    }
                                 }
                             }
                         }
