@@ -200,7 +200,7 @@ fun HomeScreen(
     val items by vm.items.collectAsStateWithLifecycle()
     val allItems by vm.allItems.collectAsStateWithLifecycle()
     val isLoading by vm.isLoading.collectAsStateWithLifecycle()
-    val pendingEvents by vm.pendingEvents.collectAsStateWithLifecycle()
+
     val query by vm.query.collectAsStateWithLifecycle()
     val category by vm.category.collectAsStateWithLifecycle()
     val subcategory by vm.subcategory.collectAsStateWithLifecycle()
@@ -539,58 +539,7 @@ fun HomeScreen(
                 }
             }
 
-            // 行事曆活動待辦事項：由 ViewModel 喺背景計算，呢度只負責顯示
-            if (pendingEvents.isNotEmpty()) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text("行事曆活動待辦事項", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    pendingEvents.forEach { event ->
-                        val item = event.item
-                        val millis = event.millis
-                        Surface(
-                            shape = MaterialTheme.shapes.large,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(16.dp)
-                            ) {
-                                Box(
-                                    Modifier.width(4.dp).height(40.dp)
-                                        .clip(RoundedCornerShape(2.dp))
-                                        .background(MaterialTheme.colorScheme.primary)
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(item.title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                                    Text(
-                                        "行事曆活動·" + java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.US).format(java.util.Date(millis)),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Button(onClick = {
-                                    val place = try {
-                                        JSONObject(item.entitiesJson).optJSONArray("places")?.optString(0)?.takeIf { it.isNotBlank() }
-                                    } catch (e: Exception) { null }
-                                    val endMillis = eventEndTimeOf(item.entitiesJson)?.let { parseEventTimeMillis(it) }
-                                    val allDay = eventTimeOf(item.entitiesJson)?.length == 10
-                                    context.startActivity(
-                                        buildCalendarInsertIntent(
-                                            item.title, millis, place, item.summary,
-                                            endMillis = endMillis, allDay = allDay
-                                        )
-                                    )
-                                    vm.markCalendarAdded(item.id)
-                                }) { Text("新增") }
-                            }
-                        }
-                    }
-                }
-            }
+
             if (isLoading && items.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
