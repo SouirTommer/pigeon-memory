@@ -14,9 +14,6 @@ import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.OcrUtil
 import com.tommer.pigeonmemory.util.Prefs
-import com.tommer.pigeonmemory.util.eventEndTimeOf
-import com.tommer.pigeonmemory.util.eventTimeOf
-import com.tommer.pigeonmemory.util.parseEventTimeMillis
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -279,23 +276,9 @@ object CaptureCoordinator {
      * 就出常駐 Live Update 顯示個碼，直到用戶撳「完成」為止。
      * 由 analyzePending 同 cleanupStale 共用，所以係 internal。
      */
-    /** 分析完成通知：有抽到行事曆活動時間就附「加入行事曆」掣，冇就普通完成通知。 */
-    private suspend fun maybeShowDone(context: Context, app: PigeonApp, itemId: Long, category: String) {
-        val item = app.repository.getById(itemId)
-        val millis = item?.let { eventTimeOf(it.entitiesJson) }?.let { parseEventTimeMillis(it) }
-        if (item != null && millis != null) {
-            val location = try {
-                org.json.JSONObject(item.entitiesJson).optJSONArray("places")?.optString(0)?.takeIf { it.isNotBlank() }
-            } catch (e: Exception) { null }
-            val endMillis = eventEndTimeOf(item.entitiesJson)?.let { parseEventTimeMillis(it) }
-            val allDay = eventTimeOf(item.entitiesJson)?.length == 10
-            LiveUpdateManager.showDoneWithEvent(
-                context, itemId, category, item.title, millis, location, item.summary,
-                eventEndMillis = endMillis, eventAllDay = allDay
-            )
-        } else {
-            LiveUpdateManager.showDone(context, itemId, category)
-        }
+    /** 分析完成通知：一律用普通完成通知（查看＋關閉）。 */
+    private fun maybeShowDone(context: Context, itemId: Long, category: String) {
+        LiveUpdateManager.showDone(context, itemId, category)
     }
 
     /** 回傳 true = 已出取餐／取件碼卡。 */
@@ -336,13 +319,13 @@ object CaptureCoordinator {
 
     /**
      * 分析完成後只出一張卡：有取餐／取件碼就出碼卡，「已存入」通知唔出（避免兩張卡疊住）；
-     * 冇碼先出「已存入」（有行事曆活動就附「加入行事曆」掣）。
+     * 冇碼先出「已存入」（查看＋關閉）。
      */
     private suspend fun showCompletionNotification(
         context: Context, app: PigeonApp, itemId: Long, category: String
     ) {
         if (maybeShowPickupCode(context, app, itemId)) return
-        maybeShowDone(context, app, itemId, category)
+        maybeShowDone(context, itemId, category)
     }
 
     private suspend fun applyResult(

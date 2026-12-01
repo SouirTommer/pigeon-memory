@@ -11,7 +11,6 @@ import android.os.Build
 import android.util.Log
 import com.tommer.pigeonmemory.MainActivity
 import com.tommer.pigeonmemory.util.Prefs
-import com.tommer.pigeonmemory.util.buildCalendarInsertIntent
 
 /**
  * Android 16 Live Updates（即時活動）支援：
@@ -114,73 +113,6 @@ object LiveUpdateManager {
             notifId = NOTIF_ID_DONE, styled = true)
         // 收起分析中（3000）通知，避免兩張卡同時存在
         context.getSystemService(NotificationManager::class.java)?.cancel(NOTIF_ID)
-    }
-
-    /** 分析完成且偵測到行事曆活動：附「加入行事曆」掣；唔會自動收起，會一直顯示到用戶撳掣或者劃走為止。 */
-    fun showDoneWithEvent(
-        context: Context, itemId: Long, category: String,
-        eventTitle: String, eventMillis: Long, eventLocation: String?, description: String,
-        eventEndMillis: Long? = null, eventAllDay: Boolean = false
-    ) {
-        val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "分析進度", NotificationManager.IMPORTANCE_DEFAULT)
-        )
-        val openPi = PendingIntent.getActivity(
-            context, itemId.toInt() + 6_000_000,
-            Intent(context, MainActivity::class.java).apply {
-                action = MainActivity.ACTION_OPEN_DETAIL
-                putExtra(MainActivity.EXTRA_ITEM_ID, itemId)
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val calendarPi = PendingIntent.getActivity(
-            context, itemId.toInt() + 7_000_000,
-            buildCalendarInsertIntent(
-                eventTitle, eventMillis, eventLocation, description,
-                endMillis = eventEndMillis, allDay = eventAllDay
-            ),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val dismissDoneIntent = Intent(context, CaptureActionReceiver::class.java).apply {
-            action = CaptureActionReceiver.ACTION_DISMISS_DONE
-            putExtra(CaptureActionReceiver.EXTRA_ITEM_ID, itemId)
-        }
-        val dismissDonePi = PendingIntent.getBroadcast(
-            context, itemId.toInt() + 9_000_000, dismissDoneIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val builder = Notification.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_menu_camera)
-            .setContentTitle("已存入鴿子記憶倉")
-            .setContentText("分類：$category · 偵測到行事曆活動")
-            .setContentIntent(openPi)
-            .setOngoing(true)
-            .setAutoCancel(false)
-            .addAction(
-                Notification.Action.Builder(
-                    null as android.graphics.drawable.Icon?,
-                    "查看", openPi
-                ).build()
-            )
-            .addAction(
-                Notification.Action.Builder(
-                    null as android.graphics.drawable.Icon?,
-                    "加入行事曆", calendarPi
-                ).build()
-            )
-            .addAction(
-                Notification.Action.Builder(
-                    null as android.graphics.drawable.Icon?,
-                    "關閉", dismissDonePi
-                ).build()
-            )
-        applyLiveUpdateStyle(builder, 100, "已存入")
-        try {
-            nm.notify(NOTIF_ID_DONE, builder.build())
-        } catch (e: Exception) { /* 未授權通知權限就跳過 */ }
-        // 收起分析中（3000）通知，避免兩張卡同時存在
-        nm.cancel(NOTIF_ID)
     }
 
     /**

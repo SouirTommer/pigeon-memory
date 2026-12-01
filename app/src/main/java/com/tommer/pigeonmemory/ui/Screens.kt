@@ -1465,7 +1465,7 @@ private fun parseEntities(json: String): List<Pair<String, List<String>>> {
     return try {
         val obj = JSONObject(json)
         val labels = mapOf(
-            "codes" to "代碼", "dates" to "日期", "eventTime" to "活動時間", "amounts" to "金額", "places" to "地點", "people" to "人物", "phones" to "電話", "urls" to "連結"
+            "codes" to "代碼", "dates" to "日期", "eventTime" to "活動時間", "places" to "地點", "people" to "人物", "phones" to "電話", "urls" to "連結"
         )
         labels.entries.mapNotNull { (key, label) ->
             val arr = obj.optJSONArray(key) ?: return@mapNotNull null
