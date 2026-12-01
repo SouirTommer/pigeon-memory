@@ -37,18 +37,17 @@ class ScreenshotJobService : JobService() {
             } catch (e: Exception) { /* 權限未授予就等下次 */ }
             val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
             val component = ComponentName(context, ScreenshotJobService::class.java)
-            val info = JobInfo.Builder(JOB_ID, component)
-                .addTriggerContentUri(
-                    JobInfo.TriggerContentUri(
-                        MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                        JobInfo.TriggerContentUri.FLAG_NOTIFY_FOR_DESCENDANTS
-                    )
-                )
-                .setTriggerContentUpdateDelay(0L)
-                .setTriggerContentMaxDelay(2000L)
-                .setPersisted(true)
-                .build()
             try {
+                val info = JobInfo.Builder(JOB_ID, component)
+                    .addTriggerContentUri(
+                        JobInfo.TriggerContentUri(
+                            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                            JobInfo.TriggerContentUri.FLAG_NOTIFY_FOR_DESCENDANTS
+                        )
+                    )
+                    .setTriggerContentUpdateDelay(0L)
+                    .setTriggerContentMaxDelay(2000L)
+                    .build()
                 scheduler.schedule(info)
             } catch (e: Exception) {
                 // 排程失敗唔好 crash
