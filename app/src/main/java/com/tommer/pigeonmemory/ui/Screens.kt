@@ -892,7 +892,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             LargeTopAppBar(
-                title = { Text(item?.title ?: "", maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                title = { Text(item?.title ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 scrollBehavior = scrollBehavior,
                 colors = TopAppBarDefaults.largeTopAppBarColors(),
                 navigationIcon = {
