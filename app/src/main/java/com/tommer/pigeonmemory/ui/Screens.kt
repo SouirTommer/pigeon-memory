@@ -896,6 +896,15 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                 },
                 actions = {
                     item?.let { current ->
+                        IconButton(
+                            onClick = { vm.reanalyze(current) },
+                            enabled = current.status != "analyzing"
+                        ) {
+                            Icon(Icons.Filled.Refresh, contentDescription = "重新分析")
+                        }
+                        IconButton(onClick = { shareItem(context, current) }) {
+                            Icon(Icons.Filled.Share, contentDescription = "分享")
+                        }
                         IconButton(onClick = { showDeleteDialog = true }) {
                             Icon(
                                 Icons.Filled.Delete,
@@ -956,6 +965,19 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
         val entities = parseEntities(current.entitiesJson)
         val codes = codesOf(current.entitiesJson)
         val otherEntities = entities.filter { it.first != "代碼" }
+
+        if (current.status == "analyzing") {
+            Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    CircularProgressIndicator()
+                    Text("AI 分析中…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            return@Scaffold
+        }
 
         LazyColumn(
             modifier = Modifier.padding(padding).fillMaxSize().padding(horizontal = 16.dp),
@@ -1267,38 +1289,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                     }
                 }
             }
-            item {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    FilledTonalButton(
-                        onClick = { vm.reanalyze(current) },
-                        enabled = current.status != "analyzing",
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            Icons.Filled.Refresh,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text("重新分析")
-                    }
-                    OutlinedButton(
-                        onClick = { shareItem(context, current) },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            Icons.Filled.Share,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text("分享")
-                    }
-                }
-            }
+
             item {
                 SectionCard(title = "附註") {
                     var noteText by remember(current.id) { mutableStateOf(current.note) }
