@@ -32,20 +32,28 @@ object LiveUpdateManager {
     /** 分析完成「已存入」獨立通知（唔係 Live Update，冇進度條）。 */
     private const val NOTIF_ID_DONE = 3001
 
+    /** 待分析提示專用 channel：高重要性，通知會以 heads-up 橫幅彈出，「分析／取消」掣即刻見到。 */
+    private const val PENDING_CHANNEL_ID = "pending_alert"
+
+    /** 目前顯示緊嘅待分析項目：逾時收起只可以收返自己嗰則，避免收錯新擷取嘅通知。 */
+    @Volatile
+    private var pendingItemId: Long = -1L
+
     /** 取餐碼／取件碼專用：常駐到用戶撳「完成」為止，同分析流程分開唔會互相覆蓋。 */
     private const val NOTIF_ID_CODE = 3100
 
     /**
-     * 擷取完成、等用戶決定：Live Update／通知顯示「分析」同「取消」掣。
+     * 擷取完成、等用戶決定：用高重要性 channel 以 heads-up 橫幅顯示「分析」同「取消」掣。
      * 撳「分析」（或撳通知本身）喺背景做分析入庫，唔開 App；
-     * 撳「取消」或者劃走通知會刪走呢則擷取（只刪 App 內部待分析副本，相簿原圖唔受影響）；
-     * 3 秒內冇撳任何掣就只係收起通知，pending 記錄保留（之後由 24 小時清理／下次擷取覆蓋處理）。
+     * 只有撳「取消」先會刪走呢則擷取（只刪 App 內部待分析副本，相簿原圖唔受影響）；
+     * 劃走通知或 3 秒內冇撳任何掣只係收起通知，pending 記錄保留（之後由 24 小時清理／下次擷取覆蓋處理）。
      */
     fun showPending(context: Context, itemId: Long, sourceLabel: String) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "分析進度", NotificationManager.IMPORTANCE_DEFAULT)
+            NotificationChannel(PENDING_CHANNEL_ID, "待分析提示", NotificationManager.IMPORTANCE_HIGH)
         )
+        pendingItemId = itemId
         val analyzeIntent = Intent(context, CaptureActionReceiver::class.java).apply {
             action = CaptureActionReceiver.ACTION_ANALYZE
             putExtra(CaptureActionReceiver.EXTRA_ITEM_ID, itemId)
@@ -71,7 +79,7 @@ object LiveUpdateManager {
             context, itemId.toInt() + 8_000_000, dismissIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val builder = Notification.Builder(context, CHANNEL_ID)
+        val builder = Notification.Builder(context, PENDING_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .setContentTitle("已擷取畫面")
             .setContentText(
@@ -79,10 +87,9 @@ object LiveUpdateManager {
                 else "點按「分析」加入記憶倉"
             )
             .setContentIntent(analyzePi)
-            .setDeleteIntent(discardPi)
-            .setOngoing(true)
+            .setDeleteIntent(dismissPi)
+            .setOngoing(false)
             .setAutoCancel(false)
-            .setTimeoutAfter(3_000)
             .addAction(
                 Notification.Action.Builder(
                     null as android.graphics.drawable.Icon?,
@@ -95,13 +102,16 @@ object LiveUpdateManager {
                     "取消", discardPi
                 ).build()
             )
-        applyLiveUpdateStyle(builder, 0, "待分析")
         try {
             nm.notify(NOTIF_ID, builder.build())
         } catch (e: SecurityException) { /* 未授權通知權限就跳過 */ }
         // 3 秒內冇撳分析／取消就只收起通知（唔刪 pending 記錄），記錄留返俾 24 小時清理／下次擷取覆蓋
+        // 只收自己嗰則：期間有新擷取（pendingItemId 已變）就唔好收錯人
         Handler(Looper.getMainLooper()).postDelayed({
-            try { dismissPi.send() } catch (e: Exception) { /* ignore */ }
+            if (pendingItemId == itemId) {
+                pendingItemId = -1L
+                try { nm.cancel(NOTIF_ID) } catch (e: Exception) { /* ignore */ }
+            }
         }, 3_000)
     }
 

@@ -12,8 +12,10 @@ import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.SamplerConfig
 import com.tommer.pigeonmemory.util.Prefs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.timeout
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
@@ -311,7 +313,8 @@ object MediaPipeAnalyzer {
 
             Log.d(TAG, "Analyze start (bitmap=${bitmap != null})")
             val response = withTimeoutOrNull(300_000L) {
-                if (!lock.tryLock(10, TimeUnit.SECONDS)) {
+                Log.d(TAG, "Waiting for engine lock")
+                if (!lock.tryLock(180, TimeUnit.SECONDS)) {
                     Log.w(TAG, "Engine busy, skipping local model")
                     return@withTimeoutOrNull null
                 }
@@ -324,23 +327,27 @@ object MediaPipeAnalyzer {
                         val accumulated = StringBuilder()
                         var lastPercent = 0
                         var firstTokenLogged = false
-                        conversation.sendMessageAsync(contents).collect { chunk ->
-                            val text = chunk.contents.contents
-                                .filterIsInstance<Content.Text>()
-                                .joinToString("") { it.text }
-                            if (text.isNotEmpty()) {
-                                if (!firstTokenLogged) {
-                                    firstTokenLogged = true
-                                    Log.d(TAG, "First token")
-                                }
-                                accumulated.append(text)
-                                val percent = minOf(95, 15 + (accumulated.length * 80 / 800))
-                                if (percent - lastPercent >= 5) {
-                                    lastPercent = percent
-                                    onProgress(percent)
+                        // 60 秒冇新 chunk 就當卡死：timeout 會取消呢個 flow，繼而中止生成，回傳 null 交返本地規則兜底
+                        conversation.sendMessageAsync(contents)
+                            .timeout(60_000L)
+                            .collect { chunk ->
+                                val text = chunk.contents.contents
+                                    .filterIsInstance<Content.Text>()
+                                    .joinToString("") { it.text }
+                                if (text.isNotEmpty()) {
+                                    if (!firstTokenLogged) {
+                                        firstTokenLogged = true
+                                        Log.d(TAG, "First token")
+                                    }
+                                    accumulated.append(text)
+                                    val percent = minOf(95, 15 + (accumulated.length * 80 / 800))
+                                    if (percent - lastPercent >= 5) {
+                                        lastPercent = percent
+                                        Log.d(TAG, "Progress $percent% len=${accumulated.length}")
+                                        onProgress(percent)
+                                    }
                                 }
                             }
-                        }
                         Log.d(TAG, "sendMessageAsync finished")
                         accumulated.toString()
                     }
@@ -360,6 +367,11 @@ object MediaPipeAnalyzer {
             val parsed = AnalysisParser.parse(response)
             Log.d(TAG, "Parse result: ${parsed?.title ?: "null"}")
             parsed
+        } catch (t: TimeoutCancellationException) {
+            // 生成中途卡住（60 秒冇 chunk）：放棄呢個引擎實例，回傳 null 交返本地規則兜底
+            Log.w(TAG, "Generation stalled (no chunk for 60s); aborting and poisoning engine")
+            enginePoisoned = true
+            null
         } catch (t: Throwable) {
             Log.e(TAG, "LiteRT-LM analyze failed", t)
             null

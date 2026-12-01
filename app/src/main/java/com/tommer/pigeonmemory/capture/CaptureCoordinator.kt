@@ -14,8 +14,10 @@ import com.tommer.pigeonmemory.util.OcrUtil
 import com.tommer.pigeonmemory.util.Prefs
 import com.tommer.pigeonmemory.util.eventTimeOf
 import com.tommer.pigeonmemory.util.parseEventTimeMillis
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -127,6 +129,9 @@ object CaptureCoordinator {
                 applyResult(app, itemId, ocrText, result, "local")
                 showCompletionNotification(context, app, itemId, result.category)
             }
+        } catch (e: CancellationException) {
+            // 被取消（例如前景服務停止）：收好通知之後照樣拋返出去
+            throw e
         } catch (e: Exception) {
             // 分析出錯就用本地規則兜底，唔好卡住 analyzing
             try {
@@ -136,10 +141,19 @@ object CaptureCoordinator {
             } catch (_: Exception) {
                 LiveUpdateManager.finish(context, itemId)
             }
+        } finally {
+            // 任何離場路徑（包括取消）：只要未入庫（status 未變 "done"）就收起進度通知，避免孤兒通知
+            withContext(NonCancellable) {
+                try {
+                    if (app.repository.getById(itemId)?.status != "done") {
+                        LiveUpdateManager.finish(context, itemId)
+                    }
+                } catch (_: Exception) { /* 收通知失敗唔影響分析流程 */ }
+            }
         }
     }
 
-    /** 清理：超過 24 小時未撳分析嘅 pending 刪走；卡住 analyzing 超過 30 分鐘用本地規則補完。 */
+    /** 清理：超過 24 小時未撳分析嘅 pending 刪走；卡住 analyzing 超過 5 分鐘用本地規則補完。 */
     suspend fun cleanupStale(context: Context) {
         val app = context.applicationContext as PigeonApp
         val now = System.currentTimeMillis()
@@ -148,9 +162,11 @@ object CaptureCoordinator {
             app.repository.delete(item)
             LiveUpdateManager.finish(context, item.id)
         }
-        app.repository.staleAnalyzing(now - 30 * 60 * 1000L).forEach { item ->
+        app.repository.staleAnalyzing(now - 5 * 60 * 1000L).forEach { item ->
             val result = LocalAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel)
             applyResult(app, item.id, item.ocrText, result, "local")
+            // 分析卡死喺 "analyzing"：補完之後收起遺留嘅進度通知
+            LiveUpdateManager.finish(context, item.id)
         }
     }
 
