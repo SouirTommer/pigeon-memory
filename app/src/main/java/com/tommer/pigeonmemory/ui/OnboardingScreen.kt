@@ -350,7 +350,7 @@ private fun NotificationPermissionStep(
     StepHeader(
         icon = Icons.Filled.Notifications,
         title = "通知權限",
-        body = "擷取後會用通知問你要不要分析。沒有通知就無法即時提示你分析截圖。"
+        body = "擷取後會透過通知詢問你是否要分析。若沒有通知，便無法即時提示你分析截圖。"
     )
     StatusText(granted)
     if (granted) {
@@ -383,7 +383,7 @@ private fun UsageAccessStep(granted: Boolean, onOpen: () -> Unit) {
     StepHeader(
         icon = Icons.Filled.Language,
         title = "使用情況存取權",
-        body = "用來標示截圖來自哪個 App（可選）。不授權亦可正常使用，只是來源標示會留空。"
+        body = "用來標示截圖來自哪個 App（可選）。不授權也可正常使用，只是來源標示會留空。"
     )
     StatusText(granted)
     if (granted) {

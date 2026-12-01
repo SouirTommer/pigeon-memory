@@ -259,7 +259,7 @@ object MediaPipeAnalyzer {
         engine?.let { if (!enginePoisoned) return it }
         if (enginePoisoned) {
             Log.w(TAG, "Abandoning hung engine instance")
-            AnalysisLog.log(context, TAG, "放棄卡死嘅引擎實例，重新建立")
+            AnalysisLog.log(context, TAG, "放棄卡死的引擎實例，重新建立")
             engine = null
             enginePoisoned = false
         }

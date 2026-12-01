@@ -315,7 +315,7 @@ fun HomeScreen(
                 )
                 if (category == "全部" || subcategories.isEmpty()) {
                     Text(
-                        "先揀一個分類，再揀子分類。",
+                        "先選擇一個分類，再選擇子分類。",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -590,7 +590,7 @@ fun HomeScreen(
                         Spacer(Modifier.height(8.dp))
                         Text(
                             if (filtering) "請嘗試更改搜尋字詞，或清除篩選條件。"
-                            else "開啟截圖監聽可自動存入新截圖，亦可撳右下角「＋」快速擷取圖片。",
+                            else "開啟截圖監聽可自動存入新截圖，也可點按右下角「＋」快速擷取圖片。",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -1732,7 +1732,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenOnboarding: () -> Unit = {}) {
                     )
                     ListItem(
                         headlineContent = { Text("擷取後自動分析") },
-                        supportingContent = { Text("新截圖唔使撳分析，直接背景分析入倉；一鍵閃記擷取一律自動分析") },
+                        supportingContent = { Text("新截圖無需點按分析，可直接在背景分析並存入記憶倉；一鍵閃記擷取一律自動分析") },
                         trailingContent = {
                             Switch(checked = autoAnalyze, onCheckedChange = null)
                         },
@@ -1915,7 +1915,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenOnboarding: () -> Unit = {}) {
                     )
                     ListItem(
                         headlineContent = { Text("已取餐後自動刪除") },
-                        supportingContent = { Text("撳「已取餐」後自動刪除該則記憶") },
+                        supportingContent = { Text("點按「已取餐」後自動刪除該則記憶") },
                         trailingContent = {
                             Switch(checked = autoDeleteOnPickup, onCheckedChange = null)
                         },
