@@ -84,8 +84,8 @@ class AnalysisService : Service() {
 
     private fun finishUp() {
         try {
-            // DETACH：唔好連「已存入」通知都刪埋（同一個 NOTIF_ID 3000）
-            stopForeground(STOP_FOREGROUND_DETACH)
+            // 「已存入」係 3001；只移除前景服務掛住嘅 3000 分析進度
+            stopForeground(STOP_FOREGROUND_REMOVE)
         } catch (t: Throwable) {
             Log.w(TAG, "stopForeground failed", t)
         }
