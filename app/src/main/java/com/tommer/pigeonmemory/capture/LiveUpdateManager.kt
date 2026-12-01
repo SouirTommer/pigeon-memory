@@ -8,8 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.util.Log
 import com.tommer.pigeonmemory.MainActivity
 import com.tommer.pigeonmemory.util.Prefs
@@ -35,14 +33,6 @@ object LiveUpdateManager {
     /** 待分析提示專用 channel：高重要性，通知會以 heads-up 橫幅彈出，「分析／取消」掣即刻見到。 */
     private const val PENDING_CHANNEL_ID = "pending_alert"
 
-    /** 目前顯示緊嘅待分析項目：逾時收起只可以收返自己嗰則，避免收錯新擷取嘅通知。 */
-    @Volatile
-    private var pendingItemId: Long = -1L
-
-    /** 目前顯示緊嘅「已存入」項目：3 秒收起只可以收返自己嗰則，避免收錯下一則完成通知。 */
-    @Volatile
-    private var doneItemId: Long = -1L
-
     /** 取餐碼／取件碼專用：常駐到用戶撳「完成」為止，同分析流程分開唔會互相覆蓋。 */
     private const val NOTIF_ID_CODE = 3100
 
@@ -50,14 +40,13 @@ object LiveUpdateManager {
      * 擷取完成、等用戶決定：用高重要性 channel 以 heads-up 橫幅顯示「分析」同「取消」掣。
      * 撳「分析」（或撳通知本身）喺背景做分析入庫，唔開 App；
      * 只有撳「取消」先會刪走呢則擷取（只刪 App 內部待分析副本，相簿原圖唔受影響）；
-     * 劃走通知或 3 秒內冇撳任何掣只係收起通知，pending 記錄保留（之後由 24 小時清理／下次擷取覆蓋處理）。
+     * 提示唔會自動收起：會一直顯示到用戶撳「分析」或「取消」為止（或者被新擷取覆蓋／24 小時後清理）。
      */
     fun showPending(context: Context, itemId: Long, sourceLabel: String) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(
             NotificationChannel(PENDING_CHANNEL_ID, "待分析提示", NotificationManager.IMPORTANCE_HIGH)
         )
-        pendingItemId = itemId
         val analyzeIntent = Intent(context, CaptureActionReceiver::class.java).apply {
             action = CaptureActionReceiver.ACTION_ANALYZE
             putExtra(CaptureActionReceiver.EXTRA_ITEM_ID, itemId)
@@ -110,14 +99,6 @@ object LiveUpdateManager {
         try {
             nm.notify(NOTIF_ID, builder.build())
         } catch (e: SecurityException) { /* 未授權通知權限就跳過 */ }
-        // 3 秒內冇撳分析／取消就只收起通知（唔刪 pending 記錄），記錄留返俾 24 小時清理／下次擷取覆蓋
-        // 只收自己嗰則：期間有新擷取（pendingItemId 已變）就唔好收錯人
-        Handler(Looper.getMainLooper()).postDelayed({
-            if (pendingItemId == itemId) {
-                pendingItemId = -1L
-                try { nm.cancel(NOTIF_ID) } catch (e: Exception) { /* ignore */ }
-            }
-        }, 3_000)
     }
 
     /** 分析進行中：Live Update 顯示階段文字同進度。progress 0–100。 */
@@ -126,23 +107,16 @@ object LiveUpdateManager {
             shortText = shortText, ongoing = true)
     }
 
-    /** 分析完成：獨立 ongoing 通知（冇進度條）顯示已存入，撳「查看」入詳情頁；3 秒後自動收起。 */
+    /** 分析完成：獨立通知（冇進度條）顯示已存入，撳「查看」入詳情頁；唔會自動收起，會一直顯示到用戶撳「查看」或者劃走為止。 */
     fun showDone(context: Context, itemId: Long, category: String) {
         post(context, itemId, title = "已存入鴿子記憶倉", text = if (category == "待分類") "開啟 App 自動 AI 分析" else "分類：$category", progress = 100,
-            shortText = "已存入", ongoing = true, openDetail = true,
+            shortText = "已存入", ongoing = false, openDetail = true,
             notifId = NOTIF_ID_DONE, styled = false)
         // 收起分析中（3000）通知，避免兩張卡同時存在
         context.getSystemService(NotificationManager::class.java)?.cancel(NOTIF_ID)
-        doneItemId = itemId
-        Handler(Looper.getMainLooper()).postDelayed({
-            if (doneItemId == itemId) {
-                doneItemId = -1L
-                try { context.getSystemService(NotificationManager::class.java)?.cancel(NOTIF_ID_DONE) } catch (e: Exception) { /* ignore */ }
-            }
-        }, 3_000)
     }
 
-    /** 分析完成且偵測到行事曆活動：附「加入行事曆」掣，3 秒後自動收起。 */
+    /** 分析完成且偵測到行事曆活動：附「加入行事曆」掣；唔會自動收起，會一直顯示到用戶撳掣或者劃走為止。 */
     fun showDoneWithEvent(
         context: Context, itemId: Long, category: String,
         eventTitle: String, eventMillis: Long, eventLocation: String?, description: String
@@ -169,8 +143,8 @@ object LiveUpdateManager {
             .setContentTitle("已存入鴿子記憶倉")
             .setContentText("分類：$category · 偵測到行事曆活動")
             .setContentIntent(openPi)
-            .setOngoing(true)
-            .setAutoCancel(false)
+            .setOngoing(false)
+            .setAutoCancel(true)
             .addAction(
                 Notification.Action.Builder(
                     null as android.graphics.drawable.Icon?,
@@ -188,13 +162,6 @@ object LiveUpdateManager {
         } catch (e: SecurityException) { /* 未授權通知權限就跳過 */ }
         // 收起分析中（3000）通知，避免兩張卡同時存在
         nm.cancel(NOTIF_ID)
-        doneItemId = itemId
-        Handler(Looper.getMainLooper()).postDelayed({
-            if (doneItemId == itemId) {
-                doneItemId = -1L
-                try { nm.cancel(NOTIF_ID_DONE) } catch (e: Exception) { /* ignore */ }
-            }
-        }, 3_000)
     }
 
     /**
@@ -312,7 +279,6 @@ object LiveUpdateManager {
     /** 收起分析通知同「已存入」通知。 */
     fun finish(context: Context, itemId: Long) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        doneItemId = -1L
         nm.cancel(NOTIF_ID)
         nm.cancel(NOTIF_ID_DONE)
     }

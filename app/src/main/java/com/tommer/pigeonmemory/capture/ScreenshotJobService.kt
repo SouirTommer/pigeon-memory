@@ -7,6 +7,7 @@ import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
 import android.provider.MediaStore
+import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +46,7 @@ class ScreenshotJobService : JobService() {
                 )
                 .setTriggerContentUpdateDelay(0L)
                 .setTriggerContentMaxDelay(2000L)
+                .setPersisted(true)
                 .build()
             try {
                 scheduler.schedule(info)
@@ -67,6 +69,9 @@ class ScreenshotJobService : JobService() {
                 if (shotSec > 0L) {
                     val delay = System.currentTimeMillis() / 1000 - shotSec
                     if (delay in 0..3600) Prefs(applicationContext).lastTriggerDelaySec = delay
+                    AnalysisLog.log(applicationContext, "ScreenshotWatch", "監聽觸發，延遲 ${delay} 秒")
+                } else {
+                    AnalysisLog.log(applicationContext, "ScreenshotWatch", "監聽觸發")
                 }
                 watcher.checkLatest()
             } catch (e: Exception) {

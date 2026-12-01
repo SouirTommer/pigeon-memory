@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.provider.MediaStore
 import com.tommer.pigeonmemory.MainActivity
+import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
 
 /**
@@ -94,11 +95,14 @@ class ScreenshotWatcher(private val context: Context) {
                 if (!path.contains("Screenshots", ignoreCase = true)) {
                     // 唔係截圖：記低 id 唔好重複檢查
                     prefs.lastScreenshotId = id
+                    AnalysisLog.log(context, "ScreenshotWatch", "新圖非截圖，略過 #$id")
                     return
                 }
                 // 只處理啱啱影嘅截圖（10 分鐘內）：JobScheduler 觸發可以有延遲，唔好用 30 秒窗食咗張圖
-                if (System.currentTimeMillis() / 1000 - dateAddedSec > 600) {
+                val ageSec = System.currentTimeMillis() / 1000 - dateAddedSec
+                if (ageSec > 600) {
                     prefs.lastScreenshotId = id
+                    AnalysisLog.log(context, "ScreenshotWatch", "截圖已過期（${ageSec} 秒），略過 #$id")
                     return
                 }
                 prefs.lastScreenshotId = id
@@ -110,6 +114,7 @@ class ScreenshotWatcher(private val context: Context) {
                     dateAddedSec - prefs.lastScreenshotDateAddedSec <= 4L
                 if (isDoublePress) {
                     // 雙按：開記憶倉，唔入第二張
+                    AnalysisLog.log(context, "ScreenshotWatch", "雙按，開記憶倉 #$id")
                     val intent = Intent(context, MainActivity::class.java).apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
@@ -128,6 +133,7 @@ class ScreenshotWatcher(private val context: Context) {
                 val pkg = ForegroundAppResolver.foregroundPackageAt(context, dateAddedSec * 1000)
                 if (bitmap != null) {
                     CaptureCoordinator.captureNow(context, bitmap, "", pkg, uri.toString())
+                    AnalysisLog.log(context, "ScreenshotWatch", "新截圖入倉 #$id")
                 }
             }
         } catch (e: Exception) {

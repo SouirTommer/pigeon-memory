@@ -40,7 +40,10 @@ class ShareReceiverActivity : Activity() {
 /** 開機自動恢復截圖監聽（如果用戶開咗）。 */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED && Prefs(context).screenshotWatch) {
+        val action = intent.action
+        val restart = action == Intent.ACTION_BOOT_COMPLETED ||
+            action == Intent.ACTION_MY_PACKAGE_REPLACED
+        if (restart && Prefs(context).screenshotWatch) {
             ScreenshotJobService.schedule(context)
         }
     }
