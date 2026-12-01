@@ -38,7 +38,7 @@ object MediaPipeAnalyzer {
     private const val MODEL_SIZE_BYTES = 3_659_530_240L
     private const val OLD_MODEL_FILE_NAME = "qwen2.5-1.5b-instruct-q8.task"
     private const val TAG = "MediaPipeAnalyzer"
-    private const val MAX_NUM_TOKENS = 4096
+    private const val MAX_NUM_TOKENS = 8192
     private const val MAX_IMAGE_PIXELS = 1_200_000L
 
     private const val SYSTEM_INSTRUCTION = "你係一個個人記憶整理助手，只輸出 JSON，唔好加任何解釋。"
@@ -266,8 +266,10 @@ object MediaPipeAnalyzer {
                 .filterIsInstance<Content.Text>()
                 .joinToString("") { it.text }
             Log.d(TAG, "Response chars=${response.length}")
-
-            NanoAnalyzer.parse(response)
+            Log.d(TAG, "Raw response: ${response.take(800)}")
+            val parsed = NanoAnalyzer.parse(response)
+            Log.d(TAG, "Parse result: ${parsed?.title ?: "null"}")
+            parsed
         } catch (e: Exception) {
             Log.e(TAG, "LiteRT-LM analyze failed", e)
             null

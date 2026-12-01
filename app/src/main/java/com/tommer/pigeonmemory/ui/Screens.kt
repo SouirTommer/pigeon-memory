@@ -1539,9 +1539,10 @@ fun SettingsScreen(onBack: () -> Unit) {
                         headlineContent = { Text("本地模型") },
                         supportingContent = { Text(mpStatus) }
                     )
-                    if (mpState is MediaPipeAnalyzer.DownloadState.Downloading) {
+                    val downloading = mpState as? MediaPipeAnalyzer.DownloadState.Downloading
+                    if (downloading != null) {
                         LinearProgressIndicator(
-                            progress = { (mpState as MediaPipeAnalyzer.DownloadState.Downloading).percent / 100f },
+                            progress = { downloading.percent / 100f },
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
                         )
                     }
