@@ -39,6 +39,10 @@ object LiveUpdateManager {
     @Volatile
     private var pendingItemId: Long = -1L
 
+    /** 目前顯示緊嘅「已存入」項目：3 秒收起只可以收返自己嗰則，避免收錯下一則完成通知。 */
+    @Volatile
+    private var doneItemId: Long = -1L
+
     /** 取餐碼／取件碼專用：常駐到用戶撳「完成」為止，同分析流程分開唔會互相覆蓋。 */
     private const val NOTIF_ID_CODE = 3100
 
@@ -126,9 +130,16 @@ object LiveUpdateManager {
     fun showDone(context: Context, itemId: Long, category: String) {
         post(context, itemId, title = "已存入鴿子記憶倉", text = if (category == "待分類") "開啟 App 自動 AI 分析" else "分類：$category", progress = 100,
             shortText = "已存入", ongoing = true, openDetail = true,
-            notifId = NOTIF_ID_DONE, styled = false, timeoutMillis = 3_000)
+            notifId = NOTIF_ID_DONE, styled = false)
         // 收起分析中（3000）通知，避免兩張卡同時存在
         context.getSystemService(NotificationManager::class.java)?.cancel(NOTIF_ID)
+        doneItemId = itemId
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (doneItemId == itemId) {
+                doneItemId = -1L
+                try { context.getSystemService(NotificationManager::class.java)?.cancel(NOTIF_ID_DONE) } catch (e: Exception) { /* ignore */ }
+            }
+        }, 3_000)
     }
 
     /** 分析完成且偵測到行事曆活動：附「加入行事曆」掣，3 秒後自動收起。 */
@@ -160,7 +171,6 @@ object LiveUpdateManager {
             .setContentIntent(openPi)
             .setOngoing(true)
             .setAutoCancel(false)
-            .setTimeoutAfter(3_000)
             .addAction(
                 Notification.Action.Builder(
                     null as android.graphics.drawable.Icon?,
@@ -178,6 +188,13 @@ object LiveUpdateManager {
         } catch (e: SecurityException) { /* 未授權通知權限就跳過 */ }
         // 收起分析中（3000）通知，避免兩張卡同時存在
         nm.cancel(NOTIF_ID)
+        doneItemId = itemId
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (doneItemId == itemId) {
+                doneItemId = -1L
+                try { nm.cancel(NOTIF_ID_DONE) } catch (e: Exception) { /* ignore */ }
+            }
+        }, 3_000)
     }
 
     /**
@@ -295,6 +312,7 @@ object LiveUpdateManager {
     /** 收起分析通知同「已存入」通知。 */
     fun finish(context: Context, itemId: Long) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        doneItemId = -1L
         nm.cancel(NOTIF_ID)
         nm.cancel(NOTIF_ID_DONE)
     }
@@ -308,7 +326,7 @@ object LiveUpdateManager {
     private fun post(
         context: Context, itemId: Long, title: String, text: String,
         progress: Int, shortText: String, ongoing: Boolean, openDetail: Boolean = false,
-        notifId: Int = NOTIF_ID, styled: Boolean = true, timeoutMillis: Long = 0
+        notifId: Int = NOTIF_ID, styled: Boolean = true
     ) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(
@@ -332,7 +350,6 @@ object LiveUpdateManager {
             .setOngoing(ongoing)
             .setAutoCancel(!ongoing)
             .setOnlyAlertOnce(true)
-        if (timeoutMillis > 0) builder.setTimeoutAfter(timeoutMillis)
         if (openDetail) {
             builder.addAction(
                 Notification.Action.Builder(
