@@ -42,6 +42,10 @@ class CaptureActionReceiver : BroadcastReceiver() {
                     }
                 }
             }
+            ACTION_DISMISS_PENDING -> {
+                // 逾時：只收起通知，唔刪 pending 記錄（記錄之後由 24 小時清理／下次擷取覆蓋處理）
+                LiveUpdateManager.dismissPending(context)
+            }
             ACTION_DISMISS_CODE -> {
                 LiveUpdateManager.dismissPickupCode(context)
             }
@@ -51,6 +55,7 @@ class CaptureActionReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_ANALYZE = "com.tommer.pigeonmemory.ANALYZE_PENDING_BG"
         const val ACTION_DISCARD = "com.tommer.pigeonmemory.DISCARD_PENDING"
+        const val ACTION_DISMISS_PENDING = "com.tommer.pigeonmemory.DISMISS_PENDING"
         const val ACTION_DISMISS_CODE = "com.tommer.pigeonmemory.DISMISS_CODE"
         const val EXTRA_ITEM_ID = "item_id"
     }

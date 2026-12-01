@@ -37,8 +37,8 @@ object LiveUpdateManager {
     /**
      * 擷取完成、等用戶決定：Live Update／通知顯示「分析」同「取消」掣。
      * 撳「分析」（或撳通知本身）喺背景做分析入庫，唔開 App；
-     * 撳「取消」、劃走通知，或者 10 秒內冇撳任何掣就會自動取消，刪走呢則擷取
-     * （只刪 App 內部待分析副本，相簿原圖唔受影響）。
+     * 撳「取消」或者劃走通知會刪走呢則擷取（只刪 App 內部待分析副本，相簿原圖唔受影響）；
+     * 3 秒內冇撳任何掣就只係收起通知，pending 記錄保留（之後由 24 小時清理／下次擷取覆蓋處理）。
      */
     fun showPending(context: Context, itemId: Long, sourceLabel: String) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
@@ -61,6 +61,15 @@ object LiveUpdateManager {
             context, itemId.toInt() + 1_000_000, discardIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        // 逾時專用：只收起通知，唔刪 pending 記錄
+        val dismissIntent = Intent(context, CaptureActionReceiver::class.java).apply {
+            action = CaptureActionReceiver.ACTION_DISMISS_PENDING
+            putExtra(CaptureActionReceiver.EXTRA_ITEM_ID, itemId)
+        }
+        val dismissPi = PendingIntent.getBroadcast(
+            context, itemId.toInt() + 8_000_000, dismissIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val builder = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .setContentTitle("已擷取畫面")
@@ -72,7 +81,7 @@ object LiveUpdateManager {
             .setDeleteIntent(discardPi)
             .setOngoing(true)
             .setAutoCancel(false)
-            .setTimeoutAfter(10_000)
+            .setTimeoutAfter(3_000)
             .addAction(
                 Notification.Action.Builder(
                     null as android.graphics.drawable.Icon?,
@@ -89,10 +98,10 @@ object LiveUpdateManager {
         try {
             nm.notify(NOTIF_ID, builder.build())
         } catch (e: SecurityException) { /* 未授權通知權限就跳過 */ }
-        // 10 秒內冇撳分析／取消就自動取消呢則擷取（receiver 只刪 status=pending，分析中／已完成唔受影響）
+        // 3 秒內冇撳分析／取消就只收起通知（唔刪 pending 記錄），記錄留返俾 24 小時清理／下次擷取覆蓋
         Handler(Looper.getMainLooper()).postDelayed({
-            try { discardPi.send() } catch (e: Exception) { /* ignore */ }
-        }, 10_000)
+            try { dismissPi.send() } catch (e: Exception) { /* ignore */ }
+        }, 3_000)
     }
 
     /** 分析進行中：Live Update 顯示階段文字同進度。progress 0–100。 */
@@ -101,16 +110,16 @@ object LiveUpdateManager {
             shortText = shortText, ongoing = true)
     }
 
-    /** 分析完成：獨立 ongoing 通知（冇進度條）顯示已存入，撳「查看」入詳情頁；唔自動收起。 */
+    /** 分析完成：獨立 ongoing 通知（冇進度條）顯示已存入，撳「查看」入詳情頁；3 秒後自動收起。 */
     fun showDone(context: Context, itemId: Long, category: String) {
         post(context, itemId, title = "已存入鴿子記憶倉", text = if (category == "待分類") "開 App 自動 AI 分析" else "分類：$category", progress = 100,
             shortText = "已存入", ongoing = true, openDetail = true,
-            notifId = NOTIF_ID_DONE, styled = false)
+            notifId = NOTIF_ID_DONE, styled = false, timeoutMillis = 3_000)
         // 收起分析中（3000）通知，避免兩張卡同時存在
         context.getSystemService(NotificationManager::class.java)?.cancel(NOTIF_ID)
     }
 
-    /** 分析完成且偵測到行事曆活動：附「加入行事曆」掣，唔自動收起，等用戶撳。 */
+    /** 分析完成且偵測到行事曆活動：附「加入行事曆」掣，3 秒後自動收起。 */
     fun showDoneWithEvent(
         context: Context, itemId: Long, category: String,
         eventTitle: String, eventMillis: Long, eventLocation: String?, description: String
@@ -139,6 +148,7 @@ object LiveUpdateManager {
             .setContentIntent(openPi)
             .setOngoing(true)
             .setAutoCancel(false)
+            .setTimeoutAfter(3_000)
             .addAction(
                 Notification.Action.Builder(
                     null as android.graphics.drawable.Icon?,
@@ -270,10 +280,16 @@ object LiveUpdateManager {
         nm.cancel(NOTIF_ID_DONE)
     }
 
+    /** 逾時收起「待分析」通知：只 cancel 通知，唔郁 pending 記錄。 */
+    fun dismissPending(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        nm.cancel(NOTIF_ID)
+    }
+
     private fun post(
         context: Context, itemId: Long, title: String, text: String,
         progress: Int, shortText: String, ongoing: Boolean, openDetail: Boolean = false,
-        notifId: Int = NOTIF_ID, styled: Boolean = true
+        notifId: Int = NOTIF_ID, styled: Boolean = true, timeoutMillis: Long = 0
     ) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(
@@ -297,6 +313,7 @@ object LiveUpdateManager {
             .setOngoing(ongoing)
             .setAutoCancel(!ongoing)
             .setOnlyAlertOnce(true)
+        if (timeoutMillis > 0) builder.setTimeoutAfter(timeoutMillis)
         if (openDetail) {
             builder.addAction(
                 Notification.Action.Builder(
