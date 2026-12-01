@@ -86,13 +86,13 @@ object LiveUpdateManager {
             .addAction(
                 Notification.Action.Builder(
                     null as android.graphics.drawable.Icon?,
-                    "分析", analyzePi
+                    "取消", discardPi
                 ).build()
             )
             .addAction(
                 Notification.Action.Builder(
                     null as android.graphics.drawable.Icon?,
-                    "取消", discardPi
+                    "分析", analyzePi
                 ).build()
             )
         applyLiveUpdateStyle(builder, 0, "待分析")

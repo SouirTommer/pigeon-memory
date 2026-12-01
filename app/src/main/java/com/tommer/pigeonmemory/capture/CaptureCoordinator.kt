@@ -122,7 +122,10 @@ object CaptureCoordinator {
                 LiveUpdateManager.showProgress(context, itemId, "雲端 AI 分析中", 75, "分析中")
                 AnalysisLog.log(context, TAG, "使用雲端 AI 分析 #$itemId")
                 CloudAnalyzer.analyze(
-                    context, item.rawText, ocrText, item.sourceLabel, categoryTree, bmp
+                    context, item.rawText, ocrText, item.sourceLabel, categoryTree, bmp,
+                    onProgress = { p, detail ->
+                        LiveUpdateManager.updateAnalyzingProgress(context, itemId, p, detail)
+                    }
                 )
             } else {
                 null

@@ -32,8 +32,10 @@ object CloudAnalyzer {
         ocrText: String,
         sourceLabel: String,
         categoryTree: String,
-        bitmap: Bitmap?
+        bitmap: Bitmap?,
+        onProgress: (Int, String) -> Unit = { _, _ -> }
     ): AnalysisResult? = withContext(Dispatchers.IO) {
+        val startTime = System.currentTimeMillis()
         var connection: HttpURLConnection? = null
         try {
             if (!isReady(context) ||
@@ -89,7 +91,7 @@ object CloudAnalyzer {
 
             val requestBody = JSONObject()
                 .put("model", "deepseek-v4.1-flash")
-                .put("stream", false)
+                .put("stream", true)
                 .put("max_tokens", 4096)
                 .put("messages", messages)
                 .toString()
@@ -114,26 +116,57 @@ object CloudAnalyzer {
             val responseCode = connection.responseCode
             AnalysisLog.log(context, TAG, "HTTP $responseCode")
 
-            val responseStream = if (responseCode == HttpURLConnection.HTTP_OK) {
-                connection.inputStream
-            } else {
-                connection.errorStream
-            }
-            val response = responseStream?.bufferedReader(Charsets.UTF_8)?.use {
-                it.readText()
-            }.orEmpty()
-            AnalysisLog.log(context, TAG, "回應長度：${response.length}")
-
             if (responseCode != HttpURLConnection.HTTP_OK) {
+                val errorResponse = connection.errorStream
+                    ?.bufferedReader(Charsets.UTF_8)
+                    ?.use { it.readText() }
+                    .orEmpty()
+                AnalysisLog.log(context, TAG, "回應長度：${errorResponse.length}")
                 AnalysisLog.log(context, TAG, "雲端分析失敗：HTTP $responseCode")
                 return@withContext null
             }
 
-            val content = JSONObject(response)
-                .getJSONArray("choices")
-                .getJSONObject(0)
-                .getJSONObject("message")
-                .getString("content")
+            val accumulated = StringBuilder()
+            var lastPercent = 15
+            connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    val trimmed = line.trim()
+                    if (trimmed.isEmpty() || !trimmed.startsWith("data: ")) continue
+
+                    val payload = trimmed.removePrefix("data: ").trim()
+                    if (payload == "[DONE]") break
+
+                    val chunkJson = try {
+                        JSONObject(payload)
+                    } catch (e: Exception) {
+                        continue
+                    }
+                    val chunk = chunkJson.optJSONArray("choices")
+                        ?.optJSONObject(0)
+                        ?.optJSONObject("delta")
+                        ?.optString("content")
+                        .orEmpty()
+                    if (chunk.isEmpty()) continue
+
+                    accumulated.append(chunk)
+                    val percent = minOf(95, 15 + (accumulated.length * 80 / 800))
+                    if (percent - lastPercent >= 5) {
+                        val elapsedSeconds = (System.currentTimeMillis() - startTime) / 1000
+                        onProgress(
+                            percent,
+                            "已生成 ${accumulated.length} 字 · $elapsedSeconds 秒"
+                        )
+                        lastPercent = percent
+                    }
+                }
+            }
+
+            val content = accumulated.toString()
+            if (content.isBlank()) {
+                AnalysisLog.log(context, TAG, "雲端分析失敗：回應內容為空")
+                return@withContext null
+            }
             AnalysisLog.log(
                 context, TAG,
                 "回應內容（首 800 字）：${content.take(800)}"
