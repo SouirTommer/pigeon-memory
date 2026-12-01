@@ -110,7 +110,7 @@ object LiveUpdateManager {
     fun showDone(context: Context, itemId: Long, category: String) {
         post(context, itemId, title = "已存入鴿子記憶倉", text = if (category == "待分類") "開啟 App 自動 AI 分析" else "分類：$category", progress = 100,
             shortText = "已存入", ongoing = true, openDetail = true,
-            notifId = NOTIF_ID_DONE, styled = true)
+            notifId = NOTIF_ID_DONE, styled = false)
         // 收起分析中（3000）通知，避免兩張卡同時存在
         context.getSystemService(NotificationManager::class.java)?.cancel(NOTIF_ID)
     }
