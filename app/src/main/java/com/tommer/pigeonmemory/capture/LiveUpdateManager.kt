@@ -107,8 +107,11 @@ object LiveUpdateManager {
     }
 
     /** 分析完成：獨立通知（冇進度條）顯示已存入，撳「查看」入詳情頁；唔會自動收起，會一直顯示到用戶撳「查看」或者劃走為止。 */
-    fun showDone(context: Context, itemId: Long, category: String) {
-        post(context, itemId, title = "已存入鴿子記憶倉", text = if (category == "待分類") "開啟 App 自動 AI 分析" else "分類：$category", progress = 100,
+    fun showDone(context: Context, itemId: Long, category: String, itemTitle: String) {
+        val categoryLine = if (category == "待分類") "開啟 App 自動 AI 分析" else "分類：$category"
+        post(context, itemId, title = "已存入鴿子記憶倉",
+            text = itemTitle.ifBlank { categoryLine },
+            subText = if (itemTitle.isBlank()) null else categoryLine, progress = 100,
             shortText = "已存入", ongoing = true, openDetail = true,
             notifId = NOTIF_ID_DONE, promotedOnly = true)
         // 收起分析中（3000）通知，避免兩張卡同時存在
@@ -220,6 +223,7 @@ object LiveUpdateManager {
 
     private fun post(
         context: Context, itemId: Long, title: String, text: String,
+        subText: String? = null,
         progress: Int, shortText: String, ongoing: Boolean, openDetail: Boolean = false,
         notifId: Int = NOTIF_ID, styled: Boolean = true, indeterminate: Boolean = false,
         promotedOnly: Boolean = false
@@ -247,13 +251,10 @@ object LiveUpdateManager {
             .setOngoing(ongoing)
             .setAutoCancel(!ongoing)
             .setOnlyAlertOnce(true)
+        if (subText != null) {
+            builder.setSubText(subText)
+        }
         if (openDetail) {
-            builder.addAction(
-                Notification.Action.Builder(
-                    null as android.graphics.drawable.Icon?,
-                    "查看", openIntent
-                ).build()
-            )
             val dismissDoneIntent = Intent(context, CaptureActionReceiver::class.java).apply {
                 action = CaptureActionReceiver.ACTION_DISMISS_DONE
                 putExtra(CaptureActionReceiver.EXTRA_ITEM_ID, itemId)
@@ -266,6 +267,12 @@ object LiveUpdateManager {
                 Notification.Action.Builder(
                     null as android.graphics.drawable.Icon?,
                     "關閉", dismissDonePi
+                ).build()
+            )
+            builder.addAction(
+                Notification.Action.Builder(
+                    null as android.graphics.drawable.Icon?,
+                    "查看", openIntent
                 ).build()
             )
         }

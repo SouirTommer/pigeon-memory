@@ -277,8 +277,8 @@ object CaptureCoordinator {
      * 由 analyzePending 同 cleanupStale 共用，所以係 internal。
      */
     /** 分析完成通知：一律用普通完成通知（查看＋關閉）。 */
-    private fun maybeShowDone(context: Context, itemId: Long, category: String) {
-        LiveUpdateManager.showDone(context, itemId, category)
+    private fun maybeShowDone(context: Context, itemId: Long, category: String, itemTitle: String) {
+        LiveUpdateManager.showDone(context, itemId, category, itemTitle)
     }
 
     /** 回傳 true = 已出取餐／取件碼卡。 */
@@ -325,7 +325,8 @@ object CaptureCoordinator {
         context: Context, app: PigeonApp, itemId: Long, category: String
     ) {
         if (maybeShowPickupCode(context, app, itemId)) return
-        maybeShowDone(context, itemId, category)
+        val itemTitle = app.repository.getById(itemId)?.title.orEmpty()
+        maybeShowDone(context, itemId, category, itemTitle)
     }
 
     private suspend fun applyResult(
