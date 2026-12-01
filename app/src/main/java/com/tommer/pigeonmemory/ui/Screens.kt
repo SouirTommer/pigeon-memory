@@ -1876,10 +1876,11 @@ fun SettingsScreen(onBack: () -> Unit, onOpenOnboarding: () -> Unit = {}) {
                 SettingsSection("私隱") {
                     ListItem(
                         leadingContent = { TonalIcon(Icons.Filled.Lock) },
-                        headlineContent = { Text("資料只留在本機") },
+                        headlineContent = { Text("資料儲存與分析") },
                         supportingContent = {
                             Text(
-                                "所有截圖只儲存於你的裝置，分析由本機 AI 進行，圖片不會離開裝置。" +
+                                "所有截圖儲存於你的裝置。分析預設由本機 AI 進行，圖片不會離開裝置；" +
+                                    "開啟雲端 AI 後，截圖會上傳至 OpenCode Go 分析。" +
                                     "如系統設有內置記憶功能，可於應用程式管理停用，避免重複擷取。"
                             )
                         }
