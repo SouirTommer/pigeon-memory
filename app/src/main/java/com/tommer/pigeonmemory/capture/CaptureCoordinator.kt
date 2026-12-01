@@ -98,12 +98,44 @@ object CaptureCoordinator {
         }
     }
 
-    fun startAnalyzePending(context: Context, itemId: Long) {
-        scope.launch { analyzePending(context, itemId) }
+    /** 手動加圖：由相片選擇器揀圖，直接分析，唔出任何通知。 */
+    fun captureManualImage(context: Context, uri: android.net.Uri) {
+        val app = context.applicationContext as PigeonApp
+        scope.launch {
+            try {
+                val bitmap = context.contentResolver.openInputStream(uri)?.use { input ->
+                    BitmapFactory.decodeStream(input)
+                } ?: return@launch
+                val dir = File(context.filesDir, "screenshots").apply { mkdirs() }
+                val file = File(dir, "shot_${System.currentTimeMillis()}.jpg")
+                FileOutputStream(file).use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                }
+                val itemId = app.repository.insert(
+                    MemoryItem(
+                        sourcePackage = "",
+                        sourceLabel = "手動加入",
+                        screenshotPath = file.absolutePath,
+                        rawText = "",
+                        title = "待分析",
+                        status = "pending",
+                        analyzer = "none",
+                        sourceUri = uri.toString()
+                    )
+                )
+                analyzePending(context, itemId, notify = false)
+            } catch (e: Exception) {
+                AnalysisLog.log(context, TAG, "手動加圖失敗：${e.message ?: e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    fun startAnalyzePending(context: Context, itemId: Long, notify: Boolean = true) {
+        scope.launch { analyzePending(context, itemId, notify) }
     }
 
     /** 用戶撳咗「分析」：OCR（需要時）-> 本機 AI -> 唔得就只留基本記錄。 */
-    suspend fun analyzePending(context: Context, itemId: Long) {
+    suspend fun analyzePending(context: Context, itemId: Long, notify: Boolean = true) {
         val app = context.applicationContext as PigeonApp
         val item = app.repository.getById(itemId) ?: return
         if (item.status == "done") return
@@ -117,7 +149,9 @@ object CaptureCoordinator {
                 bmp = com.tommer.pigeonmemory.util.decodeBitmapDownsampled(item.screenshotPath, 4096)
             }
             if (ocrText.isBlank() && item.rawText.length < 40 && bmp != null) {
-                LiveUpdateManager.showProgress(context, itemId, "辨識文字中", 35, "分析中")
+                if (notify) {
+                    LiveUpdateManager.showProgress(context, itemId, "辨識文字中", 35, "分析中")
+                }
                 ocrText = OcrUtil.recognize(bmp)
             }
 
@@ -125,7 +159,9 @@ object CaptureCoordinator {
             val categoryTree = app.repository.categoryTree()
             val cloudReady = CloudAnalyzer.isReady(context)
             val cloudResult = if (cloudReady) {
-                LiveUpdateManager.showProgress(context, itemId, "雲端 AI 分析中", 75, "分析中")
+                if (notify) {
+                    LiveUpdateManager.showProgress(context, itemId, "雲端 AI 分析中", 75, "分析中")
+                }
                 AnalysisLog.log(context, TAG, "使用雲端 AI 分析 #$itemId")
                 CloudAnalyzer.analyze(
                     context, item.rawText, ocrText, item.sourceLabel, categoryTree, bmp
@@ -139,12 +175,16 @@ object CaptureCoordinator {
                     context, TAG,
                     "分析完成 #$itemId（${cloudResult.title}，分類：${cloudResult.category}，分析器：cloud）"
                 )
-                showCompletionNotification(context, app, itemId, cloudResult.category)
+                if (notify) {
+                    showCompletionNotification(context, app, itemId, cloudResult.category)
+                }
             } else {
                 if (cloudReady) {
                     AnalysisLog.log(context, TAG, "雲端 AI 無結果，改用本機模型 #$itemId")
                 }
-                LiveUpdateManager.showProgress(context, itemId, "本機 AI 分析中", 75, "分析中")
+                if (notify) {
+                    LiveUpdateManager.showProgress(context, itemId, "本機 AI 分析中", 75, "分析中")
+                }
                 // 只用本地模型（LiteRT-LM，可直接讀圖）；模型未下載／失敗就只留基本記錄
                 val mpResult = if (MediaPipeAnalyzer.isReady(context)) {
                     AnalysisLog.log(context, TAG, "使用本機模型分析 #$itemId")
@@ -161,7 +201,9 @@ object CaptureCoordinator {
                         context, TAG,
                         "分析完成 #$itemId（${mpResult.title}，分類：${mpResult.category}，分析器：mediapipe）"
                     )
-                    showCompletionNotification(context, app, itemId, mpResult.category)
+                    if (notify) {
+                        showCompletionNotification(context, app, itemId, mpResult.category)
+                    }
                 } else {
                     AnalysisLog.log(context, TAG, "本機模型無結果，改用基本記錄 #$itemId")
                     val result = bareFallbackResult(item.rawText, ocrText, item.sourceLabel)
@@ -170,7 +212,9 @@ object CaptureCoordinator {
                         context, TAG,
                         "分析完成 #$itemId（${result.title}，分類：${result.category}，分析器：none）"
                     )
-                    showCompletionNotification(context, app, itemId, result.category)
+                    if (notify) {
+                        showCompletionNotification(context, app, itemId, result.category)
+                    }
                 }
             }
         } catch (e: CancellationException) {
@@ -189,7 +233,9 @@ object CaptureCoordinator {
                     context, TAG,
                     "分析完成 #$itemId（${result.title}，分類：${result.category}，分析器：none）"
                 )
-                showCompletionNotification(context, app, itemId, result.category)
+                if (notify) {
+                    showCompletionNotification(context, app, itemId, result.category)
+                }
             } catch (_: Exception) {
                 LiveUpdateManager.finish(context, itemId)
             }
