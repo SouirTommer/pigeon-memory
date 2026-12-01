@@ -46,6 +46,10 @@
         <activity
             android:name=".capture.QuickCaptureActivity"
             android:exported="true"
+            android:launchMode="singleInstance"
+            android:taskAffinity="com.tommer.pigeonmemory.quickcapture"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
             android:icon="@mipmap/ic_launcher"
             android:label="鴿子擷取"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
