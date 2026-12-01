@@ -4,8 +4,8 @@
         android:shortcutId="quick_capture"
         android:enabled="true"
         android:icon="@mipmap/ic_quickcapture"
-        android:shortcutShortLabel="快速擷取"
-        android:shortcutLongLabel="快速擷取">
+        android:shortcutShortLabel="@string/shortcut_quick_capture"
+        android:shortcutLongLabel="@string/shortcut_quick_capture">
         <intent
             android:action="android.intent.action.VIEW"
             android:targetPackage="com.tommer.pigeonmemory"
@@ -15,7 +15,7 @@
         android:shortcutId="open_app"
         android:enabled="true"
         android:icon="@mipmap/ic_launcher"
-        android:shortcutShortLabel="開啟記憶倉">
+        android:shortcutShortLabel="@string/shortcut_open_app">
         <intent
             android:action="android.intent.action.VIEW"
             android:targetPackage="com.tommer.pigeonmemory"

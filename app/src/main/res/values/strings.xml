@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">鴿子記憶倉</string>
+    <string name="shortcut_quick_capture">快速擷取</string>
+    <string name="shortcut_open_app">開啟記憶倉</string>
 
 </resources>
