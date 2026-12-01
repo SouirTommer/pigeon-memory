@@ -1550,21 +1550,10 @@ private fun saveScreenshotToGallery(context: Context, path: String) {
 private suspend fun testCloudConnection(apiKey: String): String = withContext(Dispatchers.IO) {
     var connection: java.net.HttpURLConnection? = null
     try {
-        val conn = java.net.URL(
-            "https://opencode.ai/zen/go/v1/chat/completions"
-        ).openConnection() as java.net.HttpURLConnection
-        connection = conn
-        conn.requestMethod = "POST"
-        conn.connectTimeout = 15_000
-        conn.readTimeout = 20_000
-        conn.doOutput = true
-        conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-        conn.setRequestProperty("Accept", "application/json")
-        conn.setRequestProperty("Authorization", "Bearer $apiKey")
-
-        val payload = JSONObject()
+        val requestBody = JSONObject()
             .put("model", "kimi-k3.1-pro")
-            .put("max_tokens", 16)
+            .put("reasoning_effort", "low")
+            .put("max_tokens", 256)
             .put(
                 "messages",
                 org.json.JSONArray().put(
@@ -1573,16 +1562,48 @@ private suspend fun testCloudConnection(apiKey: String): String = withContext(Di
                         .put("content", "ping")
                 )
             )
-            .put("reasoning_effort", "low")
             .toString()
-        conn.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(payload) }
+            .toByteArray(Charsets.UTF_8)
+
+        val conn = java.net.URL(
+            "https://opencode.ai/zen/go/v1/chat/completions"
+        ).openConnection() as java.net.HttpURLConnection
+        connection = conn
+        conn.requestMethod = "POST"
+        conn.connectTimeout = 15_000
+        conn.readTimeout = 30_000
+        conn.doOutput = true
+        conn.setRequestProperty("Authorization", "Bearer $apiKey")
+        conn.setRequestProperty("Content-Type", "application/json")
+        conn.setRequestProperty("x-opencode-session", "ses_pigeonmemory")
+        conn.setFixedLengthStreamingMode(requestBody.size)
+        conn.outputStream.use { it.write(requestBody) }
 
         val code = conn.responseCode
-        if (code in 200..299) "連線成功" else "失敗：HTTP $code"
+        if (code == java.net.HttpURLConnection.HTTP_OK) {
+            "連線成功"
+        } else {
+            val errorResponse = conn.errorStream
+                ?.bufferedReader(Charsets.UTF_8)
+                ?.use { it.readText() }
+                .orEmpty()
+            val safeErrorResponse = if (apiKey.isNotEmpty()) {
+                errorResponse.replace(apiKey, "[已隱藏]")
+            } else {
+                errorResponse
+            }
+            val detail = safeErrorResponse.take(200).trim()
+            if (detail.isEmpty()) "失敗：HTTP $code" else "失敗：HTTP $code：$detail"
+        }
     } catch (e: Exception) {
         val detail = e.message?.trim()?.takeIf { it.isNotEmpty() }
             ?: e.javaClass.simpleName
-        "失敗：$detail"
+        val safeDetail = if (apiKey.isNotEmpty()) {
+            detail.replace(apiKey, "[已隱藏]")
+        } else {
+            detail
+        }
+        "失敗：$safeDetail"
     } finally {
         connection?.disconnect()
     }
