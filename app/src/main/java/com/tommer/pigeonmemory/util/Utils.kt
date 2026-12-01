@@ -78,6 +78,16 @@ class Prefs(context: Context) {
     var localModelUseGpu: Boolean
         get() = sp.getBoolean("local_model_use_gpu", false)
         set(v) = sp.edit().putBoolean("local_model_use_gpu", v).apply()
+
+    /** 取餐號／取件碼常駐通知；預設開。 */
+    var pickupNotificationEnabled: Boolean
+        get() = sp.getBoolean("pickup_notification_enabled", true)
+        set(v) = sp.edit().putBoolean("pickup_notification_enabled", v).apply()
+
+    /** 是否已完成首次設定引導；預設未完成。 */
+    var onboardingDone: Boolean
+        get() = sp.getBoolean("onboarding_done", false)
+        set(v) = sp.edit().putBoolean("onboarding_done", v).apply()
 }
 
 /** 解析 "yyyy-MM-dd HH:mm" 成 epoch millis；解析唔到回 null。 */
@@ -89,6 +99,18 @@ fun parseEventTimeMillis(s: String): Long? = try {
 fun eventTimeOf(entitiesJson: String): String? = try {
     JSONObject(entitiesJson).optJSONArray("eventTime")?.optString(0)?.takeIf { it.isNotBlank() }
 } catch (e: Exception) { null }
+
+/** 由 entitiesJson 攞 codes 陣列（取餐號／取件碼等）；冇就回空清單。 */
+fun codesOf(entitiesJson: String): List<String> {
+    return try {
+        val arr = JSONObject(entitiesJson).optJSONArray("codes") ?: return emptyList()
+        (0 until arr.length()).mapNotNull { i ->
+            arr.optString(i).takeIf { it.isNotBlank() }
+        }
+    } catch (e: Exception) {
+        emptyList()
+    }
+}
 
 /** 開日曆 App 預填新活動（用戶確認先入）。預設長度 1 小時。 */
 fun buildCalendarInsertIntent(title: String, beginMillis: Long, location: String?, description: String): Intent =

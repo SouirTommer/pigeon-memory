@@ -10,7 +10,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +49,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Close
@@ -83,9 +86,14 @@ import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -109,6 +117,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -128,17 +137,21 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
 import kotlinx.coroutines.launch
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.tommer.pigeonmemory.PigeonApp
 import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import com.tommer.pigeonmemory.capture.ForegroundAppResolver
 import com.tommer.pigeonmemory.capture.ScreenshotJobService
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.util.Prefs
+import com.tommer.pigeonmemory.util.codesOf
 import com.tommer.pigeonmemory.util.buildCalendarInsertIntent
 import com.tommer.pigeonmemory.util.buildMapsIntent
 import com.tommer.pigeonmemory.util.eventTimeOf
 import com.tommer.pigeonmemory.util.parseEventTimeMillis
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -158,6 +171,16 @@ private fun formatTime(ms: Long): String {
     }
 }
 
+/**
+ * 詳情頁載入狀態：
+ * - [Loading]：Flow 未有任何發射（仍在下載／查詢）。
+ * - [Loaded]：Flow 已發射；item 為 null 代表此 id 不存在或已刪除。
+ */
+private sealed interface DetailItemState {
+    object Loading : DetailItemState
+    data class Loaded(val item: MemoryItem?) : DetailItemState
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
@@ -168,11 +191,15 @@ fun HomeScreen(
 ) {
     val vm: MemoryViewModel = viewModel()
     val items by vm.items.collectAsStateWithLifecycle()
+    val allItems by vm.allItems.collectAsStateWithLifecycle()
+    val isLoading by vm.isLoading.collectAsStateWithLifecycle()
+    val pendingEvents by vm.pendingEvents.collectAsStateWithLifecycle()
     val query by vm.query.collectAsStateWithLifecycle()
     val category by vm.category.collectAsStateWithLifecycle()
     val subcategory by vm.subcategory.collectAsStateWithLifecycle()
     val subcategories by vm.subcategories.collectAsStateWithLifecycle()
     val appFilter by vm.appFilter.collectAsStateWithLifecycle()
+    val pickupOnly by vm.pickupOnly.collectAsStateWithLifecycle()
     LaunchedEffect(initialQuery) {
         if (!initialQuery.isNullOrBlank()) {
             vm.query.value = initialQuery
@@ -184,9 +211,17 @@ fun HomeScreen(
     val allCategories = usedCategories
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
-    // 分類數量：由現有清單計（未篩選時即全量）
-    val counts = remember(items) { items.groupingBy { it.category }.eachCount() }
+    // 分類數量：一律由未篩選清單計算，揀咗分類都唔會令其他數字變 0
+    val counts = remember(allItems) { allItems.groupingBy { it.category }.eachCount() }
+    val pickupCount = remember(allItems) {
+        allItems.count { codesOf(it.entitiesJson).isNotEmpty() }
+    }
+
+    // 「篩選」面板
+    var showFilterSheet by remember { mutableStateOf(false) }
 
     // 長接多選模式
     var selectionMode by remember { mutableStateOf(false) }
@@ -199,11 +234,14 @@ fun HomeScreen(
     BackHandler {
         when {
             selectionMode -> exitSelection()
-            query.isNotBlank() || category != "全部" || subcategory != "全部" || appFilter != "全部" -> {
+            query.isNotBlank() || category != "全部" || subcategory != "全部" ||
+                appFilter != "全部" || pickupOnly -> {
                 vm.query.value = ""
                 vm.category.value = "全部"
                 vm.subcategory.value = "全部"
                 vm.appFilter.value = "全部"
+                vm.pickupOnly.value = false
+                scope.launch { snackbarHostState.showSnackbar("已清除篩選") }
             }
             System.currentTimeMillis() - lastBackAt < 2000 ->
                 (context as? android.app.Activity)?.finish()
@@ -222,8 +260,13 @@ fun HomeScreen(
             confirmButton = {
                 TextButton(onClick = {
                     showDeleteSelectedDialog = false
-                    vm.deleteAll(selectedIds.toList())
+                    val ids = selectedIds.toList()
+                    val hadCodes = items.any { it.id in ids && codesOf(it.entitiesJson).isNotEmpty() }
+                    vm.deleteAll(ids)
                     exitSelection()
+                    if (hadCodes) {
+                        scope.launch { snackbarHostState.showSnackbar("已移除取餐號通知") }
+                    }
                 }) { Text("刪除") }
             },
             dismissButton = {
@@ -232,8 +275,100 @@ fun HomeScreen(
         )
     }
 
+    if (showFilterSheet) {
+        ModalBottomSheet(onDismissRequest = { showFilterSheet = false }) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("篩選", style = MaterialTheme.typography.titleMedium)
+
+                Text(
+                    "子分類",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (category == "全部" || subcategories.isEmpty()) {
+                    Text(
+                        "先揀一個分類，再揀子分類。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(listOf("全部") + subcategories) { s ->
+                            val selected = subcategory == s
+                            FilterChip(
+                                selected = selected,
+                                onClick = { vm.subcategory.value = s },
+                                label = { Text(if (s == "全部") "全部子分類" else s) },
+                                leadingIcon = if (selected) {
+                                    { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                                } else null,
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+                                )
+                            )
+                        }
+                    }
+                }
+
+                Text(
+                    "來源 App",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (sourceApps.isEmpty()) {
+                    Text(
+                        "暫無來源 App 資料。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(listOf("全部") + sourceApps) { app ->
+                            val selected = appFilter == app
+                            FilterChip(
+                                selected = selected,
+                                onClick = { vm.appFilter.value = app },
+                                label = { Text(if (app == "全部") "全部 App" else displaySourceLabel(context, app)) },
+                                leadingIcon = if (selected) {
+                                    { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                                } else null,
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+                                )
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            vm.subcategory.value = "全部"
+                            vm.appFilter.value = "全部"
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("重設篩選") }
+                    Button(
+                        onClick = { showFilterSheet = false },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("完成") }
+                }
+            }
+        }
+    }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             if (selectionMode) {
                 TopAppBar(
@@ -289,44 +424,84 @@ fun HomeScreen(
     ) { padding ->
         Column(modifier = Modifier.padding(padding).fillMaxSize()) {
 
-            // M3 搜尋欄：全圓角、surfaceContainerHigh 底色、無底線
-            TextField(
-                value = query,
-                onValueChange = { vm.query.value = it },
-                placeholder = { Text("搜尋記憶") },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                trailingIcon = if (query.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { vm.query.value = "" }) {
-                            Icon(Icons.Filled.Close, contentDescription = "清除搜尋")
-                        }
-                    }
-                } else null,
-                singleLine = true,
-                shape = MaterialTheme.shapes.extraLarge,
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent
-                ),
+            // M3 搜尋欄 + 篩選按鈕（子分類／來源 App 於「篩選」面板內）
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-            )
+            ) {
+                TextField(
+                    value = query,
+                    onValueChange = { vm.query.value = it },
+                    label = { Text("搜尋記憶") },
+                    placeholder = { Text("輸入關鍵字") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = if (query.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { vm.query.value = "" }) {
+                                Icon(Icons.Filled.Close, contentDescription = "清除搜尋")
+                            }
+                        }
+                    } else null,
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.extraLarge,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent
+                    ),
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(8.dp))
+                val filterApplied = subcategory != "全部" || appFilter != "全部"
+                FilledTonalIconButton(onClick = { showFilterSheet = true }) {
+                    Icon(
+                        Icons.Filled.FilterList,
+                        contentDescription = if (filterApplied) "篩選（已套用）" else "篩選"
+                    )
+                }
+            }
 
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             ) {
+                item {
+                    FilterChip(
+                        selected = pickupOnly,
+                        onClick = {
+                            val next = !pickupOnly
+                            vm.pickupOnly.value = next
+                            if (next) {
+                                vm.category.value = "全部"
+                                vm.subcategory.value = "全部"
+                            }
+                        },
+                        label = { Text("取餐號 $pickupCount") },
+                        leadingIcon = if (pickupOnly) {
+                            { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                        } else null,
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+                        )
+                    )
+                }
                 items(listOf("全部", "最愛") + allCategories) { c ->
                     val selected = category == c
                     val count = when (c) {
-                        "全部" -> items.size
-                        "最愛" -> items.count { it.pinned }
+                        "全部" -> allItems.size
+                        "最愛" -> allItems.count { it.pinned }
                         else -> counts[c] ?: 0
                     }
                     FilterChip(
                         selected = selected,
-                        onClick = { vm.category.value = c; vm.subcategory.value = "全部" },
+                        onClick = {
+                            vm.category.value = c
+                            vm.subcategory.value = "全部"
+                            vm.pickupOnly.value = false
+                        },
                         label = { Text(if (c == "全部") c else "$c $count") },
                         leadingIcon = when {
                             c == "最愛" -> {
@@ -346,77 +521,18 @@ fun HomeScreen(
                 }
             }
 
-            if (category != "全部" && subcategories.isNotEmpty()) {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                ) {
-                    items(listOf("全部") + subcategories) { s ->
-                        val selected = subcategory == s
-                        FilterChip(
-                            selected = selected,
-                            onClick = { vm.subcategory.value = s },
-                            label = { Text(if (s == "全部") "全部子分類" else s) },
-                            leadingIcon = if (selected) {
-                                { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                            } else null,
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                                selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
-                            )
-                        )
-                    }
-                }
-            }
-
-            if (sourceApps.isNotEmpty()) {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                ) {
-                    items(listOf("全部") + sourceApps) { app ->
-                        val selected = appFilter == app
-                        FilterChip(
-                            selected = selected,
-                            onClick = { vm.appFilter.value = app },
-                            label = { Text(if (app == "全部") "全部 App" else displaySourceLabel(context, app)) },
-                            leadingIcon = if (selected) {
-                                { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                            } else null,
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                                selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
-                            )
-                        )
-                    }
-                }
-            }
-
-            // 行事曆活動待辦事項：AI 抽到活動時間、未加入行事曆嘅記憶
-            var addedIds by remember { mutableStateOf(Prefs(context).calendarAddedIds) }
-            val startOfToday = remember {
-                java.util.Calendar.getInstance().apply {
-                    set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
-                    set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
-                }.timeInMillis
-            }
-            val pendingEvents = remember(items, addedIds) {
-                items.mapNotNull { item ->
-                    val millis = eventTimeOf(item.entitiesJson)?.let { parseEventTimeMillis(it) }
-                    if (millis != null && millis >= startOfToday && item.id !in addedIds) item to millis else null
-                }.sortedBy { it.second }
-            }
+            // 行事曆活動待辦事項：由 ViewModel 喺背景計算，呢度只負責顯示
             if (pendingEvents.isNotEmpty()) {
                 Column(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text("行事曆活動待辦事項", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    pendingEvents.forEach { (item, millis) ->
+                    pendingEvents.forEach { event ->
+                        val item = event.item
+                        val millis = event.millis
                         Surface(
-                            shape = RoundedCornerShape(24.dp),
+                            shape = MaterialTheme.shapes.large,
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -443,16 +559,18 @@ fun HomeScreen(
                                         JSONObject(item.entitiesJson).optJSONArray("places")?.optString(0)?.takeIf { it.isNotBlank() }
                                     } catch (e: Exception) { null }
                                     context.startActivity(buildCalendarInsertIntent(item.title, millis, place, item.summary))
-                                    val prefs = Prefs(context)
-                                    prefs.calendarAddedIds = prefs.calendarAddedIds + item.id
-                                    addedIds = addedIds + item.id
+                                    vm.markCalendarAdded(item.id)
                                 }) { Text("新增") }
                             }
                         }
                     }
                 }
             }
-            if (items.isEmpty()) {
+            if (isLoading && items.isEmpty()) {
+                Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            } else if (items.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Surface(
@@ -469,7 +587,8 @@ fun HomeScreen(
                             }
                         }
                         Spacer(Modifier.height(16.dp))
-                        val filtering = query.isNotBlank() || category != "全部" || subcategory != "全部" || appFilter != "全部"
+                        val filtering = query.isNotBlank() || category != "全部" ||
+                            subcategory != "全部" || appFilter != "全部" || pickupOnly
                         Text(
                             if (filtering) "找不到符合的記憶" else "尚無記憶",
                             style = MaterialTheme.typography.titleMedium
@@ -482,20 +601,23 @@ fun HomeScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
+                        Spacer(Modifier.height(16.dp))
                         if (filtering) {
-                            Spacer(Modifier.height(16.dp))
                             Button(onClick = {
                                 vm.query.value = ""
                                 vm.category.value = "全部"
                                 vm.subcategory.value = "全部"
                                 vm.appFilter.value = "全部"
+                                vm.pickupOnly.value = false
                             }) { Text("清除篩選") }
+                            Spacer(Modifier.height(8.dp))
                         }
+                        OutlinedButton(onClick = onOpenSettings) { Text("前往設定") }
                     }
                 }
             } else {
                 val listState = rememberLazyListState()
-                LaunchedEffect(category, subcategory, appFilter, query) {
+                LaunchedEffect(category, subcategory, appFilter, query, pickupOnly) {
                     listState.scrollToItem(0)
                 }
                 LazyColumn(
@@ -542,13 +664,21 @@ private fun MemoryCard(
 ) {
     val context = LocalContext.current
     val actions = remember(item.id, item.actionItemsCsv) { item.actionItems() }
+    val firstCode = remember(item.id, item.entitiesJson) {
+        codesOf(item.entitiesJson).firstOrNull()
+    }
 
     Card(
-        shape = RoundedCornerShape(28.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(
             containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
         ),
-        modifier = modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick)
+        modifier = modifier.fillMaxWidth().combinedClickable(
+            onClickLabel = "開啟記憶",
+            onLongClickLabel = "選取",
+            onClick = onClick,
+            onLongClick = onLongClick
+        )
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
             Row {
@@ -576,6 +706,23 @@ private fun MemoryCard(
                                 Icons.Filled.Star, contentDescription = "已釘選",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                    if (firstCode != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer
+                        ) {
+                            Text(
+                                firstCode,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
                     }
@@ -664,18 +811,21 @@ private fun MemoryCard(
                         }
                     }
                 }
-                val shot = remember(item.id, item.screenshotPath) {
-                    item.screenshotPath?.takeIf { File(it).exists() }
-                }
-                if (shot != null) {
+                val shotPath = item.screenshotPath
+                if (!shotPath.isNullOrBlank()) {
                     Spacer(Modifier.size(12.dp))
                     AsyncImage(
-                        model = File(shot),
+                        model = ImageRequest.Builder(context)
+                            .data(shotPath)
+                            .size(152, 216)
+                            .build(),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
+                        placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceVariant),
+                        error = ColorPainter(MaterialTheme.colorScheme.surfaceVariant),
                         modifier = Modifier
                             .size(76.dp, 108.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(MaterialTheme.shapes.medium)
                     )
                 }
             }
@@ -688,12 +838,50 @@ private fun MemoryCard(
 fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit = {}) {
     val vm: MemoryViewModel = viewModel()
     val context = LocalContext.current
-    val item by remember(itemId) { vm.observeItem(itemId) }.collectAsStateWithLifecycle(initialValue = null)
+    val itemState by remember(itemId) {
+        vm.observeItem(itemId).map { DetailItemState.Loaded(it) }
+    }.collectAsStateWithLifecycle<DetailItemState>(initialValue = DetailItemState.Loading)
+    val item = (itemState as? DetailItemState.Loaded)?.item
     val usedCategories by vm.categories.collectAsStateWithLifecycle()
     val clipboard = LocalClipboardManager.current
-    var showCategoryPicker by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    var showCategorySheet by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+
+    // 附註：本地狀態為唯一真實來源，item.note 只在首次載入時同步一次，
+    // 避免「本地改 → DB 改 → item.note 改 → 覆寫本地」的無限循環。
+    var noteText by remember(itemId) { mutableStateOf<String?>(null) }
+    var lastSavedNote by remember(itemId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(item?.id, item?.note) {
+        val loaded = (itemState as? DetailItemState.Loaded)?.item
+        if (noteText == null && loaded != null) {
+            noteText = loaded.note
+            lastSavedNote = loaded.note
+        }
+    }
+    // 停止輸入 800ms 後才寫入資料庫
+    LaunchedEffect(noteText) {
+        val text = noteText ?: return@LaunchedEffect
+        if (text == lastSavedNote) return@LaunchedEffect
+        delay(800)
+        val target = (itemState as? DetailItemState.Loaded)?.item ?: return@LaunchedEffect
+        vm.updateNote(target, text)
+        lastSavedNote = text
+    }
+    // 離開頁面即補存未寫入的內容
+    DisposableEffect(itemId) {
+        onDispose {
+            val text = noteText
+            val target = (itemState as? DetailItemState.Loaded)?.item
+            if (text != null && target != null && text != lastSavedNote) {
+                vm.updateNote(target, text)
+            }
+        }
+    }
+
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {},
@@ -718,8 +906,20 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
     ) { padding ->
         val current = item
         if (current == null) {
-            Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("載入中…", style = MaterialTheme.typography.bodyMedium)
+            if (itemState is DetailItemState.Loading) {
+                Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            } else {
+                Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        Text("找不到此記憶", style = MaterialTheme.typography.titleMedium)
+                        OutlinedButton(onClick = onBack) { Text("返回") }
+                    }
+                }
             }
             return@Scaffold
         }
@@ -731,7 +931,11 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                 confirmButton = {
                     TextButton(onClick = {
                         showDeleteDialog = false
+                        val hadCodes = codesOf(current.entitiesJson).isNotEmpty()
                         vm.delete(current)
+                        if (hadCodes) {
+                            scope.launch { snackbarHostState.showSnackbar("已移除取餐號通知") }
+                        }
                         onBack()
                     }) {
                         Text("刪除")
@@ -746,7 +950,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
         }
         val shot = current.screenshotPath
         val entities = parseEntities(current.entitiesJson)
-        val codes = entities.firstOrNull { it.first == "代碼" }?.second.orEmpty()
+        val codes = codesOf(current.entitiesJson)
         val otherEntities = entities.filter { it.first != "代碼" }
 
         LazyColumn(
@@ -758,7 +962,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                 item {
                     var showFullImage by remember { mutableStateOf(false) }
                     Surface(
-                        shape = RoundedCornerShape(24.dp),
+                        shape = MaterialTheme.shapes.large,
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -768,7 +972,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                             contentScale = ContentScale.FillWidth,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(24.dp))
+                                .clip(MaterialTheme.shapes.large)
                                 .clickable { showFullImage = true }
                         )
                     }
@@ -839,8 +1043,8 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                         }
                         item {
                             FilterChip(
-                                selected = showCategoryPicker,
-                                onClick = { showCategoryPicker = !showCategoryPicker },
+                                selected = false,
+                                onClick = { showCategorySheet = true },
                                 label = {
                                     Text(
                                         "分類：${current.category}" +
@@ -869,52 +1073,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                     }
                 }
             }
-            if (showCategoryPicker) {
-                item {
-                    // 現有分類編輯 UI（結構保留）
-                    val detailSubs by remember(current.category) { vm.subcategoriesFor(current.category) }
-                        .collectAsStateWithLifecycle(initialValue = emptyList())
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items((usedCategories + current.category).distinct()) { c ->
-                                val selected = current.category == c
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = { vm.updateCategory(current, c) },
-                                    label = { Text(c) },
-                                    leadingIcon = if (selected) {
-                                        { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                                    } else null
-                                )
-                            }
-                        }
-                        val subOptions = (if (current.subcategory.isNotBlank()) listOf(current.subcategory) else emptyList()) + detailSubs
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            item {
-                                FilterChip(
-                                    selected = current.subcategory.isBlank(),
-                                    onClick = { vm.updateSubcategory(current, "") },
-                                    label = { Text("無子分類") },
-                                    leadingIcon = if (current.subcategory.isBlank()) {
-                                        { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                                    } else null
-                                )
-                            }
-                            items(subOptions.distinct()) { s ->
-                                val selected = current.subcategory == s
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = { vm.updateSubcategory(current, s) },
-                                    label = { Text(s) },
-                                    leadingIcon = if (selected) {
-                                        { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                                    } else null
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+
             if (current.summary.isNotBlank()) {
             item {
                 SectionCard(title = "摘要", icon = Icons.Filled.AutoAwesome) {
@@ -1119,6 +1278,80 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
             }
             item { Spacer(Modifier.height(24.dp)) }
         }
+
+        if (showCategorySheet) {
+            var pickedCategory by remember { mutableStateOf(current.category) }
+            val sheetSubs by remember(pickedCategory) { vm.subcategoriesFor(pickedCategory) }
+                .collectAsStateWithLifecycle(initialValue = emptyList())
+            fun applyCategory(cat: String, sub: String) {
+                val prevCat = current.category
+                val prevSub = current.subcategory
+                vm.updateCategory(current, cat)
+                vm.updateSubcategory(current, sub)
+                showCategorySheet = false
+                scope.launch {
+                    val result = snackbarHostState.showSnackbar(
+                        message = "已更新分類",
+                        actionLabel = "復原",
+                        duration = SnackbarDuration.Short
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        vm.updateCategory(current, prevCat)
+                        vm.updateSubcategory(current, prevSub)
+                    }
+                }
+            }
+            ModalBottomSheet(onDismissRequest = { showCategorySheet = false }) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("更改分類", style = MaterialTheme.typography.titleMedium)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items((usedCategories + current.category).distinct()) { c ->
+                            val selected = pickedCategory == c
+                            FilterChip(
+                                selected = selected,
+                                onClick = { pickedCategory = c },
+                                label = { Text(c) },
+                                leadingIcon = if (selected) {
+                                    { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                                } else null
+                            )
+                        }
+                    }
+                    Text(
+                        "子分類",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item {
+                            val selected = current.category == pickedCategory && current.subcategory.isBlank()
+                            FilterChip(
+                                selected = selected,
+                                onClick = { applyCategory(pickedCategory, "") },
+                                label = { Text("無子分類") },
+                                leadingIcon = if (selected) {
+                                    { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                                } else null
+                            )
+                        }
+                        items(sheetSubs.distinct()) { s ->
+                            val selected = current.category == pickedCategory && current.subcategory == s
+                            FilterChip(
+                                selected = selected,
+                                onClick = { applyCategory(pickedCategory, s) },
+                                label = { Text(s) },
+                                leadingIcon = if (selected) {
+                                    { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                                } else null
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1256,26 +1489,42 @@ private fun saveScreenshotToGallery(context: Context, path: String) {
 
 
 
+private fun isPermissionGranted(context: Context, permission: String): Boolean =
+    androidx.core.content.ContextCompat.checkSelfPermission(context, permission) ==
+        android.content.pm.PackageManager.PERMISSION_GRANTED
+
+private fun isNotificationPermissionGranted(context: Context): Boolean =
+    android.os.Build.VERSION.SDK_INT < 33 ||
+        isPermissionGranted(context, Manifest.permission.POST_NOTIFICATIONS)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onOpenOnboarding: () -> Unit = {}) {
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
     var watch by remember { mutableStateOf(prefs.screenshotWatch) }
     var removeOriginal by remember { mutableStateOf(prefs.removeOriginalAfterAnalyze) }
     var localModelUseGpu by remember { mutableStateOf(prefs.localModelUseGpu) }
+    var pickupNotification by remember { mutableStateOf(prefs.pickupNotificationEnabled) }
     var showGuide by remember { mutableStateOf(false) }
     val guideRotation by animateFloatAsState(
         targetValue = if (showGuide) 180f else 0f,
         label = "guideRotation"
     )
 
+    var photoGranted by remember {
+        mutableStateOf(isPermissionGranted(context, Manifest.permission.READ_MEDIA_IMAGES))
+    }
+    var notifGranted by remember {
+        mutableStateOf(isNotificationPermissionGranted(context))
+    }
+
     val notifLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { }
+    ) { granted -> notifGranted = granted }
     val photoLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { }
+    ) { granted -> photoGranted = granted }
 
     // 使用情況存取權狀態：每次返到前景（ON_RESUME）重新檢查
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -1284,6 +1533,8 @@ fun SettingsScreen(onBack: () -> Unit) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 usageAccess = ForegroundAppResolver.hasUsageAccess(context)
+                photoGranted = isPermissionGranted(context, Manifest.permission.READ_MEDIA_IMAGES)
+                notifGranted = isNotificationPermissionGranted(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -1314,14 +1565,36 @@ fun SettingsScreen(onBack: () -> Unit) {
                     SettingsRow(
                         icon = Icons.Filled.PhotoLibrary,
                         title = "允許讀取相片",
-                        supporting = "監聽新截圖所需",
-                        onClick = { photoLauncher.launch(Manifest.permission.READ_MEDIA_IMAGES) }
+                        supporting = if (photoGranted) "已授權" else "未授權（監聽新截圖所需）",
+                        onClick = {
+                            if (photoGranted) {
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.parse("package:${context.packageName}")
+                                    )
+                                )
+                            } else {
+                                photoLauncher.launch(Manifest.permission.READ_MEDIA_IMAGES)
+                            }
+                        }
                     )
                     SettingsRow(
                         icon = Icons.Filled.Notifications,
                         title = "允許通知",
-                        supporting = "監聽服務所需",
-                        onClick = { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+                        supporting = if (notifGranted) "已授權" else "未授權（監聽服務所需）",
+                        onClick = {
+                            if (notifGranted) {
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.parse("package:${context.packageName}")
+                                    )
+                                )
+                            } else {
+                                notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        }
                     )
                     SettingsRow(
                         icon = Icons.Filled.BatteryChargingFull,
@@ -1360,6 +1633,16 @@ fun SettingsScreen(onBack: () -> Unit) {
                                 watch = v
                                 prefs.screenshotWatch = v
                                 if (v) ScreenshotJobService.schedule(context) else ScreenshotJobService.cancel(context)
+                            })
+                        }
+                    )
+                    ListItem(
+                        headlineContent = { Text("取餐號常駐通知") },
+                        supportingContent = { Text("偵測到取餐號／取件碼時，以常駐通知顯示號碼") },
+                        trailingContent = {
+                            Switch(checked = pickupNotification, onCheckedChange = { v ->
+                                pickupNotification = v
+                                prefs.pickupNotificationEnabled = v
                             })
                         }
                     )
@@ -1481,6 +1764,18 @@ fun SettingsScreen(onBack: () -> Unit) {
                             ) { Text("下載本地模型") }
                         }
                     }
+                }
+            }
+
+            // 引導
+            item {
+                SettingsSection("引導") {
+                    SettingsRow(
+                        icon = Icons.Outlined.Info,
+                        title = "重新執行設定引導",
+                        supporting = "再次顯示權限與本地模型的設定步驟",
+                        onClick = onOpenOnboarding
+                    )
                 }
             }
 

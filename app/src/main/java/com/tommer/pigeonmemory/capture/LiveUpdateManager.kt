@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import com.tommer.pigeonmemory.MainActivity
+import com.tommer.pigeonmemory.util.Prefs
 import com.tommer.pigeonmemory.util.buildCalendarInsertIntent
 
 /**
@@ -176,6 +177,10 @@ object LiveUpdateManager {
         context: Context, itemId: Long, code: String,
         kindLabel: String, sourceLabel: String
     ) {
+        if (!Prefs(context).pickupNotificationEnabled) {
+            dismissPickupCode(context)
+            return
+        }
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "分析進度", NotificationManager.IMPORTANCE_DEFAULT)

@@ -33,6 +33,7 @@ import com.tommer.pigeonmemory.capture.CaptureService
 import com.tommer.pigeonmemory.util.Prefs
 import com.tommer.pigeonmemory.ui.DetailScreen
 import com.tommer.pigeonmemory.ui.HomeScreen
+import com.tommer.pigeonmemory.ui.OnboardingScreen
 import com.tommer.pigeonmemory.ui.PigeonTheme
 import com.tommer.pigeonmemory.ui.SettingsScreen
 
@@ -70,7 +71,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        requestRuntimePermissionsIfNeeded()
+        val prefs = Prefs(this)
+        // 未完成設定引導時，交由引導逐項請求權限，避免重複彈出授權視窗
+        if (prefs.onboardingDone) requestRuntimePermissionsIfNeeded()
         handleCaptureIntent(intent)
         setContent {
             PigeonTheme {
@@ -83,7 +86,18 @@ class MainActivity : ComponentActivity() {
                             nav.navigate("detail/$id")
                         }
                     }
-                    NavHost(navController = nav, startDestination = "home") {
+                    val startDestination = remember {
+                        if (prefs.onboardingDone) "home" else "onboarding"
+                    }
+                    NavHost(navController = nav, startDestination = startDestination) {
+                        composable("onboarding") {
+                            OnboardingScreen(onFinish = {
+                                prefs.onboardingDone = true
+                                nav.navigate("home") {
+                                    popUpTo("onboarding") { inclusive = true }
+                                }
+                            })
+                        }
                         composable("home") {
                             HomeScreen(
                                 onOpenItem = { nav.navigate("detail/$it") },
@@ -104,7 +118,10 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         composable("settings") {
-                            SettingsScreen(onBack = { nav.popBackStack() })
+                            SettingsScreen(
+                                onBack = { nav.popBackStack() },
+                                onOpenOnboarding = { nav.navigate("onboarding") }
+                            )
                         }
                     }
                 }
