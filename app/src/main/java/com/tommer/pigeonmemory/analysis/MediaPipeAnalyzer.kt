@@ -13,6 +13,7 @@ import com.google.ai.edge.litertlm.SamplerConfig
 import com.tommer.pigeonmemory.util.Prefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
@@ -233,7 +234,8 @@ object MediaPipeAnalyzer {
         ocrText: String,
         sourceLabel: String,
         categoryTree: String = "",
-        bitmap: Bitmap? = null
+        bitmap: Bitmap? = null,
+        onProgress: (Int) -> Unit = {}
     ): AnalysisResult? = withContext(Dispatchers.IO) {
         try {
             if (!isReady(context)) return@withContext null
@@ -264,7 +266,7 @@ object MediaPipeAnalyzer {
             )
 
             Log.d(TAG, "Analyze start (bitmap=${bitmap != null})")
-            val message = withTimeoutOrNull(300_000L) {
+            val response = withTimeoutOrNull(300_000L) {
                 if (!lock.tryLock(10, TimeUnit.SECONDS)) {
                     Log.w(TAG, "Engine busy, skipping local model")
                     return@withTimeoutOrNull null
@@ -275,24 +277,40 @@ object MediaPipeAnalyzer {
                     Log.d(TAG, "Engine ready, creating conversation")
                     eng.createConversation(config).use { conversation ->
                         Log.d(TAG, "Conversation created, sending message")
-                        val resp = conversation.sendMessage(contents)
-                        Log.d(TAG, "sendMessage returned")
-                        resp
+                        val accumulated = StringBuilder()
+                        var lastPercent = 0
+                        var firstTokenLogged = false
+                        conversation.sendMessageAsync(contents).collect { chunk ->
+                            val text = chunk.contents.contents
+                                .filterIsInstance<Content.Text>()
+                                .joinToString("") { it.text }
+                            if (text.isNotEmpty()) {
+                                if (!firstTokenLogged) {
+                                    firstTokenLogged = true
+                                    Log.d(TAG, "First token")
+                                }
+                                accumulated.append(text)
+                                val percent = minOf(95, 15 + (accumulated.length * 80 / 800))
+                                if (percent - lastPercent >= 5) {
+                                    lastPercent = percent
+                                    onProgress(percent)
+                                }
+                            }
+                        }
+                        Log.d(TAG, "sendMessageAsync finished")
+                        accumulated.toString()
                     }
                 } finally {
                     lock.unlock()
                 }
             }
-            if (message == null) {
+            if (response == null) {
                 Log.w(TAG, "Local model timed out or busy; poisoning engine")
                 enginePoisoned = true
                 return@withContext null
             }
             Log.d(TAG, "Analyze done")
 
-            val response = message.contents.contents
-                .filterIsInstance<Content.Text>()
-                .joinToString("") { it.text }
             Log.d(TAG, "Response chars=${response.length}")
             Log.d(TAG, "Raw response: ${response.take(800)}")
             val parsed = NanoAnalyzer.parse(response)

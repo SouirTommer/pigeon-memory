@@ -28,6 +28,9 @@ object LiveUpdateManager {
     /** 全 app 只有一則 Live Update：新擷取會覆蓋舊 pending，唔會堆疊。 */
     private const val NOTIF_ID = 3000
 
+    /** 分析完成「已存入」獨立通知（唔係 Live Update，冇進度條）。 */
+    private const val NOTIF_ID_DONE = 3001
+
     /** 取餐碼／取件碼專用：常駐到用戶撳「完成」為止，同分析流程分開唔會互相覆蓋。 */
     private const val NOTIF_ID_CODE = 3100
 
@@ -102,10 +105,13 @@ object LiveUpdateManager {
             shortText = shortText, ongoing = true)
     }
 
-    /** 分析完成：promoted ongoing Live Update 顯示已存入，撳「查看」入詳情頁；唔自動收起。 */
+    /** 分析完成：獨立 ongoing 通知（冇進度條）顯示已存入，撳「查看」入詳情頁；唔自動收起。 */
     fun showDone(context: Context, itemId: Long, category: String) {
         post(context, itemId, title = "已存入鴿子記憶倉", text = if (category == "待分類") "開 App 自動 AI 分析" else "分類：$category", progress = 100,
-            shortText = "已存入", ongoing = true, openDetail = true)
+            shortText = "已存入", ongoing = true, openDetail = true,
+            notifId = NOTIF_ID_DONE, styled = false)
+        // 收起分析中（3000）通知，避免兩張卡同時存在
+        context.getSystemService(NotificationManager::class.java)?.cancel(NOTIF_ID)
     }
 
     /** 分析完成且偵測到行事曆活動：附「加入行事曆」掣，唔自動收起，等用戶撳。 */
@@ -153,10 +159,11 @@ object LiveUpdateManager {
                     "加入行事曆", calendarPi
                 ).build()
             )
-        applyLiveUpdateStyle(builder, 100, "已存入")
         try {
-            nm.notify(NOTIF_ID, builder.build())
+            nm.notify(NOTIF_ID_DONE, builder.build())
         } catch (e: SecurityException) { /* 未授權通知權限就跳過 */ }
+        // 收起分析中（3000）通知，避免兩張卡同時存在
+        nm.cancel(NOTIF_ID)
     }
 
     /**
@@ -258,15 +265,42 @@ object LiveUpdateManager {
         return builder.build()
     }
 
-    /** 收起分析通知。 */
+    /** 串流分析途中：用同一個 id（3000）更新 Live Update 進度，percent 0–100。 */
+    fun updateAnalyzingProgress(context: Context, itemId: Long, percent: Int) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "分析進度", NotificationManager.IMPORTANCE_DEFAULT)
+        )
+        val openIntent = PendingIntent.getActivity(
+            context, itemId.toInt(),
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val builder = Notification.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_menu_camera)
+            .setContentTitle("本機 AI 分析中")
+            .setContentText("鴿子記憶倉")
+            .setContentIntent(openIntent)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setOnlyAlertOnce(true)
+        applyLiveUpdateStyle(builder, percent, "分析中")
+        try {
+            nm.notify(NOTIF_ID, builder.build())
+        } catch (e: SecurityException) { /* 未授權通知權限就跳過 */ }
+    }
+
+    /** 收起分析通知同「已存入」通知。 */
     fun finish(context: Context, itemId: Long) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.cancel(NOTIF_ID)
+        nm.cancel(NOTIF_ID_DONE)
     }
 
     private fun post(
         context: Context, itemId: Long, title: String, text: String,
-        progress: Int, shortText: String, ongoing: Boolean, openDetail: Boolean = false
+        progress: Int, shortText: String, ongoing: Boolean, openDetail: Boolean = false,
+        notifId: Int = NOTIF_ID, styled: Boolean = true
     ) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(
@@ -300,9 +334,9 @@ object LiveUpdateManager {
                 ).build()
             )
         }
-        applyLiveUpdateStyle(builder, progress, shortText)
+        if (styled) applyLiveUpdateStyle(builder, progress, shortText)
         try {
-            nm.notify(NOTIF_ID, builder.build())
+            nm.notify(notifId, builder.build())
         } catch (e: SecurityException) { /* 未授權通知權限就跳過 */ }
     }
 

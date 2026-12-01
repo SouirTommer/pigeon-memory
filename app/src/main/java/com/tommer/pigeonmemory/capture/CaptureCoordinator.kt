@@ -121,7 +121,10 @@ object CaptureCoordinator {
                     ?: NanoAnalyzer.analyze(item.rawText, ocrText, item.sourceLabel, categoryTree)
             // Nano 背景被 AICore 擋（或用戶揀咗本地模型）時，MediaPipe 本地模型接手（可背景行）
             val mpResult = if (nanoResult == null && engine != "nano" && MediaPipeAnalyzer.isReady(context)) {
-                MediaPipeAnalyzer.analyze(context, item.rawText, ocrText, item.sourceLabel, categoryTree, bmp)
+                MediaPipeAnalyzer.analyze(
+                    context, item.rawText, ocrText, item.sourceLabel, categoryTree, bmp,
+                    onProgress = { p -> LiveUpdateManager.updateAnalyzingProgress(context, itemId, p) }
+                )
             } else null
             when {
                 nanoResult != null -> {

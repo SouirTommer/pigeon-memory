@@ -133,7 +133,12 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
             (bmp?.let { NanoAnalyzer.analyzeImage(it, item.sourceLabel, currentCategoryTree(), item.ocrText) }
                 ?: NanoAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel, currentCategoryTree()))
         val mp = if (nano == null && engine != "nano" && MediaPipeAnalyzer.isReady(getApplication<Application>())) {
-            MediaPipeAnalyzer.analyze(getApplication<Application>(), item.rawText, item.ocrText, item.sourceLabel, currentCategoryTree(), bmp)
+            MediaPipeAnalyzer.analyze(
+                getApplication<Application>(), item.rawText, item.ocrText, item.sourceLabel, currentCategoryTree(), bmp,
+                onProgress = { p ->
+                    LiveUpdateManager.updateAnalyzingProgress(getApplication<Application>(), item.id, p)
+                }
+            )
         } else null
         val result = nano ?: mp ?: LocalAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel)
         repo.update(
