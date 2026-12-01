@@ -10,6 +10,7 @@ import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.SamplerConfig
+import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -253,6 +254,7 @@ object MediaPipeAnalyzer {
         engine?.let { if (!enginePoisoned) return it }
         if (enginePoisoned) {
             Log.w(TAG, "Abandoning hung engine instance")
+            AnalysisLog.log(context, TAG, "放棄卡死嘅引擎實例，重新建立")
             engine = null
             enginePoisoned = false
         }
@@ -261,15 +263,22 @@ object MediaPipeAnalyzer {
         runCatching { engineCache.mkdirs() }
         val cacheDir = engineCache.absolutePath
         Log.d(TAG, "Engine cache dir: $cacheDir (${dirSizeMb(engineCache)} MB)")
+        AnalysisLog.log(context, TAG, "引擎快取目錄：${dirSizeMb(engineCache)} MB")
         val useGpu = Prefs(context).localModelUseGpu
         val created = try {
             Log.d(TAG, "Engine init: ${if (useGpu) "GPU" else "CPU"} backend")
+            AnalysisLog.log(context, TAG, "引擎初始化：${if (useGpu) "GPU" else "CPU"}")
             createEngine(modelPath, cacheDir, if (useGpu) Backend.GPU() else Backend.CPU())
         } catch (e: Exception) {
             Log.w(TAG, "主 backend 初始化失敗，改用另一個", e)
+            AnalysisLog.log(
+                context, TAG,
+                "主要後端初始化失敗，改用 ${if (useGpu) "CPU" else "GPU"}：${e.message ?: e.javaClass.simpleName}"
+            )
             createEngine(modelPath, cacheDir, if (useGpu) Backend.CPU() else Backend.GPU())
         }
         Log.d(TAG, "Engine init done")
+        AnalysisLog.log(context, TAG, "引擎就緒")
         engine = created
         return created
     }
@@ -282,7 +291,7 @@ object MediaPipeAnalyzer {
         sourceLabel: String,
         categoryTree: String = "",
         bitmap: Bitmap? = null,
-        onProgress: (Int) -> Unit = {}
+        onProgress: (Int, String) -> Unit = { _, _ -> }
     ): AnalysisResult? = withContext(Dispatchers.IO) {
         try {
             if (!isReady(context)) return@withContext null
@@ -313,16 +322,20 @@ object MediaPipeAnalyzer {
             )
 
             Log.d(TAG, "Analyze start (bitmap=${bitmap != null})")
+            val startedAt = System.currentTimeMillis()
+            AnalysisLog.log(context, TAG, "開始分析（bitmap=${bitmap != null}）")
             val response = withTimeoutOrNull(300_000L) {
                 Log.d(TAG, "Waiting for engine lock")
                 if (!lock.tryLock(180, TimeUnit.SECONDS)) {
                     Log.w(TAG, "Engine busy, skipping local model")
+                    AnalysisLog.log(context, TAG, "引擎忙碌（等候鎖逾時），跳過本機模型")
                     return@withTimeoutOrNull null
                 }
                 try {
                     android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
                     val eng = getOrCreateEngine(context)
                     Log.d(TAG, "Engine ready, creating conversation")
+                    AnalysisLog.log(context, TAG, "引擎就緒，建立對話")
                     eng.createConversation(config).use { conversation ->
                         Log.d(TAG, "Conversation created, sending message")
                         val accumulated = StringBuilder()
@@ -339,17 +352,25 @@ object MediaPipeAnalyzer {
                                     if (!firstTokenLogged) {
                                         firstTokenLogged = true
                                         Log.d(TAG, "First token")
+                                        AnalysisLog.log(
+                                            context, TAG,
+                                            "收到第一個 token（${(System.currentTimeMillis() - startedAt) / 1000} 秒）"
+                                        )
                                     }
                                     accumulated.append(text)
                                     val percent = minOf(95, 15 + (accumulated.length * 80 / 800))
                                     if (percent - lastPercent >= 5) {
                                         lastPercent = percent
-                                        Log.d(TAG, "Progress $percent% len=${accumulated.length}")
-                                        onProgress(percent)
+                                        val elapsed = (System.currentTimeMillis() - startedAt) / 1000
+                                        val detail = "已生成 ${accumulated.length} 字 · ${elapsed} 秒"
+                                        Log.d(TAG, "Progress $percent% len=${accumulated.length} elapsed=${elapsed}s")
+                                        AnalysisLog.log(context, TAG, "進度 $percent% · $detail")
+                                        onProgress(percent, detail)
                                     }
                                 }
                             }
                         Log.d(TAG, "sendMessageAsync finished")
+                        AnalysisLog.log(context, TAG, "生成結束，共 ${accumulated.length} 字")
                         accumulated.toString()
                     }
                 } finally {
@@ -358,10 +379,15 @@ object MediaPipeAnalyzer {
             }
             if (response == null) {
                 Log.w(TAG, "Local model timed out or busy; poisoning engine")
+                AnalysisLog.log(context, TAG, "本機模型逾時或忙碌，標記引擎為卡死")
                 enginePoisoned = true
                 return@withContext null
             }
             Log.d(TAG, "Analyze done")
+            AnalysisLog.log(
+                context, TAG,
+                "分析完成：${response.length} 字，用時 ${(System.currentTimeMillis() - startedAt) / 1000} 秒"
+            )
 
             Log.d(TAG, "Response chars=${response.length}")
             Log.d(TAG, "Raw response: ${response.take(800)}")
@@ -371,10 +397,12 @@ object MediaPipeAnalyzer {
         } catch (t: TimeoutCancellationException) {
             // 生成中途卡住（60 秒冇 chunk）：放棄呢個引擎實例，回傳 null 交返本地規則兜底
             Log.w(TAG, "Generation stalled (no chunk for 60s); aborting and poisoning engine")
+            AnalysisLog.log(context, TAG, "生成卡住（60 秒無新內容），中止並標記引擎為卡死")
             enginePoisoned = true
             null
         } catch (t: Throwable) {
             Log.e(TAG, "LiteRT-LM analyze failed", t)
+            AnalysisLog.log(context, TAG, "本機模型分析失敗：${t.message ?: t.javaClass.simpleName}")
             null
         }
     }

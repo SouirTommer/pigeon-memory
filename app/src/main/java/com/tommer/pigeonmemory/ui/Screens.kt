@@ -143,6 +143,7 @@ import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import com.tommer.pigeonmemory.capture.ForegroundAppResolver
 import com.tommer.pigeonmemory.capture.ScreenshotJobService
 import com.tommer.pigeonmemory.data.MemoryItem
+import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
 import com.tommer.pigeonmemory.util.codesOf
 import com.tommer.pigeonmemory.util.buildCalendarInsertIntent
@@ -1528,6 +1529,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenOnboarding: () -> Unit = {}) {
     var localModelUseGpu by remember { mutableStateOf(prefs.localModelUseGpu) }
     var pickupNotification by remember { mutableStateOf(prefs.pickupNotificationEnabled) }
     var showGuide by remember { mutableStateOf(false) }
+    var showAnalysisLog by remember { mutableStateOf(false) }
     val guideRotation by animateFloatAsState(
         targetValue = if (showGuide) 180f else 0f,
         label = "guideRotation"
@@ -1560,6 +1562,10 @@ fun SettingsScreen(onBack: () -> Unit, onOpenOnboarding: () -> Unit = {}) {
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    if (showAnalysisLog) {
+        AnalysisLogDialog(onDismiss = { showAnalysisLog = false })
     }
 
     Scaffold(
@@ -1788,6 +1794,18 @@ fun SettingsScreen(onBack: () -> Unit, onOpenOnboarding: () -> Unit = {}) {
                 }
             }
 
+            // 診斷
+            item {
+                SettingsSection("診斷") {
+                    SettingsRow(
+                        icon = Icons.Outlined.Info,
+                        title = "分析日誌",
+                        supporting = "查看背景分析的時間、進度與結果（最近 200 行）",
+                        onClick = { showAnalysisLog = true }
+                    )
+                }
+            }
+
             // 引導
             item {
                 SettingsSection("引導") {
@@ -1819,6 +1837,62 @@ fun SettingsScreen(onBack: () -> Unit, onOpenOnboarding: () -> Unit = {}) {
             item { Spacer(Modifier.height(24.dp)) }
         }
     }
+}
+
+/** 「分析日誌」對話框：顯示 AnalysisLog 最近內容，可複製或清除。 */
+@Composable
+private fun AnalysisLogDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    var logText by remember { mutableStateOf("載入中…") }
+    var reloadKey by remember { mutableStateOf(0) }
+    LaunchedEffect(reloadKey) {
+        logText = withContext(Dispatchers.IO) { AnalysisLog.read(context) }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("分析日誌") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "時間格式為本機時間（時:分:秒），最新一行在最下方。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        logText.ifBlank { "暫無分析日誌。" },
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(320.dp)
+                            .verticalScroll(rememberScrollState())
+                            .padding(12.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                clipboard.setText(AnnotatedString(logText))
+                Toast.makeText(context, "已複製分析日誌", Toast.LENGTH_SHORT).show()
+            }) { Text("複製") }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = {
+                    AnalysisLog.clear(context)
+                    reloadKey++
+                }) { Text("清除") }
+                TextButton(onClick = onDismiss) { Text("關閉") }
+            }
+        }
+    )
 }
 
 @Composable

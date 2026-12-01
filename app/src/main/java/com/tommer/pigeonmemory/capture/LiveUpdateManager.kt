@@ -263,8 +263,11 @@ object LiveUpdateManager {
         return builder.build()
     }
 
-    /** 串流分析途中：用同一個 id（3000）更新 Live Update 進度，percent 0–100。 */
-    fun updateAnalyzingProgress(context: Context, itemId: Long, percent: Int) {
+    /**
+     * 串流分析途中：用同一個 id（3000）更新 Live Update 進度，percent 0–100。
+     * [detail] 例如「已生成 550 字 · 32 秒」，會作為通知內容文字顯示（無則顯示預設文字）。
+     */
+    fun updateAnalyzingProgress(context: Context, itemId: Long, percent: Int, detail: String? = null) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "分析進度", NotificationManager.IMPORTANCE_DEFAULT)
@@ -277,12 +280,12 @@ object LiveUpdateManager {
         val builder = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .setContentTitle("本機 AI 分析中")
-            .setContentText("鴿子記憶倉")
+            .setContentText(detail ?: "鴿子記憶倉")
             .setContentIntent(openIntent)
             .setOngoing(true)
             .setAutoCancel(false)
             .setOnlyAlertOnce(true)
-        applyLiveUpdateStyle(builder, percent, "分析中")
+        applyLiveUpdateStyle(builder, percent, detail ?: "分析中")
         try {
             nm.notify(NOTIF_ID, builder.build())
         } catch (e: SecurityException) { /* 未授權通知權限就跳過 */ }

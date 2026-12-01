@@ -10,6 +10,7 @@ import com.tommer.pigeonmemory.PigeonApp
 import com.tommer.pigeonmemory.analysis.LocalAnalyzer
 import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
 import com.tommer.pigeonmemory.data.MemoryItem
+import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.OcrUtil
 import com.tommer.pigeonmemory.util.Prefs
 import com.tommer.pigeonmemory.util.eventTimeOf
@@ -32,6 +33,7 @@ import java.io.FileOutputStream
  * 分析用本機模型（MediaPipeAnalyzer / LiteRT-LM），唔得先用本地規則兜底。
  */
 object CaptureCoordinator {
+    private const val TAG = "Capture"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun captureNow(
@@ -100,6 +102,7 @@ object CaptureCoordinator {
         if (item.status == "done") return
         try {
             app.repository.update(item.copy(status = "analyzing"))
+            AnalysisLog.log(context, TAG, "開始分析 #$itemId（${item.title}，來源：${item.sourceLabel}）")
 
             var ocrText = item.ocrText
             var bmp: android.graphics.Bitmap? = null
@@ -116,17 +119,32 @@ object CaptureCoordinator {
             val categoryTree = app.repository.categoryTree()
             // 只用本地模型（LiteRT-LM，可直接讀圖）；模型未下載／失敗先用本地規則
             val mpResult = if (MediaPipeAnalyzer.isReady(context)) {
+                AnalysisLog.log(context, TAG, "使用本機模型分析 #$itemId")
                 MediaPipeAnalyzer.analyze(
                     context, item.rawText, ocrText, item.sourceLabel, categoryTree, bmp,
-                    onProgress = { p -> LiveUpdateManager.updateAnalyzingProgress(context, itemId, p) }
+                    onProgress = { p, detail ->
+                        LiveUpdateManager.updateAnalyzingProgress(context, itemId, p, detail)
+                    }
                 )
-            } else null
+            } else {
+                AnalysisLog.log(context, TAG, "本機模型未就緒，直接使用本地規則 #$itemId")
+                null
+            }
             if (mpResult != null) {
                 applyResult(app, itemId, ocrText, mpResult, "mediapipe")
+                AnalysisLog.log(
+                    context, TAG,
+                    "分析完成 #$itemId（${mpResult.title}，分類：${mpResult.category}，分析器：mediapipe）"
+                )
                 showCompletionNotification(context, app, itemId, mpResult.category)
             } else {
+                AnalysisLog.log(context, TAG, "本機模型無結果，改用本地規則 #$itemId")
                 val result = LocalAnalyzer.analyze(item.rawText, ocrText, item.sourceLabel)
                 applyResult(app, itemId, ocrText, result, "local")
+                AnalysisLog.log(
+                    context, TAG,
+                    "分析完成 #$itemId（${result.title}，分類：${result.category}，分析器：local）"
+                )
                 showCompletionNotification(context, app, itemId, result.category)
             }
         } catch (e: CancellationException) {
@@ -134,9 +152,17 @@ object CaptureCoordinator {
             throw e
         } catch (e: Exception) {
             // 分析出錯就用本地規則兜底，唔好卡住 analyzing
+            AnalysisLog.log(
+                context, TAG,
+                "分析出錯 #$itemId：${e.message ?: e.javaClass.simpleName}，改用本地規則"
+            )
             try {
                 val result = LocalAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel)
                 applyResult(app, itemId, item.ocrText, result, "local")
+                AnalysisLog.log(
+                    context, TAG,
+                    "分析完成 #$itemId（${result.title}，分類：${result.category}，分析器：local）"
+                )
                 showCompletionNotification(context, app, itemId, result.category)
             } catch (_: Exception) {
                 LiveUpdateManager.finish(context, itemId)
