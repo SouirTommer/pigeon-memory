@@ -110,8 +110,8 @@ object LiveUpdateManager {
     /** 分析完成：獨立通知（冇進度條）顯示已存入，撳「查看」入詳情頁；唔會自動收起，會一直顯示到用戶撳「查看」或者劃走為止。 */
     fun showDone(context: Context, itemId: Long, category: String) {
         post(context, itemId, title = "已存入鴿子記憶倉", text = if (category == "待分類") "開啟 App 自動 AI 分析" else "分類：$category", progress = 100,
-            shortText = "已存入", ongoing = false, openDetail = true,
-            notifId = NOTIF_ID_DONE, styled = false)
+            shortText = "已存入", ongoing = true, openDetail = true,
+            notifId = NOTIF_ID_DONE, styled = true)
         // 收起分析中（3000）通知，避免兩張卡同時存在
         context.getSystemService(NotificationManager::class.java)?.cancel(NOTIF_ID)
     }
@@ -143,8 +143,8 @@ object LiveUpdateManager {
             .setContentTitle("已存入鴿子記憶倉")
             .setContentText("分類：$category · 偵測到行事曆活動")
             .setContentIntent(openPi)
-            .setOngoing(false)
-            .setAutoCancel(true)
+            .setOngoing(true)
+            .setAutoCancel(false)
             .addAction(
                 Notification.Action.Builder(
                     null as android.graphics.drawable.Icon?,
@@ -157,6 +157,7 @@ object LiveUpdateManager {
                     "加入行事曆", calendarPi
                 ).build()
             )
+        applyLiveUpdateStyle(builder, 100, "已存入")
         try {
             nm.notify(NOTIF_ID_DONE, builder.build())
         } catch (e: Exception) { /* 未授權通知權限就跳過 */ }
