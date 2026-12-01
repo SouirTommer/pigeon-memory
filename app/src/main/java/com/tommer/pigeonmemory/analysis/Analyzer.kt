@@ -37,39 +37,43 @@ object AnalysisParser {
 
     internal fun buildImagePrompt(sourceLabel: String, categoryTree: String, ocrText: String = ""): String {
         val categoryInstruction = if (categoryTree.isBlank()) {
-            "擬定一個貼切的大分類名稱（2-4字，要足夠寬泛，例如購物、餐飲、行程、賬單、工作、旅行、文章、備忘這類大方向，不要過於狹窄）和一個細分類名稱（2-6字，大分類之下的具體類型）"
+            "Create fitting Chinese names: a top-level category (2-4 characters, sufficiently broad, e.g. 購物、餐飲、行程、賬單、工作、旅行、文章、備忘; not too narrow) and a subcategory (2-6 characters, a specific type under it)"
         } else {
-            "現有分類樹：$categoryTree。大分類必須先從現有大分類中選擇最合適的一個，全部不合適才擬定新大分類（2-4字，足夠寬泛）；細分類先從該大分類現有細分類中選擇，沒有合適的才擬定新細分類（2-6字）；看不出細分類就留空字串。不要隨意開新分類"
+            "Existing category tree: $categoryTree. Choose the best existing top-level category first; only if none fits, create a broad new one (2-4 Chinese characters). Choose an existing subcategory under it first; only if none fits, create one (2-6 Chinese characters); if unclear, use an empty string. Do not create categories unnecessarily. Output Chinese category/subcategory names"
         }
         val today = java.text.SimpleDateFormat("yyyy-MM-dd（EEEE）", java.util.Locale.CHINESE).format(java.util.Date())
         return """
-        你是一個個人記憶整理助手。今日是 $today。用戶截取了一張圖（來源 App 是「$sourceLabel」），內容可以是任何內容（筆記、文章、對話、賬單、優惠、活動等），請直接閱讀圖片，整理成結構化記憶。只可以使用圖片中看到的內容，不得猜測、不得用常識補完。
-        用繁體中文回覆，只輸出一個 JSON 物件，不要加解釋或 markdown：
-        {"title":"20字內標題，寫明主題＋關鍵名詞","summary":"• 逐點列出重點，最多4點，每點一行；第一點用一句話說明整件事；數字、金額、日期、代碼逐字照抄；不要抄宣傳句；沒有重點就空字串","category":"$categoryInstruction","subcategory":"細分類（2-6字；看不出就空字串）","eventTime":"yyyy-MM-dd HH:mm（有預約／活動／會議時間就填開始時間，全日活動寫 yyyy-MM-dd；否則如有明確到期日、截止日、換領期或領取期結束日、繳費限期等需要提醒的期限，就填期限最後一日，只寫 yyyy-MM-dd；活動時間和期限都有就優先填活動時間；相對日期按今日換算；沒有明確日期就留空，絕對不准充數）","eventEndTime":"yyyy-MM-dd HH:mm 或 yyyy-MM-dd（結束時間；沒有就留空；必須 >= 開始）","tags":["2-4個方便日後查找的關鍵字"],"actionItems":["只放用戶本人需要跟進的動作；通常留空"],"entities":{"dates":[],"places":[],"people":[],"phones":[],"codes":[]}}
-        鐵律：只寫圖片中明確有的內容，寧缺勿濫，不確定就不寫。
-        dates 只放有跟進意義的日期（到期／截止／完結日）；places 只放實體地址／場地（品牌、App 名、城市不算）；people 只放明確人名；phones 只放明確電話。
-        codes 只放明確標示的代碼，逐字照抄；「訂單號碼」「取餐號」「取件碼」旁邊的號碼要放入並保留 #（「訂單號碼：#803」→ ["#803"]），純粹用於追蹤的長編號不放。
-        範例（只學格式，不要抄內容）：「下星期三下晝3點喺灣仔會議室開會，記得帶合約」→ {"title":"灣仔會議下星期三3點","summary":"• 下星期三下午3點在灣仔會議室開會，記得帶合約","category":"工作","subcategory":"會議","eventTime":"2026-12-09 15:00","eventEndTime":"","tags":["灣仔","會議","合約"],"actionItems":["帶合約去開會"],"entities":{"dates":[],"places":["灣仔會議室"],"people":[],"phones":[],"codes":[]}}
-        ${if (ocrText.isNotBlank()) "OCR 辨認文字（專有名詞、數字、代碼以這裡的字為準）：\n" + ocrText.take(1500) else ""}
+        All output field values MUST be in Traditional Chinese (written Chinese): title, summary, category, subcategory, tags, actionItems, and entity values. Copy numbers, dates, and codes verbatim.
+        You are a personal memory organizer. Today is $today. The user captured an image (source app: "$sourceLabel"); it may contain anything (notes, articles, chats, bills, offers, events, etc.). Read the image directly and create a structured memory. Use only visible content; never guess or fill gaps with common sense.
+        Output only one JSON object, no explanation or markdown:
+        {"title":"≤20 Chinese characters; state topic + key nouns","summary":"• Bulleted key points, max 4, one per line; first bullet: one sentence covering the whole item; copy numbers, amounts, dates, and codes verbatim; no promotional lines; empty string if none","category":"$categoryInstruction","subcategory":"Subcategory (2-6 Chinese characters; empty string if unclear)","eventTime":"yyyy-MM-dd HH:mm (for a booking/event/meeting, use its start time; for an all-day event, use yyyy-MM-dd. Otherwise, for an explicit reminder-worthy deadline such as expiry, cutoff, redemption/pickup period end, or payment due date, use the last deadline day as yyyy-MM-dd only. If both event time and deadline exist, prefer event time. Convert relative dates using today. If no explicit date, leave empty; never pad or invent)","eventEndTime":"yyyy-MM-dd HH:mm or yyyy-MM-dd (end time; empty if none; must be >= start)","tags":["2-4 keywords useful for future search"],"actionItems":["Only the user's own follow-up actions; usually empty"],"entities":{"dates":[],"places":[],"people":[],"phones":[],"codes":[]}}
+        Hard rule: include only what is explicitly present in the image; better missing than invented; when unsure, omit.
+        dates: only follow-up-relevant dates (expiry/deadline/end dates); places: only physical addresses/venues (brands, app names, and cities do not count); people: only explicit personal names; phones: only explicit phone numbers.
+        codes: only explicitly labeled codes, copied verbatim; include numbers next to 「訂單號碼」「取餐號」「取件碼」 and preserve # (「訂單號碼：#803」→ ["#803"]); exclude long numbers used only for tracking.
+        Example (format only; do not copy content): 「下星期三下晝3點喺灣仔會議室開會，記得帶合約」→ {"title":"灣仔會議下星期三3點","summary":"• 下星期三下午3點在灣仔會議室開會，記得帶合約","category":"工作","subcategory":"會議","eventTime":"2026-12-09 15:00","eventEndTime":"","tags":["灣仔","會議","合約"],"actionItems":["帶合約去開會"],"entities":{"dates":[],"places":["灣仔會議室"],"people":[],"phones":[],"codes":[]}}
+        ${if (ocrText.isNotBlank()) "OCR text (use its wording for proper nouns, numbers, and codes):\n" + ocrText.take(1500) else ""}
+        Reminder: all output field values MUST be in Traditional Chinese (written Chinese): title, summary, category, subcategory, tags, actionItems, and entity values. Copy numbers, dates, and codes verbatim.
         """.trimIndent()
     }
 
     internal fun buildPrompt(text: String, sourceLabel: String, categoryTree: String): String {
         val categoryInstruction = if (categoryTree.isBlank()) {
-            "擬定一個貼切的大分類名稱（2-4字，要足夠寬泛，例如購物、餐飲、行程、賬單、工作、旅行、文章、備忘這類大方向，不要過於狹窄）和一個細分類名稱（2-6字，大分類之下的具體類型）"
+            "Create fitting Chinese names: a top-level category (2-4 characters, sufficiently broad, e.g. 購物、餐飲、行程、賬單、工作、旅行、文章、備忘; not too narrow) and a subcategory (2-6 characters, a specific type under it)"
         } else {
-            "現有分類樹：$categoryTree。大分類必須先從現有大分類中選擇最合適的一個，全部不合適才擬定新大分類（2-4字，足夠寬泛）；細分類先從該大分類現有細分類中選擇，沒有合適的才擬定新細分類（2-6字）；看不出細分類就留空字串。不要隨意開新分類"
+            "Existing category tree: $categoryTree. Choose the best existing top-level category first; only if none fits, create a broad new one (2-4 Chinese characters). Choose an existing subcategory under it first; only if none fits, create one (2-6 Chinese characters); if unclear, use an empty string. Do not create categories unnecessarily. Output Chinese category/subcategory names"
         }
         val today = java.text.SimpleDateFormat("yyyy-MM-dd（EEEE）", java.util.Locale.CHINESE).format(java.util.Date())
         return """
-        用戶剛剛擷取了一個畫面，來源 App 是「$sourceLabel」。請分析以下擷取文字，內容可以是任何內容（筆記、文章、對話、賬單、優惠、活動等），用繁體中文回覆，只輸出一個 JSON 物件，不要加解釋或 markdown：
-        {"title":"20字內標題，寫明主題＋關鍵名詞","summary":"• 逐點列出重點，最多4點，每點一行；第一點用一句話說明整件事；數字、金額、日期、代碼逐字照抄；不要抄宣傳句；沒有重點就空字串","category":"$categoryInstruction","subcategory":"細分類（2-6字；看不出就空字串）","eventTime":"yyyy-MM-dd HH:mm（有預約／活動／會議時間就填開始時間，全日活動寫 yyyy-MM-dd；否則如有明確到期日、截止日、換領期或領取期結束日、繳費限期等需要提醒的期限，就填期限最後一日，只寫 yyyy-MM-dd；活動時間和期限都有就優先填活動時間；相對日期按今日換算；沒有明確日期就留空，絕對不准充數）","eventEndTime":"yyyy-MM-dd HH:mm 或 yyyy-MM-dd（結束時間；沒有就留空；必須 >= 開始）","tags":["2-4個方便日後查找的關鍵字"],"actionItems":["只放用戶本人需要跟進的動作；通常留空"],"entities":{"dates":[],"places":[],"people":[],"phones":[],"codes":[]}}
-        鐵律：只寫文字中明確有的內容，寧缺勿濫，不確定就不寫。
-        dates 只放有跟進意義的日期（到期／截止／完結日）；places 只放實體地址／場地（品牌、App 名、城市不算）；people 只放明確人名；phones 只放明確電話。
-        codes 只放明確標示的代碼，逐字照抄；「訂單號碼」「取餐號」「取件碼」旁邊的號碼要放入並保留 #（「訂單號碼：#803」→ ["#803"]），純粹用於追蹤的長編號不放。
-        範例（只學格式，不要抄內容）：「下星期三下晝3點喺灣仔會議室開會，記得帶合約」→ {"title":"灣仔會議下星期三3點","summary":"• 下星期三下午3點在灣仔會議室開會，記得帶合約","category":"工作","subcategory":"會議","eventTime":"2026-12-09 15:00","eventEndTime":"","tags":["灣仔","會議","合約"],"actionItems":["帶合約去開會"],"entities":{"dates":[],"places":["灣仔會議室"],"people":[],"phones":[],"codes":[]}}
-        擷取文字：
+        All output field values MUST be in Traditional Chinese (written Chinese): title, summary, category, subcategory, tags, actionItems, and entity values. Copy numbers, dates, and codes verbatim.
+        The user just captured a screen (source app: "$sourceLabel"). Analyze the captured text below; it may contain anything (notes, articles, chats, bills, offers, events, etc.). Output only one JSON object, no explanation or markdown:
+        {"title":"≤20 Chinese characters; state topic + key nouns","summary":"• Bulleted key points, max 4, one per line; first bullet: one sentence covering the whole item; copy numbers, amounts, dates, and codes verbatim; no promotional lines; empty string if none","category":"$categoryInstruction","subcategory":"Subcategory (2-6 Chinese characters; empty string if unclear)","eventTime":"yyyy-MM-dd HH:mm (for a booking/event/meeting, use its start time; for an all-day event, use yyyy-MM-dd. Otherwise, for an explicit reminder-worthy deadline such as expiry, cutoff, redemption/pickup period end, or payment due date, use the last deadline day as yyyy-MM-dd only. If both event time and deadline exist, prefer event time. Convert relative dates using today. If no explicit date, leave empty; never pad or invent)","eventEndTime":"yyyy-MM-dd HH:mm or yyyy-MM-dd (end time; empty if none; must be >= start)","tags":["2-4 keywords useful for future search"],"actionItems":["Only the user's own follow-up actions; usually empty"],"entities":{"dates":[],"places":[],"people":[],"phones":[],"codes":[]}}
+        Hard rule: include only what is explicitly present in the text; better missing than invented; when unsure, omit.
+        dates: only follow-up-relevant dates (expiry/deadline/end dates); places: only physical addresses/venues (brands, app names, and cities do not count); people: only explicit personal names; phones: only explicit phone numbers.
+        codes: only explicitly labeled codes, copied verbatim; include numbers next to 「訂單號碼」「取餐號」「取件碼」 and preserve # (「訂單號碼：#803」→ ["#803"]); exclude long numbers used only for tracking.
+        Example (format only; do not copy content): 「下星期三下晝3點喺灣仔會議室開會，記得帶合約」→ {"title":"灣仔會議下星期三3點","summary":"• 下星期三下午3點在灣仔會議室開會，記得帶合約","category":"工作","subcategory":"會議","eventTime":"2026-12-09 15:00","eventEndTime":"","tags":["灣仔","會議","合約"],"actionItems":["帶合約去開會"],"entities":{"dates":[],"places":["灣仔會議室"],"people":[],"phones":[],"codes":[]}}
+        Captured text:
         $text
+        Reminder: all output field values MUST be in Traditional Chinese (written Chinese): title, summary, category, subcategory, tags, actionItems, and entity values. Copy numbers, dates, and codes verbatim.
         """.trimIndent()
     }
 
