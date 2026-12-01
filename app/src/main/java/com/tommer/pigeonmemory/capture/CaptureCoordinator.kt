@@ -181,18 +181,23 @@ object CaptureCoordinator {
 
     /** 清理：超過 24 小時未撳分析嘅 pending 刪走；卡住 analyzing 超過 5 分鐘用本地規則補完。 */
     suspend fun cleanupStale(context: Context) {
-        val app = context.applicationContext as PigeonApp
-        val now = System.currentTimeMillis()
-        app.repository.stalePending(now - 24 * 3600 * 1000L).forEach { item ->
-            item.screenshotPath?.let { File(it).delete() }
-            app.repository.delete(item)
-            LiveUpdateManager.finish(context, item.id)
-        }
-        app.repository.staleAnalyzing(now - 5 * 60 * 1000L).forEach { item ->
-            val result = LocalAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel)
-            applyResult(app, item.id, item.ocrText, result, "local")
-            // 分析卡死喺 "analyzing"：補完之後收起遺留嘅進度通知
-            LiveUpdateManager.finish(context, item.id)
+        try {
+            val app = context.applicationContext as PigeonApp
+            val now = System.currentTimeMillis()
+            app.repository.stalePending(now - 24 * 3600 * 1000L).forEach { item ->
+                item.screenshotPath?.let { File(it).delete() }
+                app.repository.delete(item)
+                LiveUpdateManager.finish(context, item.id)
+            }
+            app.repository.staleAnalyzing(now - 5 * 60 * 1000L).forEach { item ->
+                val result = LocalAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel)
+                applyResult(app, item.id, item.ocrText, result, "local")
+                // 分析卡死喺 "analyzing"：補完之後收起遺留嘅進度通知
+                LiveUpdateManager.finish(context, item.id)
+            }
+        } catch (e: Exception) {
+            // 清理失敗（DB／分析器）唔可以經 lifecycleScope 無 handler 嘅 launch 拋出去 crash
+            AnalysisLog.log(context, TAG, "cleanupStale 失敗：${e.message ?: e.javaClass.simpleName}")
         }
     }
 
@@ -295,22 +300,27 @@ object CaptureCoordinator {
     fun saveText(context: Context, text: String, sourceLabel: String) {
         val app = context.applicationContext as PigeonApp
         scope.launch {
-            val result = LocalAnalyzer.analyze(text, "", sourceLabel)
-            app.repository.insert(
-                MemoryItem(
-                    sourceLabel = sourceLabel,
-                    rawText = text,
-                    title = result.title,
-                    summary = result.summary,
-                    category = result.category,
-                    subcategory = result.subcategory,
-                    tagsCsv = result.tags.joinToString(","),
-                    entitiesJson = JSONObject(result.entities).toString(),
-                    actionItemsCsv = result.actionItems.joinToString("\n")
+            try {
+                val result = LocalAnalyzer.analyze(text, "", sourceLabel)
+                app.repository.insert(
+                    MemoryItem(
+                        sourceLabel = sourceLabel,
+                        rawText = text,
+                        title = result.title,
+                        summary = result.summary,
+                        category = result.category,
+                        subcategory = result.subcategory,
+                        tagsCsv = result.tags.joinToString(","),
+                        entitiesJson = JSONObject(result.entities).toString(),
+                        actionItemsCsv = result.actionItems.joinToString("\n")
+                    )
                 )
-            )
-            withContext(Dispatchers.Main) {
-                Toast.makeText(context, "已存入鴿子記憶倉", Toast.LENGTH_SHORT).show()
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(context, "已存入鴿子記憶倉", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                // 分析／入庫失敗都唔可以俾佢傳到 uncaught-exception handler 度 crash
+                AnalysisLog.log(context, TAG, "saveText 失敗：${e.message ?: e.javaClass.simpleName}")
             }
         }
     }

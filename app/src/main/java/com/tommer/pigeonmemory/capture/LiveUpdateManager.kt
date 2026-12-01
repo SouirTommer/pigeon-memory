@@ -98,7 +98,7 @@ object LiveUpdateManager {
         applyLiveUpdateStyle(builder, 0, "待分析")
         try {
             nm.notify(NOTIF_ID, builder.build())
-        } catch (e: SecurityException) { /* 未授權通知權限就跳過 */ }
+        } catch (e: Exception) { /* 未授權通知權限就跳過 */ }
     }
 
     /** 分析進行中：Live Update 顯示階段文字同進度。progress 0–100。 */
@@ -159,7 +159,7 @@ object LiveUpdateManager {
             )
         try {
             nm.notify(NOTIF_ID_DONE, builder.build())
-        } catch (e: SecurityException) { /* 未授權通知權限就跳過 */ }
+        } catch (e: Exception) { /* 未授權通知權限就跳過 */ }
         // 收起分析中（3000）通知，避免兩張卡同時存在
         nm.cancel(NOTIF_ID)
     }
@@ -214,7 +214,7 @@ object LiveUpdateManager {
         applyLiveUpdateStyle(builder, 100, code)
         try {
             nm.notify(NOTIF_ID_CODE, builder.build())
-        } catch (e: SecurityException) { /* 未授權通知權限就跳過 */ }
+        } catch (e: Exception) { /* 未授權通知權限就跳過 */ }
     }
 
     /** 收起取餐碼常駐通知（刪記錄、撳「已取餐」、劃走通知都會行）。 */
@@ -273,7 +273,7 @@ object LiveUpdateManager {
         applyLiveUpdateStyle(builder, percent, detail ?: "分析中")
         try {
             nm.notify(NOTIF_ID, builder.build())
-        } catch (e: SecurityException) { /* 未授權通知權限就跳過 */ }
+        } catch (e: Exception) { /* 未授權通知權限就跳過 */ }
     }
 
     /** 收起分析通知同「已存入」通知。 */
@@ -327,32 +327,70 @@ object LiveUpdateManager {
         if (styled) applyLiveUpdateStyle(builder, progress, shortText)
         try {
             nm.notify(notifId, builder.build())
-        } catch (e: SecurityException) { /* 未授權通知權限就跳過 */ }
+        } catch (e: Exception) { /* 未授權通知權限就跳過 */ }
+    }
+
+    /**
+     * 反射 handle（ProgressStyle / Segment / Builder 方法）同 parseColor 結果只做一次。
+     * 第一次用到先初始化；初始化失敗會 cache 做 null，之後每次呼叫都喺 try/catch 內靜靜咁失敗。
+     */
+    private class LiveStyleHandles(
+        val styleCtor: java.lang.reflect.Constructor<*>,
+        val segCtor: java.lang.reflect.Constructor<*>,
+        val setColor: java.lang.reflect.Method,
+        val setProgressSegments: java.lang.reflect.Method,
+        val setProgress: java.lang.reflect.Method,
+        val setStyledByProgress: java.lang.reflect.Method,
+        val setStyle: java.lang.reflect.Method,
+        val setRequestPromotedOngoing: java.lang.reflect.Method,
+        val setShortCriticalText: java.lang.reflect.Method,
+        val segmentColor: Int
+    )
+
+    private val liveStyleHandles: LiveStyleHandles? by lazy {
+        runCatching { createLiveStyleHandles() }.getOrNull()
+    }
+
+    private fun createLiveStyleHandles(): LiveStyleHandles {
+        val styleClass = Class.forName("android.app.Notification\$ProgressStyle")
+        val segmentClass = Class.forName("android.app.Notification\$ProgressStyle\$Segment")
+        val styleIface = Class.forName("android.app.Notification\$Style")
+        val builderClass = Notification.Builder::class.java
+        return LiveStyleHandles(
+            styleCtor = styleClass.getDeclaredConstructor(),
+            segCtor = segmentClass.getDeclaredConstructor(Int::class.javaPrimitiveType),
+            setColor = segmentClass.getMethod("setColor", Int::class.javaPrimitiveType),
+            setProgressSegments = styleClass.getMethod("setProgressSegments", List::class.java),
+            setProgress = styleClass.getMethod("setProgress", Int::class.javaPrimitiveType),
+            setStyledByProgress = styleClass.getMethod(
+                "setStyledByProgress", Boolean::class.javaPrimitiveType
+            ),
+            setStyle = builderClass.getMethod("setStyle", styleIface),
+            setRequestPromotedOngoing = builderClass.getMethod(
+                "setRequestPromotedOngoing", Boolean::class.javaPrimitiveType
+            ),
+            setShortCriticalText = builderClass.getMethod("setShortCriticalText", String::class.java),
+            segmentColor = Color.parseColor("#3F7CAC")
+        )
     }
 
     private fun applyLiveUpdateStyle(builder: Notification.Builder, progress: Int, shortText: String) {
         if (Build.VERSION.SDK_INT < 36) return
         try {
-            val styleClass = Class.forName("android.app.Notification\$ProgressStyle")
-            val style = styleClass.getDeclaredConstructor().newInstance()
+            val h = liveStyleHandles
+                ?: throw IllegalStateException("Live Update reflection unavailable")
+            val style = h.styleCtor.newInstance()
 
-            val segmentClass = Class.forName("android.app.Notification\$ProgressStyle\$Segment")
-            val segCtor = segmentClass.getDeclaredConstructor(Int::class.javaPrimitiveType)
-            val setColor = segmentClass.getMethod("setColor", Int::class.javaPrimitiveType)
-            val segments = listOf(segCtor.newInstance(100).also {
-                setColor.invoke(it, Color.parseColor("#3F7CAC"))
+            val segments = listOf(h.segCtor.newInstance(100).also {
+                h.setColor.invoke(it, h.segmentColor)
             })
-            styleClass.getMethod("setProgressSegments", List::class.java).invoke(style, segments)
-            styleClass.getMethod("setProgress", Int::class.javaPrimitiveType).invoke(style, progress)
-            styleClass.getMethod("setStyledByProgress", Boolean::class.javaPrimitiveType)
-                .invoke(style, true)
+            h.setProgressSegments.invoke(style, segments)
+            h.setProgress.invoke(style, progress)
+            h.setStyledByProgress.invoke(style, true)
 
-            val styleIface = Class.forName("android.app.Notification\$Style")
-            builder.javaClass.getMethod("setStyle", styleIface).invoke(builder, style)
-            builder.javaClass.getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType)
-                .invoke(builder, true)
-            builder.javaClass.getMethod("setShortCriticalText", String::class.java)
-                .invoke(builder, shortText)
+            h.setStyle.invoke(builder, style)
+            h.setRequestPromotedOngoing.invoke(builder, true)
+            h.setShortCriticalText.invoke(builder, shortText)
         } catch (e: Exception) {
             Log.w("LiveUpdate", "applyLiveUpdateStyle failed", e)
         }

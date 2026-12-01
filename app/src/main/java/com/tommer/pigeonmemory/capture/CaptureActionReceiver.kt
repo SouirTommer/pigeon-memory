@@ -37,6 +37,8 @@ class CaptureActionReceiver : BroadcastReceiver() {
                             app.repository.delete(item)
                         }
                         LiveUpdateManager.finish(context, itemId)
+                    } catch (e: Exception) {
+                        /* 刪唔到都唔好 crash，finally 會 finish */
                     } finally {
                         pending.finish()
                     }
