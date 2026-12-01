@@ -42,6 +42,7 @@ object MediaPipeAnalyzer {
     private const val OLD_MODEL_FILE_NAME = "qwen2.5-1.5b-instruct-q8.task"
     private const val TAG = "MediaPipeAnalyzer"
     private const val MAX_NUM_TOKENS = 6144
+    private val LEGACY_CACHE_MARKERS = listOf("litert", "xnnpack")
     private const val MAX_IMAGE_PIXELS = 800_000L
 
     private const val SYSTEM_INSTRUCTION = "你是一個個人記憶整理助手，只輸出 JSON，不要加任何解釋。"
@@ -62,6 +63,42 @@ object MediaPipeAnalyzer {
     private val lock = ReentrantLock()
 
     fun modelFile(context: Context): File = File(File(context.filesDir, "models"), MODEL_FILE_NAME)
+
+    /** Dedicated subdir for LiteRT-LM compiled caches (keeps context.cacheDir root clean). */
+    fun engineCacheDir(context: Context): File = File(context.cacheDir, "litertlm")
+
+    private fun dirSizeBytes(dir: File): Long =
+        runCatching { dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() } }.getOrDefault(0L)
+
+    private fun dirSizeMb(dir: File): Long = dirSizeBytes(dir) / (1024L * 1024L)
+
+    /**
+     * Delete the LiteRT-LM cache subdir recursively, plus any legacy compiled-cache files
+     * that older builds wrote directly into context.cacheDir root (identified by name).
+     */
+    private fun clearEngineCache(context: Context) {
+        runCatching {
+            val dir = engineCacheDir(context)
+            if (dir.exists()) {
+                val mb = dirSizeMb(dir)
+                dir.deleteRecursively()
+                Log.d(TAG, "Engine cache cleared ($mb MB): ${dir.absolutePath}")
+            }
+        }.onFailure { Log.w(TAG, "Failed to clear engine cache dir", it) }
+
+        // Legacy files in cacheDir root are only touched when identifiable by name.
+        runCatching {
+            context.cacheDir.listFiles()?.forEach { f ->
+                if (f.isFile) {
+                    val name = f.name.lowercase()
+                    if (LEGACY_CACHE_MARKERS.any { name.contains(it) }) {
+                        val kb = f.length() / 1024L
+                        if (f.delete()) Log.d(TAG, "Deleted legacy cache file ${f.name} ($kb KB)")
+                    }
+                }
+            }
+        }.onFailure { Log.w(TAG, "Failed to clear legacy cache files", it) }
+    }
 
     private fun oldModelFile(context: Context): File = File(File(context.filesDir, "models"), OLD_MODEL_FILE_NAME)
 
@@ -136,6 +173,9 @@ object MediaPipeAnalyzer {
             runCatching { oldModelFile(context).let { if (it.exists()) it.delete() } }
             runCatching { File(File(context.filesDir, "models"), OLD_E4B_FILE_NAME).let { if (it.exists()) it.delete() } }
 
+            // New model downloaded => stale compiled caches from the old E4B model are useless.
+            clearEngineCache(context)
+
             downloadState.value = DownloadState.Done
             true
         } catch (e: Exception) {
@@ -161,6 +201,7 @@ object MediaPipeAnalyzer {
         runCatching { modelFile(context).let { if (it.exists()) it.delete() } }
         runCatching { oldModelFile(context).let { if (it.exists()) it.delete() } }
         runCatching { File(File(context.filesDir, "models"), OLD_E4B_FILE_NAME).let { if (it.exists()) it.delete() } }
+        clearEngineCache(context)
         downloadState.value = DownloadState.Idle
     }
 
@@ -213,7 +254,10 @@ object MediaPipeAnalyzer {
             enginePoisoned = false
         }
         val modelPath = modelFile(context).absolutePath
-        val cacheDir = context.cacheDir.absolutePath
+        val engineCache = engineCacheDir(context)
+        runCatching { engineCache.mkdirs() }
+        val cacheDir = engineCache.absolutePath
+        Log.d(TAG, "Engine cache dir: $cacheDir (${dirSizeMb(engineCache)} MB)")
         val useGpu = Prefs(context).localModelUseGpu
         val created = try {
             Log.d(TAG, "Engine init: ${if (useGpu) "GPU" else "CPU"} backend")
