@@ -686,9 +686,7 @@ private fun MemoryCard(
 ) {
     val context = LocalContext.current
     val actions = remember(item.id, item.actionItemsCsv) { item.actionItems() }
-    val firstCode = remember(item.id, item.entitiesJson) {
-        codesOf(item.entitiesJson).firstOrNull()
-    }
+
 
     Card(
         shape = MaterialTheme.shapes.extraLarge,
@@ -731,23 +729,7 @@ private fun MemoryCard(
                             )
                         }
                     }
-                    if (firstCode != null) {
-                        Spacer(Modifier.height(8.dp))
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer
-                        ) {
-                            Text(
-                                firstCode,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontFamily = FontFamily.Monospace,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
+
                     if (item.status == "analyzing") {
                         Spacer(Modifier.height(8.dp))
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
