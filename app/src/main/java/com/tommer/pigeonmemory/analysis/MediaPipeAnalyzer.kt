@@ -420,7 +420,7 @@ object MediaPipeAnalyzer {
                         val accumulated = StringBuilder()
                         var lastPercent = 0
                         var firstTokenLogged = false
-                        // 60 秒冇新 chunk 就當卡死：timeout 會取消呢個 flow，繼而中止生成，回傳 null 交返本地規則兜底
+                        // 60 秒冇新 chunk 就當卡死：timeout 會取消呢個 flow，繼而中止生成，回傳 null 交返基本記錄兜底
                         conversation.sendMessageAsync(contents)
                             .timeout(60.seconds)
                             .collect { chunk ->
@@ -481,7 +481,7 @@ object MediaPipeAnalyzer {
             Log.d(TAG, "Parse result: ${parsed?.title ?: "null"}")
             parsed
         } catch (t: TimeoutCancellationException) {
-            // 生成中途卡住（60 秒冇 chunk）：放棄呢個引擎實例，回傳 null 交返本地規則兜底
+            // 生成中途卡住（60 秒冇 chunk）：放棄呢個引擎實例，回傳 null 交返基本記錄兜底
             Log.w(TAG, "Generation stalled (no chunk for 60s); aborting and poisoning engine")
             AnalysisLog.log(context, TAG, "生成卡住（60 秒無新內容），中止並標記引擎為卡死")
             enginePoisoned = true

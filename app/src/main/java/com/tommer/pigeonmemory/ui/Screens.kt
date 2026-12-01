@@ -1388,7 +1388,6 @@ private fun SectionCard(
 private fun analyzerLabel(analyzer: String): String = when (analyzer) {
     "cloud" -> "雲端 AI"
     "mediapipe" -> "本地模型"
-    "muse" -> "Muse"
     "none" -> "未分析"
     else -> analyzer
 }

@@ -23,7 +23,7 @@ data class MemoryItem(
     val status: String = "done", // pending | done | failed
     val analyzer: String = "none", // none | cloud | mediapipe
     val pinned: Boolean = false,
-    /** 圖庫原圖嘅 MediaStore URI（MediaProjection 擷取冇原圖，所以係 null）。 */
+    /** 圖庫原圖嘅 MediaStore URI（分享入倉等冇原圖嘅情況係 null）。 */
     val sourceUri: String? = null,
     /** 用戶附註。 */
     val note: String = ""
