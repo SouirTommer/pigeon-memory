@@ -101,10 +101,10 @@ object LiveUpdateManager {
         } catch (e: Exception) { /* 未授權通知權限就跳過 */ }
     }
 
-    /** 分析進行中：以普通常駐通知顯示階段文字，唔用 Live Update 進度樣式。 */
+    /** 分析進行中：以 Live Update 顯示階段文字同不確定進度（冇百分比）。 */
     fun showProgress(context: Context, itemId: Long, stageText: String, progress: Int, shortText: String) {
         post(context, itemId, title = stageText, text = "鴿子記憶倉", progress = progress,
-            shortText = shortText, ongoing = true, styled = false)
+            shortText = shortText, ongoing = true, indeterminate = true)
     }
 
     /** 分析完成：獨立通知（冇進度條）顯示已存入，撳「查看」入詳情頁；唔會自動收起，會一直顯示到用戶撳「查看」或者劃走為止。 */
@@ -259,6 +259,7 @@ object LiveUpdateManager {
             .setOngoing(true)
             .setAutoCancel(false)
             .setOnlyAlertOnce(true)
+        applyLiveUpdateIndeterminateStyle(builder, "分析中")
         return builder.build()
     }
 
@@ -284,7 +285,7 @@ object LiveUpdateManager {
     private fun post(
         context: Context, itemId: Long, title: String, text: String,
         progress: Int, shortText: String, ongoing: Boolean, openDetail: Boolean = false,
-        notifId: Int = NOTIF_ID, styled: Boolean = true
+        notifId: Int = NOTIF_ID, styled: Boolean = true, indeterminate: Boolean = false
     ) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(
@@ -330,7 +331,10 @@ object LiveUpdateManager {
                 ).build()
             )
         }
-        if (styled) applyLiveUpdateStyle(builder, progress, shortText)
+        if (styled) {
+            if (indeterminate) applyLiveUpdateIndeterminateStyle(builder, shortText)
+            else applyLiveUpdateStyle(builder, progress, shortText)
+        }
         try {
             nm.notify(notifId, builder.build())
         } catch (e: Exception) { /* 未授權通知權限就跳過 */ }
@@ -355,6 +359,13 @@ object LiveUpdateManager {
 
     private val liveStyleHandles: LiveStyleHandles? by lazy {
         runCatching { createLiveStyleHandles() }.getOrNull()
+    }
+
+    private val setProgressIndeterminateMethod: java.lang.reflect.Method? by lazy {
+        runCatching {
+            Class.forName("android.app.Notification\$ProgressStyle")
+                .getMethod("setProgressIndeterminate", Boolean::class.javaPrimitiveType)
+        }.getOrNull()
     }
 
     private fun createLiveStyleHandles(): LiveStyleHandles {
@@ -399,6 +410,33 @@ object LiveUpdateManager {
             h.setShortCriticalText.invoke(builder, shortText)
         } catch (e: Exception) {
             Log.w("LiveUpdate", "applyLiveUpdateStyle failed", e)
+        }
+    }
+
+    private fun applyLiveUpdateIndeterminateStyle(builder: Notification.Builder, shortText: String) {
+        if (Build.VERSION.SDK_INT < 36) return
+        try {
+            val h = liveStyleHandles
+                ?: throw IllegalStateException("Live Update reflection unavailable")
+            val style = h.styleCtor.newInstance()
+
+            val segments = listOf(h.segCtor.newInstance(100).also {
+                h.setColor.invoke(it, h.segmentColor)
+            })
+            h.setProgressSegments.invoke(style, segments)
+            val setIndeterminate = setProgressIndeterminateMethod
+            if (setIndeterminate != null) {
+                setIndeterminate.invoke(style, true)
+            } else {
+                h.setProgress.invoke(style, 0)
+            }
+            h.setStyledByProgress.invoke(style, true)
+
+            h.setStyle.invoke(builder, style)
+            h.setRequestPromotedOngoing.invoke(builder, true)
+            h.setShortCriticalText.invoke(builder, shortText)
+        } catch (e: Exception) {
+            Log.w("LiveUpdate", "applyLiveUpdateIndeterminateStyle failed", e)
         }
     }
 }
