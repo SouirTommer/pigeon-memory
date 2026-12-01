@@ -40,8 +40,21 @@ adb shell mkdir -p /sdcard/Pictures/Screenshots
 adb push /tmp/test_shot.png /sdcard/Pictures/Screenshots/test_shot.png
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/Screenshots/test_shot.png || true
 
-WATCH_OK=0
+MEDIA_STORE_OK=0
 for i in $(seq 1 30); do
+  sleep 1
+  adb shell content query --uri content://media/external/images/media --projection _id,relative_path > media_store.txt || true
+  if grep -q "Screenshots" media_store.txt; then MEDIA_STORE_OK=1; break; fi
+done
+if [ "$MEDIA_STORE_OK" != "1" ]; then
+  adb logcat -d > fail_logcat.txt || true
+  grep -i -A 10 "FATAL EXCEPTION\|AndroidRuntime\|pigeonmemory" fail_logcat.txt | head -60 || true
+  echo "Test image never appeared in MediaStore"
+  exit 1
+fi
+
+WATCH_OK=0
+for i in $(seq 1 45); do
   sleep 1
   # JobScheduler content triggers can lag on the emulator; re-trigger an
   # immediate check via START_WATCH so the test does not depend on them.
@@ -54,6 +67,7 @@ if [ "$WATCH_OK" != "1" ]; then
   grep -i -A 10 "FATAL EXCEPTION\|AndroidRuntime\|pigeonmemory" fail_logcat.txt | head -60 || true
   echo "Screenshot watch did not post pending notification"
   grep -i pigeon notif.txt | head -20
+  adb shell dumpsys jobscheduler | grep -A 5 pigeonmemory || true
   exit 1
 fi
 echo "Screenshot watch OK: pending notification posted"
