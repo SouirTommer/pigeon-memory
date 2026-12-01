@@ -273,8 +273,8 @@ object MediaPipeAnalyzer {
             val parsed = NanoAnalyzer.parse(response)
             Log.d(TAG, "Parse result: ${parsed?.title ?: "null"}")
             parsed
-        } catch (e: Exception) {
-            Log.e(TAG, "LiteRT-LM analyze failed", e)
+        } catch (t: Throwable) {
+            Log.e(TAG, "LiteRT-LM analyze failed", t)
             null
         }
     }
