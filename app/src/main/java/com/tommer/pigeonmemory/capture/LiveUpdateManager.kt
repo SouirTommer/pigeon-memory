@@ -110,7 +110,7 @@ object LiveUpdateManager {
     fun showDone(context: Context, itemId: Long, category: String) {
         post(context, itemId, title = "已存入鴿子記憶倉", text = if (category == "待分類") "開啟 App 自動 AI 分析" else "分類：$category", progress = 100,
             shortText = "已存入", ongoing = true, openDetail = true,
-            notifId = NOTIF_ID_DONE, styled = false)
+            notifId = NOTIF_ID_DONE, promotedOnly = true)
         // 收起分析中（3000）通知，避免兩張卡同時存在
         context.getSystemService(NotificationManager::class.java)?.cancel(NOTIF_ID)
     }
@@ -221,7 +221,8 @@ object LiveUpdateManager {
     private fun post(
         context: Context, itemId: Long, title: String, text: String,
         progress: Int, shortText: String, ongoing: Boolean, openDetail: Boolean = false,
-        notifId: Int = NOTIF_ID, styled: Boolean = true, indeterminate: Boolean = false
+        notifId: Int = NOTIF_ID, styled: Boolean = true, indeterminate: Boolean = false,
+        promotedOnly: Boolean = false
     ) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         val channelId = if (notifId == NOTIF_ID) PENDING_CHANNEL_ID else CHANNEL_ID
@@ -268,7 +269,8 @@ object LiveUpdateManager {
                 ).build()
             )
         }
-        if (styled) {
+        if (promotedOnly) applyPromotedOnly(builder, shortText)
+        else if (styled) {
             if (indeterminate) applyLiveUpdateIndeterminateStyle(builder, shortText)
             else applyLiveUpdateStyle(builder, progress, shortText)
         }
@@ -347,6 +349,18 @@ object LiveUpdateManager {
             h.setShortCriticalText.invoke(builder, shortText)
         } catch (e: Exception) {
             Log.w("LiveUpdate", "applyLiveUpdateStyle failed", e)
+        }
+    }
+
+    private fun applyPromotedOnly(builder: Notification.Builder, shortText: String) {
+        if (Build.VERSION.SDK_INT < 36) return
+        try {
+            val h = liveStyleHandles
+                ?: throw IllegalStateException("Live Update reflection unavailable")
+            h.setRequestPromotedOngoing.invoke(builder, true)
+            h.setShortCriticalText.invoke(builder, shortText)
+        } catch (e: Exception) {
+            Log.w("LiveUpdate", "applyPromotedOnly failed", e)
         }
     }
 
