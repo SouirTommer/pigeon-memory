@@ -176,7 +176,7 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
         repo.update(item.copy(note = note))
     }
 
-    fun reanalyze(item: MemoryItem) = viewModelScope.launch {
+    fun reanalyze(item: MemoryItem, silent: Boolean = false) = viewModelScope.launch {
         // 先標記分析中，詳情頁即刻有進度顯示，唔好撳完冇反應
         repo.update(item.copy(status = "analyzing"))
         val bmp = item.screenshotPath?.let { path ->
@@ -184,14 +184,18 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
         }
         val context = getApplication<Application>()
         val cloud = if (CloudAnalyzer.isReady(context)) {
-            LiveUpdateManager.showProgress(context, item.id, "雲端 AI 分析中", 0, "分析中")
+            if (!silent) {
+                LiveUpdateManager.showProgress(context, item.id, "雲端 AI 分析中", 0, "分析中")
+            }
             CloudAnalyzer.analyze(
                 context, item.rawText, item.ocrText, item.sourceLabel, currentCategoryTree(), bmp
             )
         } else null
         // 雲端無結果先用本機模型（LiteRT-LM）；模型未下載／失敗就只留基本記錄
         val mp = if (cloud == null && MediaPipeAnalyzer.isReady(context)) {
-            LiveUpdateManager.showProgress(context, item.id, "本機 AI 分析中", 0, "分析中")
+            if (!silent) {
+                LiveUpdateManager.showProgress(context, item.id, "本機 AI 分析中", 0, "分析中")
+            }
             MediaPipeAnalyzer.analyze(
                 context, item.rawText, item.ocrText, item.sourceLabel, currentCategoryTree(), bmp
             )
@@ -216,6 +220,8 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
                 }
             )
         )
-        LiveUpdateManager.finish(context, item.id)
+        if (!silent) {
+            LiveUpdateManager.finish(context, item.id)
+        }
     }
 }

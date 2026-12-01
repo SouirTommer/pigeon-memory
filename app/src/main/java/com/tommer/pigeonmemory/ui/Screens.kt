@@ -877,7 +877,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                 actions = {
                     item?.let { current ->
                         IconButton(
-                            onClick = { vm.reanalyze(current) },
+                            onClick = { vm.reanalyze(current, silent = true) },
                             enabled = current.status != "analyzing"
                         ) {
                             Icon(Icons.Filled.Refresh, contentDescription = "重新分析")
@@ -964,17 +964,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item { Spacer(Modifier.height(4.dp)) }
-            if (current.title.isNotBlank()) {
-                item {
-                    Text(
-                        current.title,
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                    )
-                }
-            }
+
             if (shot != null && File(shot).exists()) {
                 item {
                     var showFullImage by remember { mutableStateOf(false) }
