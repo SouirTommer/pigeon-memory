@@ -10,8 +10,6 @@ Screenshots become structured, searchable memories with a title, summary bullets
 
 Pigeon Memory watches MediaStore for new screenshots using a JobScheduler content trigger—no persistent notification and no foreground service. Each screenshot becomes a pending memory with a private copy stored by the app.
 
-Taking two screenshots within approximately four seconds opens the app instead of capturing twice.
-
 ### Quick Capture（鴿子擷取）
 
 Quick Capture is available through:

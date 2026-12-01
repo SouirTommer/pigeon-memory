@@ -44,10 +44,6 @@ class Prefs(context: Context) {
         get() = sp.getLong("last_screenshot_id", 0L)
         set(v) = sp.edit().putLong("last_screenshot_id", v).apply()
 
-    var lastScreenshotDateAddedSec: Long
-        get() = sp.getLong("last_screenshot_date_added_sec", 0L)
-        set(v) = sp.edit().putLong("last_screenshot_date_added_sec", v).apply()
-
     /** 快速擷取前嘅延遲（毫秒）。 */
     var captureDelayMs: Int
         get() = sp.getInt("capture_delay_ms", 500).coerceIn(0, 1000)
