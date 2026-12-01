@@ -188,7 +188,7 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
         val mp = if (MediaPipeAnalyzer.isReady(getApplication<Application>())) {
             MediaPipeAnalyzer.analyze(
                 getApplication<Application>(), item.rawText, item.ocrText, item.sourceLabel, currentCategoryTree(), bmp,
-                onProgress = { p ->
+                onProgress = { p, _ ->
                     LiveUpdateManager.updateAnalyzingProgress(getApplication<Application>(), item.id, p)
                 }
             )

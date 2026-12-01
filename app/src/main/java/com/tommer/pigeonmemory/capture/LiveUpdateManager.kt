@@ -88,7 +88,7 @@ object LiveUpdateManager {
             )
             .setContentIntent(analyzePi)
             .setDeleteIntent(dismissPi)
-            .setOngoing(false)
+            .setOngoing(true)
             .setAutoCancel(false)
             .addAction(
                 Notification.Action.Builder(
@@ -102,6 +102,7 @@ object LiveUpdateManager {
                     "取消", discardPi
                 ).build()
             )
+        applyLiveUpdateStyle(builder, 0, "待分析")
         try {
             nm.notify(NOTIF_ID, builder.build())
         } catch (e: SecurityException) { /* 未授權通知權限就跳過 */ }
