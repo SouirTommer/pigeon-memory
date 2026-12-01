@@ -168,7 +168,7 @@ object LiveUpdateManager {
 
     /**
      * 抽到取餐碼／取件碼：常駐 promoted ongoing Live Update，膠囊直接顯示個碼。
-     * 撳「複製」抄落剪貼板；撳「完成」或劃走通知就收起。
+     * 得一個「已取餐」掣；撳佢或者劃走通知就收起。
      */
     fun showPickupCode(
         context: Context, itemId: Long, code: String,
@@ -183,15 +183,6 @@ object LiveUpdateManager {
             Intent(context, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val copyIntent = Intent(context, CaptureActionReceiver::class.java).apply {
-            action = CaptureActionReceiver.ACTION_COPY_CODE
-            putExtra(CaptureActionReceiver.EXTRA_ITEM_ID, itemId)
-            putExtra(CaptureActionReceiver.EXTRA_CODE, code)
-        }
-        val copyPi = PendingIntent.getBroadcast(
-            context, itemId.toInt() + 4_000_000, copyIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
         val doneIntent = Intent(context, CaptureActionReceiver::class.java).apply {
             action = CaptureActionReceiver.ACTION_DISMISS_CODE
             putExtra(CaptureActionReceiver.EXTRA_ITEM_ID, itemId)
@@ -204,8 +195,8 @@ object LiveUpdateManager {
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .setContentTitle("$kindLabel $code")
             .setContentText(
-                if (sourceLabel.isNotBlank()) "$sourceLabel · 撳「完成」收起"
-                else "撳「完成」收起"
+                if (sourceLabel.isNotBlank()) "$sourceLabel · 撳「已取餐」收起"
+                else "撳「已取餐」收起"
             )
             .setContentIntent(openPi)
             .setDeleteIntent(donePi)
@@ -215,17 +206,9 @@ object LiveUpdateManager {
             .addAction(
                 Notification.Action.Builder(
                     android.graphics.drawable.Icon.createWithResource(
-                        context, android.R.drawable.ic_menu_edit
-                    ),
-                    "複製", copyPi
-                ).build()
-            )
-            .addAction(
-                Notification.Action.Builder(
-                    android.graphics.drawable.Icon.createWithResource(
                         context, android.R.drawable.ic_menu_close_clear_cancel
                     ),
-                    "完成", donePi
+                    "已取餐", donePi
                 ).build()
             )
         applyLiveUpdateStyle(builder, 100, code)
@@ -234,7 +217,7 @@ object LiveUpdateManager {
         } catch (e: SecurityException) { /* 未授權通知權限就跳過 */ }
     }
 
-    /** 收起取餐碼常駐通知（刪記錄、撳「完成」、劃走通知都會行）。 */
+    /** 收起取餐碼常駐通知（刪記錄、撳「已取餐」、劃走通知都會行）。 */
     fun dismissPickupCode(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.cancel(NOTIF_ID_CODE)

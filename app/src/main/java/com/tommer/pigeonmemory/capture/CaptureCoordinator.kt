@@ -129,19 +129,16 @@ object CaptureCoordinator {
             when {
                 nanoResult != null -> {
                     applyResult(app, itemId, ocrText, nanoResult, "nano")
-                    maybeShowDone(context, app, itemId, nanoResult.category)
-                    maybeShowPickupCode(context, app, itemId)
+                    showCompletionNotification(context, app, itemId, nanoResult.category)
                 }
                 mpResult != null -> {
                     applyResult(app, itemId, ocrText, mpResult, "mediapipe")
-                    maybeShowDone(context, app, itemId, mpResult.category)
-                    maybeShowPickupCode(context, app, itemId)
+                    showCompletionNotification(context, app, itemId, mpResult.category)
                 }
                 else -> {
                     val result = LocalAnalyzer.analyze(item.rawText, ocrText, item.sourceLabel)
                     applyResult(app, itemId, ocrText, result, "local")
-                    maybeShowDone(context, app, itemId, result.category)
-                    maybeShowPickupCode(context, app, itemId)
+                    showCompletionNotification(context, app, itemId, result.category)
                 }
             }
         } catch (e: Exception) {
@@ -149,8 +146,7 @@ object CaptureCoordinator {
             try {
                 val result = LocalAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel)
                 applyResult(app, itemId, item.ocrText, result, "local")
-                maybeShowDone(context, app, itemId, result.category)
-                maybeShowPickupCode(context, app, itemId)
+                showCompletionNotification(context, app, itemId, result.category)
             } catch (_: Exception) {
                 LiveUpdateManager.finish(context, itemId)
             }
@@ -191,9 +187,10 @@ object CaptureCoordinator {
         }
     }
 
-    internal suspend fun maybeShowPickupCode(context: Context, app: PigeonApp, itemId: Long) {
-        try {
-            val item = app.repository.getById(itemId) ?: return
+    /** 回傳 true = 已出取餐／取件碼卡。 */
+    internal suspend fun maybeShowPickupCode(context: Context, app: PigeonApp, itemId: Long): Boolean {
+        return try {
+            val item = app.repository.getById(itemId) ?: return false
             val codes = try {
                 val arr = JSONObject(item.entitiesJson).optJSONArray("codes")
                 if (arr == null) emptyList()
@@ -201,15 +198,27 @@ object CaptureCoordinator {
             } catch (e: Exception) {
                 emptyList()
             }
-            if (codes.isEmpty()) return
+            if (codes.isEmpty()) return false
             val text = listOf(item.rawText, item.ocrText, item.title, item.summary).joinToString("\n")
             val kind = when {
                 text.contains("取餐") -> "取餐號"
                 text.contains("取件") -> "取件碼"
-                else -> return
+                else -> return false
             }
             LiveUpdateManager.showPickupCode(context, itemId, codes.first(), kind, item.sourceLabel)
-        } catch (e: Exception) { /* 出通知失敗唔影響分析流程 */ }
+            true
+        } catch (e: Exception) { false /* 出通知失敗唔影響分析流程 */ }
+    }
+
+    /**
+     * 分析完成後只出一張卡：有取餐／取件碼就出碼卡，「已存入」通知唔出（避免兩張卡疊住）；
+     * 冇碼先出「已存入」（有行事曆活動就附「加入行事曆」掣）。
+     */
+    private suspend fun showCompletionNotification(
+        context: Context, app: PigeonApp, itemId: Long, category: String
+    ) {
+        if (maybeShowPickupCode(context, app, itemId)) return
+        maybeShowDone(context, app, itemId, category)
     }
 
     private suspend fun applyResult(

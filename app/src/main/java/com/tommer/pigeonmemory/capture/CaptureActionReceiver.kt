@@ -1,14 +1,8 @@
 package com.tommer.pigeonmemory.capture
 
 import android.content.BroadcastReceiver
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.os.Handler
-import android.os.Looper
-import android.widget.Toast
-import androidx.core.content.ContextCompat
 import com.tommer.pigeonmemory.PigeonApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,35 +42,16 @@ class CaptureActionReceiver : BroadcastReceiver() {
                     }
                 }
             }
-            ACTION_COPY_CODE -> {
-                val code = intent.getStringExtra(EXTRA_CODE)
-                if (!code.isNullOrBlank()) copyCode(context, code)
-            }
             ACTION_DISMISS_CODE -> {
                 LiveUpdateManager.dismissPickupCode(context)
             }
         }
     }
 
-    /** 抄個碼落剪貼板，即刻喺主線程出 Toast 確認（唔使 goAsync）。 */
-    private fun copyCode(context: Context, code: String) {
-        try {
-            val cm = context.getSystemService(ClipboardManager::class.java)
-            cm?.setPrimaryClip(ClipData.newPlainText("code", code))
-        } catch (_: Exception) { /* ignore */ }
-        Handler(Looper.getMainLooper()).post {
-            try {
-                Toast.makeText(context.applicationContext, "已複製 $code", Toast.LENGTH_SHORT).show()
-            } catch (_: Exception) { /* ignore */ }
-        }
-    }
-
     companion object {
         const val ACTION_ANALYZE = "com.tommer.pigeonmemory.ANALYZE_PENDING_BG"
         const val ACTION_DISCARD = "com.tommer.pigeonmemory.DISCARD_PENDING"
-        const val ACTION_COPY_CODE = "com.tommer.pigeonmemory.COPY_CODE"
         const val ACTION_DISMISS_CODE = "com.tommer.pigeonmemory.DISMISS_CODE"
         const val EXTRA_ITEM_ID = "item_id"
-        const val EXTRA_CODE = "code"
     }
 }
