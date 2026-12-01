@@ -1,73 +1,117 @@
 # Pigeon Memory
 
-A personal, on-device screenshot memory app for Android, built with Material Design 3 Expressive.
+A personal screenshot memory hub for Android, built with Material Design 3 Expressive.
 
-Take a screenshot and it becomes a structured, searchable memory: title, summary, two-level category, tags, follow-up items, and extracted facts (codes, dates, amounts, places, people, phone numbers, calendar events). Everything is analyzed and stored on the phone — nothing leaves the device.
+Screenshots become structured, searchable memories with a title, summary bullets, a dynamic two-level category（大分類／細分類）, tags, follow-up items, and extracted facts such as dates, places, people, phone numbers, and codes. Content can be anything: news, notes, offers, bills, manuals, and more.
 
-## How capture works
+## Capture
 
-- **Screenshot watch (primary path):** the app watches MediaStore for new screenshots (JobScheduler content trigger, no persistent notification, no foreground service) and saves each one as a pending memory. Taking two screenshots in quick succession opens the app instead of capturing twice.
-- **Pending Live Update:** a new capture shows a promoted Live Update with **Analyze** / **Cancel** actions. Analyze runs in the background without opening the app; Cancel, swipe-away, or 10 seconds of inaction discards the capture. Only the newest pending capture is kept.
-- **Done Live Update:** after analysis, a promoted Live Update shows "Saved to Pigeon Memory" with a **View** button that opens the memory's detail page.
-- **Pickup codes:** when a memory contains a pickup/collection code （取餐號/取件號）, a persistent Live Update shows the code in the Live Update capsule with Copy / Done actions.
+### Screenshot watch
 
-Original screenshots in the gallery are kept by default (the app stores its own private copy). An optional setting deletes the gallery original after analysis; the detail page can save the screenshot back to the gallery.
+Pigeon Memory watches MediaStore for new screenshots using a JobScheduler content trigger—no persistent notification and no foreground service. Each screenshot becomes a pending memory with a private copy stored by the app.
 
-## Analysis engines
+Taking two screenshots within approximately four seconds opens the app instead of capturing twice.
 
-Selectable in Settings → **Analysis engine**:
+### Quick Capture（鴿子擷取）
 
-| Mode | Behavior |
-|---|---|
-| **Auto (recommended)** | Gemini Nano first; when AICore blocks background use, the local MediaPipe model takes over |
-| **Nano only** | Gemini Nano only; captures that can't be analyzed in the background wait for the next app open |
-| **Local model only** | MediaPipe (Qwen2.5-1.5B) only; fully offline, works in the background |
+Quick Capture is available through:
 
-- **Gemini Nano** via the ML Kit GenAI Prompt API (system AICore). It reads the screenshot image directly — OCR is only used for search text and as a fallback. AICore only allows foreground use, so background captures fall back and are automatically re-analyzed with Nano when the app is opened.
-- **MediaPipe LLM Inference** (`tasks-genai`) with Qwen2.5-1.5B-Instruct (q8, ~1.6 GB, downloaded on demand in Settings). Runs in the background, no AICore restriction.
-- **Local rules** are the last-resort fallback: title from the first OCR line plus code extraction (for pickup-code notifications). No provisional summary — the summary is filled in by AI analysis.
+- A second launcher icon in the same APK
+- A Quick Settings tile
+- Launcher shortcuts for 快速擷取 and 開啟記憶倉
 
-Categories are fully dynamic: the AI reuses existing top-level categories and subcategories first, and only creates new ones when nothing fits. Extraction is deliberately conservative — dates only when they need follow-up (end/deadline dates, not start dates), amounts only when they are the point of the content, places only for physical venues/addresses, codes copied verbatim.
+It uses MediaProjection with system consent for each capture; there is no always-on screen capture. A capture delay can be configured in Settings.
 
-## Features
+### Pending captures and gallery originals
 
-- Two-level dynamic categories with subcategory filter chips
-- Favorites （最愛）: star items individually or via long-press multi-select; dedicated favorites filter
-- Full-text search (title / summary / OCR text / tags), filter by category, subcategory, and source app
-- Calendar: memories with a detected event time appear in a "pending events" section; one tap adds them to the calendar; places open in Google Maps
-- Detail page: screenshot, AI summary, extracted info with tap-to-copy codes, clickable places/phones/links, personal notes, share the screenshot image
-- Live Updates throughout: pending → analyzing (progress) → saved
-- Bank-safe by design: no AccessibilityService, no `READ_LOGS`, no overlay windows, no always-on screen capture
+A pending Live Update offers **分析** and **取消**. It does not auto-dismiss, although pending captures older than 24 hours are cleaned up. An optional setting analyzes captures automatically.
+
+Original gallery screenshots are kept by default. An optional setting deletes the gallery original after analysis, and the detail page can save a screenshot back to the gallery.
+
+## Analysis pipeline
+
+Analysis uses these stages in order:
+
+1. **Cloud AI — optional and off by default.** Sends the full screenshot image and OCR text to an OpenAI-compatible endpoint (OpenCode Go, model Kimi K3.1 Pro). The image is primary; OCR anchors nouns and numbers. The user enters their own API key in Settings, and the key is stored only on-device. This is the only path where data leaves the device, and only when the user enables it.
+2. **Local model.** Gemma 4 E2B via LiteRT-LM reads the image directly and runs fully offline, including in the background. The approximately 2.6 GB model is downloaded on demand in Settings. CPU is the default; GPU is an opt-in Settings toggle.
+3. **Bare fallback.** Uses the first OCR line as the title, assigns 待分類， and leaves the summary empty. Re-analysis can fill in the structured memory later.
+
+ML Kit Chinese text recognition supplies OCR for search indexing and as the AI’s proper-noun and number anchor.
+
+Extraction is deliberately conservative:
+
+- Numbers, dates, and codes are copied verbatim or omitted.
+- `eventTime` covers appointments and deadlines, including expiry/end dates and date-only values.
+- Places must be real venues or addresses.
+- `actionItems` contain only the user’s own follow-ups.
+- Codes are verified against the OCR text.
+- Amounts are not extracted.
+
+Categories are fully dynamic and two-level. The AI reuses existing categories and subcategories first, creating new ones only when nothing fits.
+
+## Notifications and Live Updates
+
+The capture lifecycle is shown as:
+
+**Pending（分析／取消） → analyzing (indeterminate progress, no fake percentage) → saved**
+
+The saved state uses an ongoing capsule with **查看** and **關閉**. Pickup-code memories also receive a persistent card showing the code and a single **已取餐** button; optional auto-delete removes the memory on pickup.
+
+Re-analysis started from the detail page is silent and posts no notifications.
+
+## Interface
+
+- Material 3 Expressive with dynamic color; all UI text uses written Traditional Chinese.
+- Theme settings include eight accent-color presets, a Material You toggle, and 跟跟隨系統／淺色／深色 theme modes. Selecting an accent preset disables Material You.
+- **Home:** search across title, summary, OCR, tags, source, and category; category chips; a filter sheet for subcategory and source app; a favorites filter; long-press multi-select for favorite/delete with overlay selection badges; and manual add via the FAB.
+- **Detail:** pinch-zoom fullscreen screenshot, summary, extracted information, tap-to-copy codes, places that open in Google Maps, **加入行事曆** when a validated event time exists, personal notes, and screenshot sharing.
+- A first-run onboarding wizard covers permissions and local model download.
+
+## Privacy and safety
+
+Bank-safe by design:
+
+- No AccessibilityService
+- No `READ_LOGS`
+- No overlay windows
+- No always-on screen capture
+- HTTPS-only network configuration
+- Backups disabled
+
+Analysis and storage remain on-device unless the user explicitly enables Cloud AI.
 
 ## Tech stack
 
-- Kotlin + Jetpack Compose + Material 3 Expressive, Android dynamic color
-- Room (v4) for storage
-- ML Kit Chinese OCR (bundled) for search text / fallback
-- ML Kit GenAI Prompt API (`genai-prompt:1.0.0-beta4`) for Gemini Nano
-- MediaPipe Tasks GenAI (`tasks-genai:0.10.35`) for the local LLM
-- minSdk 30 / targetSdk 35
+- Kotlin + Jetpack Compose
+- Material 3 1.5.0, Material 3 Expressive, dynamic color
+- Room 2.8.5 (database v4)
+- LiteRT-LM 0.17.1
+- ML Kit Chinese OCR (bundled)
+- AGP 9.1.0
+- `compileSdk 37`, `minSdk 30`, `targetSdk 35`
 
 ## Build
 
-CI builds the debug APK on every push to `main` (`.github/workflows/build.yml`, stable signing via a GitHub secret, so builds overlay-install). Download the `pigeon-memory-debug-apk` artifact from the Actions run.
+GitHub Actions builds the debug APK on every push to `main`. Stable signing uses a GitHub secret, allowing successive builds to overlay-install.
+
+Download the `pigeon-memory-debug-apk` artifact from the Actions run.
 
 ## Testing
 
-- **Unit tests** (`app/src/test`): parser filters, summary cleanup, local code extraction, event-time validation. Run with `./gradlew :app:testDebugUnitTest`.
-- **Emulator smoke test** (`.github/workflows/smoke-test.yml`): installs the APK, launches the app, grants permissions, pushes a test screenshot into `Pictures/Screenshots`, and verifies the screenshot watcher posts the pending notification; also fails on any fatal crash in logcat.
-- Not covered by CI (needs a real device): Gemini Nano via AICore, MediaPipe inference quality, Live Update rendering, hardware screenshot keys, and OEM background restrictions.
+- **JVM unit tests:** analysis parser coverage. Run with `./gradlew :app:testDebugUnitTest`.
+- **Emulator smoke test in CI:** installs and launches the APK, grants permissions, pushes a test screenshot, verifies the watcher notification, and fails on fatal crashes.
+- **Real-device-only checks:** local model inference quality and speed, Live Update rendering, and OEM background restrictions.
 
 ## Device setup
 
-1. Install the APK (overlay installs work after the first stable-signed install).
-2. Grant photo access (screenshot watch) and notification permission; set battery to unrestricted so the watcher isn't killed.
-3. If the device has a hardware screenshot key, set it to take screenshots.
-4. Optional: grant usage access so memories are labeled with the source app's name.
-5. Optional: download the Gemini Nano model (Settings → On-device AI) and/or the MediaPipe local model (Settings → Analysis engine).
+1. Install the APK and complete the first-run onboarding wizard.
+2. Grant photo access for screenshot watch and notification permission for Live Updates.
+3. Set battery usage to unrestricted so background capture and analysis are not killed.
+4. Optionally grant usage access to label memories with their source app.
+5. Optionally download the local model and/or enter a cloud API key in Settings. Cloud AI remains off unless explicitly enabled.
 
 ## Roadmap
 
+- Scheduled reminders for event times
 - Memory collections and bill aggregation
 - Semantic Q&A over saved memories
-- Voice quick-capture
