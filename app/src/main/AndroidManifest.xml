@@ -4,6 +4,7 @@
 
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
 
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -43,6 +44,18 @@
         </activity>
 
         <activity
+            android:name=".capture.QuickCaptureActivity"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="鴿子擷取"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
             android:name=".capture.ShareReceiverActivity"
             android:exported="true"
             android:label="存入鴿子記憶倉"
@@ -59,6 +72,11 @@
             </intent-filter>
         </activity>
 
+
+        <service
+            android:name=".capture.QuickCaptureService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
 
         <service
             android:name=".capture.AnalysisService"

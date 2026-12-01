@@ -96,6 +96,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Slider
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -1552,6 +1553,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenOnboarding: () -> Unit = {}) {
     var cloudKey by remember { mutableStateOf(prefs.cloudKey) }
     var pickupNotification by remember { mutableStateOf(prefs.pickupNotificationEnabled) }
     var autoAnalyze by remember { mutableStateOf(prefs.autoAnalyze) }
+    var captureDelaySec by remember { mutableStateOf(prefs.captureDelaySec) }
     var autoDeleteOnPickup by remember { mutableStateOf(prefs.autoDeleteOnPickup) }
     var showGuide by remember { mutableStateOf(false) }
     var showAnalysisLog by remember { mutableStateOf(false) }
@@ -1677,6 +1679,28 @@ fun SettingsScreen(onBack: () -> Unit, onOpenOnboarding: () -> Unit = {}) {
                         }
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    ListItem(
+                        headlineContent = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("快速擷取延遲", modifier = Modifier.weight(1f))
+                                Text("$captureDelaySec 秒")
+                            }
+                        },
+                        supportingContent = {
+                            Slider(
+                                value = captureDelaySec.toFloat(),
+                                onValueChange = { value ->
+                                    captureDelaySec = value.toInt()
+                                    prefs.captureDelaySec = captureDelaySec
+                                },
+                                valueRange = 0f..10f,
+                                steps = 9
+                            )
+                        }
+                    )
                     ListItem(
                         headlineContent = { Text("截圖監聽") },
                         supportingContent = { Text("有新截圖即自動存入記憶倉（背景觸發，無需常駐通知），連續兩張截圖會開啟記憶倉") },

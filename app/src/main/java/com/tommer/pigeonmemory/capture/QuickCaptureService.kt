@@ -1,0 +1,270 @@
+package com.tommer.pigeonmemory.capture
+
+import android.app.Activity
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.Image
+import android.media.ImageReader
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.SystemClock
+import androidx.core.app.NotificationCompat
+import com.tommer.pigeonmemory.PigeonApp
+import com.tommer.pigeonmemory.data.MemoryItem
+import com.tommer.pigeonmemory.util.AnalysisLog
+import com.tommer.pigeonmemory.util.Prefs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.io.File
+import java.io.FileOutputStream
+
+class QuickCaptureService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var captureJob: Job? = null
+    private var mediaProjection: MediaProjection? = null
+    private var projectionCallback: MediaProjection.Callback? = null
+    private var virtualDisplay: VirtualDisplay? = null
+    private var imageReader: ImageReader? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (captureInProgress) {
+            AnalysisLog.log(this, TAG, "已有快速擷取進行中，忽略重複請求")
+            return START_NOT_STICKY
+        }
+        captureInProgress = true
+
+        try {
+            startCaptureForeground()
+
+            if (intent == null) throw IllegalArgumentException("缺少擷取授權資料")
+            val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
+            val data = if (Build.VERSION.SDK_INT >= 33) {
+                intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra(EXTRA_RESULT_DATA)
+            }
+            if (resultCode != Activity.RESULT_OK || data == null) {
+                throw IllegalArgumentException("螢幕擷取授權無效")
+            }
+
+            val manager = getSystemService(MediaProjectionManager::class.java)
+            val projection = manager.getMediaProjection(resultCode, data)
+                ?: throw IllegalStateException("無法建立 MediaProjection")
+            mediaProjection = projection
+
+            val callback = object : MediaProjection.Callback() {
+                override fun onStop() {
+                    captureJob?.cancel()
+                }
+            }
+            projectionCallback = callback
+            projection.registerCallback(callback, Handler(Looper.getMainLooper()))
+
+            val delaySec = Prefs(this).captureDelaySec
+            captureJob = scope.launch {
+                try {
+                    delay(delaySec * 1000L)
+                    val screenshot = captureOneFrame(projection)
+                    val app = applicationContext as PigeonApp
+                    val itemId = app.repository.insert(
+                        MemoryItem(
+                            sourcePackage = "",
+                            sourceLabel = "快速擷取",
+                            screenshotPath = screenshot.absolutePath,
+                            rawText = "",
+                            title = "待分析",
+                            status = "pending",
+                            analyzer = "none"
+                        )
+                    )
+                    CaptureCoordinator.startAnalyzePending(applicationContext, itemId)
+                    AnalysisLog.log(this@QuickCaptureService, TAG, "快速擷取完成，開始分析 #$itemId")
+                } catch (e: Exception) {
+                    AnalysisLog.log(
+                        this@QuickCaptureService, TAG,
+                        "快速擷取失敗：${e.message ?: e.javaClass.simpleName}"
+                    )
+                } finally {
+                    releaseProjection()
+                    captureInProgress = false
+                    stopSelf()
+                }
+            }
+        } catch (e: Exception) {
+            AnalysisLog.log(
+                this, TAG,
+                "快速擷取啟動失敗：${e.message ?: e.javaClass.simpleName}"
+            )
+            releaseProjection()
+            captureInProgress = false
+            stopSelf()
+        }
+        return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        captureJob?.cancel()
+        releaseProjection()
+        captureInProgress = false
+        super.onDestroy()
+    }
+
+    private fun startCaptureForeground() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    "快速擷取",
+                    NotificationManager.IMPORTANCE_LOW
+                )
+            )
+        }
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(applicationInfo.icon)
+            .setContentTitle("擷取中…")
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .build()
+
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private suspend fun captureOneFrame(projection: MediaProjection): File {
+        val metrics = resources.displayMetrics
+        val width = metrics.widthPixels
+        val height = metrics.heightPixels
+        if (width <= 0 || height <= 0) throw IllegalStateException("無效螢幕尺寸")
+
+        val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
+        imageReader = reader
+        virtualDisplay = projection.createVirtualDisplay(
+            "QuickCapture",
+            width,
+            height,
+            metrics.densityDpi,
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+            reader.surface,
+            null,
+            null
+        ) ?: throw IllegalStateException("無法建立 VirtualDisplay")
+
+        val bitmap = acquireLatestImage(reader).use { image -> imageToBitmap(image) }
+        try {
+            val dir = File(filesDir, "screenshots").apply { mkdirs() }
+            val file = File(dir, "${System.currentTimeMillis()}.jpg")
+            FileOutputStream(file).use { output ->
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 85, output)) {
+                    throw IllegalStateException("截圖編碼失敗")
+                }
+            }
+            return file
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private suspend fun acquireLatestImage(reader: ImageReader): Image {
+        val deadline = SystemClock.elapsedRealtime() + 5_000L
+        while (true) {
+            val image = reader.acquireLatestImage()
+            if (image != null) return image
+            if (SystemClock.elapsedRealtime() >= deadline) {
+                throw IllegalStateException("等待螢幕畫面逾時")
+            }
+            delay(50)
+        }
+    }
+
+    private fun imageToBitmap(image: Image): Bitmap {
+        val plane = image.planes[0]
+        val pixelStride = plane.pixelStride
+        val rowStride = plane.rowStride
+        val rowPadding = rowStride - pixelStride * image.width
+        val padded = Bitmap.createBitmap(
+            image.width + rowPadding / pixelStride,
+            image.height,
+            Bitmap.Config.ARGB_8888
+        )
+        padded.copyPixelsFromBuffer(plane.buffer)
+        if (rowPadding == 0) return padded
+
+        return try {
+            Bitmap.createBitmap(padded, 0, 0, image.width, image.height)
+        } finally {
+            padded.recycle()
+        }
+    }
+
+    @Synchronized
+    private fun releaseProjection() {
+        try {
+            virtualDisplay?.release()
+        } catch (_: Exception) {
+        }
+        virtualDisplay = null
+
+        try {
+            imageReader?.close()
+        } catch (_: Exception) {
+        }
+        imageReader = null
+
+        val projection = mediaProjection
+        val callback = projectionCallback
+        mediaProjection = null
+        projectionCallback = null
+        if (projection != null) {
+            if (callback != null) {
+                try {
+                    projection.unregisterCallback(callback)
+                } catch (_: Exception) {
+                }
+            }
+            try {
+                projection.stop()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    companion object {
+        const val EXTRA_RESULT_CODE = "quick_capture_result_code"
+        const val EXTRA_RESULT_DATA = "quick_capture_result_data"
+
+        private const val TAG = "QuickCapture"
+        private const val CHANNEL_ID = "quick_capture"
+        private const val NOTIFICATION_ID = 7301
+
+        @Volatile
+        private var captureInProgress = false
+    }
+}
