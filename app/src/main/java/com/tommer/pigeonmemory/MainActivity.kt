@@ -23,7 +23,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.lifecycle.lifecycleScope
-import com.tommer.pigeonmemory.analysis.NanoUpgradeManager
 import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import com.tommer.pigeonmemory.capture.MediaProjectionCapture
 import kotlinx.coroutines.launch
@@ -141,11 +140,9 @@ class MainActivity : ComponentActivity() {
                 try { ScreenshotWatcher(this@MainActivity).checkLatest() } catch (e: Exception) { }
             }
         }
-        // AICore 擋背景呼叫：擷取時 Nano 用唔到嘅條目，返到前景就用 Nano 補分析升級；
-        // 同時清理過期 pending／卡住嘅 analyzing 條目
+        // 清理過期 pending／卡住嘅 analyzing 條目
         lifecycleScope.launch {
             CaptureCoordinator.cleanupStale(this@MainActivity)
-            NanoUpgradeManager.upgradePending(this@MainActivity)
         }
     }
 

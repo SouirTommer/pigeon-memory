@@ -85,7 +85,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
@@ -126,10 +125,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.google.mlkit.genai.common.DownloadStatus
-import com.google.mlkit.genai.common.FeatureStatus
 import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
-import com.tommer.pigeonmemory.analysis.NanoAnalyzer
 import kotlinx.coroutines.launch
 import coil.compose.AsyncImage
 import com.tommer.pigeonmemory.PigeonApp
@@ -1163,7 +1159,6 @@ private fun SectionCard(
 }
 
 private fun analyzerLabel(analyzer: String): String = when (analyzer) {
-    "nano" -> "本機 AI"
     "mediapipe" -> "本地模型"
     "muse" -> "Muse"
     "local" -> "本地規則"
@@ -1268,7 +1263,6 @@ fun SettingsScreen(onBack: () -> Unit) {
     val prefs = remember { Prefs(context) }
     var watch by remember { mutableStateOf(prefs.screenshotWatch) }
     var removeOriginal by remember { mutableStateOf(prefs.removeOriginalAfterAnalyze) }
-    var analyzerEngine by remember { mutableStateOf(prefs.analyzerEngine) }
     var localModelUseGpu by remember { mutableStateOf(prefs.localModelUseGpu) }
     var showGuide by remember { mutableStateOf(false) }
     val guideRotation by animateFloatAsState(
@@ -1442,62 +1436,9 @@ fun SettingsScreen(onBack: () -> Unit) {
                 }
             }
 
-            // 本機 AI
+            // 本地模型（Gemma 4）：狀態 / 下載 / 刪除
             item {
-                SettingsSection("本機 AI") {
-                    var nanoStatus by remember { mutableStateOf("檢查中…") }
-                    var nanoCode by remember { mutableStateOf(-1) }
-                    val scope = rememberCoroutineScope()
-                    LaunchedEffect(Unit) {
-                        nanoCode = NanoAnalyzer.status()
-                        nanoStatus = when (nanoCode) {
-                            FeatureStatus.AVAILABLE -> "可用：截圖會即時於本機分析分類"
-                            FeatureStatus.DOWNLOADABLE -> "支援但未下載模型"
-                            FeatureStatus.DOWNLOADING -> "模型下載中"
-                            else -> "不可用：會自動改用本地規則"
-                        }
-                    }
-                    ListItem(
-                        leadingContent = { TonalIcon(Icons.Filled.AutoAwesome) },
-                        headlineContent = { Text("本機 AI（主分析）") },
-                        supportingContent = { Text(nanoStatus) }
-                    )
-                    if (nanoCode == FeatureStatus.DOWNLOADABLE) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.End
-                        ) {
-                            FilledTonalButton(onClick = {
-                                scope.launch {
-                                    nanoStatus = "下載中…"
-                                    try {
-                                        NanoAnalyzer.download().collect { st ->
-                                            when (st) {
-                                                is DownloadStatus.DownloadProgress -> {
-                                                    nanoStatus = "下載中（已下載 ${st.totalBytesDownloaded / 1048576} MB）"
-                                                }
-                                                is DownloadStatus.DownloadCompleted -> nanoStatus = "下載完成，檢查中…"
-                                                is DownloadStatus.DownloadFailed -> nanoStatus = "下載失敗，請重試"
-                                                else -> { /* DownloadStarted */ }
-                                            }
-                                        }
-                                        nanoCode = NanoAnalyzer.status()
-                                        nanoStatus = if (nanoCode == FeatureStatus.AVAILABLE) {
-                                            "可用：截圖會即時於本機分析分類"
-                                        } else "下載未完成，請重試"
-                                    } catch (e: Exception) {
-                                        nanoStatus = "下載失敗：${e.message}"
-                                    }
-                                }
-                            }) { Text("下載本機 AI 模型") }
-                        }
-                    }
-                }
-            }
-
-            // 分析引擎：用戶揀用邊個本地 AI 分析（本地模型可背景行）
-            item {
-                SettingsSection("分析引擎") {
+                SettingsSection("本地模型") {
                     val mpState by MediaPipeAnalyzer.downloadState.collectAsStateWithLifecycle()
                     var mpReady by remember { mutableStateOf(MediaPipeAnalyzer.isReady(context)) }
                     val scope = rememberCoroutineScope()
@@ -1512,39 +1453,6 @@ fun SettingsScreen(onBack: () -> Unit) {
                                 else if (MediaPipeAnalyzer.modelSizeMb(context) > 0) "模型檔案不完整（${MediaPipeAnalyzer.modelSizeMb(context)} MB），請刪除後重新下載"
                                 else "未下載（約 2.6GB，下載後背景分析無需等待開啟 App）"
                     }
-                    ListItem(
-                        leadingContent = { TonalIcon(Icons.Filled.AutoAwesome) },
-                        headlineContent = { Text("自動（推薦）") },
-                        supportingContent = { Text("擷取時使用本地模型即時分析；開啟 App 時再由本機 AI 提升結果") },
-                        trailingContent = {
-                            RadioButton(
-                                selected = analyzerEngine == "auto",
-                                onClick = { analyzerEngine = "auto"; prefs.analyzerEngine = "auto" }
-                            )
-                        }
-                    )
-                    ListItem(
-                        leadingContent = { TonalIcon(Icons.Filled.AutoAwesome) },
-                        headlineContent = { Text("只用本機 AI") },
-                        supportingContent = { Text("擷取時僅輸出基本資料，開啟 App 後才由本機 AI 完整分析") },
-                        trailingContent = {
-                            RadioButton(
-                                selected = analyzerEngine == "nano",
-                                onClick = { analyzerEngine = "nano"; prefs.analyzerEngine = "nano" }
-                            )
-                        }
-                    )
-                    ListItem(
-                        leadingContent = { TonalIcon(Icons.Filled.AutoAwesome) },
-                        headlineContent = { Text("只用本地模型（Gemma 4）") },
-                        supportingContent = { Text("完全離線、可背景分析；質素一般遜於本機 AI") },
-                        trailingContent = {
-                            RadioButton(
-                                selected = analyzerEngine == "mediapipe",
-                                onClick = { analyzerEngine = "mediapipe"; prefs.analyzerEngine = "mediapipe" }
-                            )
-                        }
-                    )
                     ListItem(
                         leadingContent = { TonalIcon(Icons.Filled.AutoAwesome) },
                         headlineContent = { Text("本地模型") },

@@ -9,7 +9,6 @@ import android.widget.Toast
 import com.tommer.pigeonmemory.PigeonApp
 import com.tommer.pigeonmemory.analysis.LocalAnalyzer
 import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
-import com.tommer.pigeonmemory.analysis.NanoAnalyzer
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.util.OcrUtil
 import com.tommer.pigeonmemory.util.Prefs
@@ -28,7 +27,7 @@ import java.io.FileOutputStream
  * 擷取流程（用戶 2026-11-30 定案）：唔好一律分析。
  * 截圖 -> 先存低畫面（status=pending，唔入主列表）-> Live Update 出「分析」掣 ->
  * 用戶撳分析就喺背景做 OCR + 分析入庫（唔開 App）；撳捨棄／劃走通知就刪走。
- * 背景 Nano 大機會俾 AICore 擋，會先用本地規則入庫，開 App 時 NanoUpgradeManager 自動升級。
+ * 分析用本機模型（MediaPipeAnalyzer / LiteRT-LM），唔得先用本地規則兜底。
  */
 object CaptureCoordinator {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -113,33 +112,20 @@ object CaptureCoordinator {
             LiveUpdateManager.showProgress(context, itemId, "本機 AI 分析中", 75, "分析中")
             // 分類完全動態：餵實際用過嘅分類樹；一個都冇就交俾 AI 自己作
             val categoryTree = app.repository.categoryTree()
-            // 分析引擎跟用戶設定：auto = Nano 優先、背景用本地模型；nano / mediapipe = 只用嗰個
-            val engine = Prefs(context).analyzerEngine
-            // 直接俾圖 Nano 睇，唔經 OCR；唔得先用 OCR 文字版
-            val nanoResult = if (engine == "mediapipe") null else
-                (bmp?.let { NanoAnalyzer.analyzeImage(it, item.sourceLabel, categoryTree, ocrText) })
-                    ?: NanoAnalyzer.analyze(item.rawText, ocrText, item.sourceLabel, categoryTree)
-            // Nano 背景被 AICore 擋（或用戶揀咗本地模型）時，MediaPipe 本地模型接手（可背景行）
-            val mpResult = if (nanoResult == null && engine != "nano" && MediaPipeAnalyzer.isReady(context)) {
+            // 只用本地模型（LiteRT-LM，可直接讀圖）；模型未下載／失敗先用本地規則
+            val mpResult = if (MediaPipeAnalyzer.isReady(context)) {
                 MediaPipeAnalyzer.analyze(
                     context, item.rawText, ocrText, item.sourceLabel, categoryTree, bmp,
                     onProgress = { p -> LiveUpdateManager.updateAnalyzingProgress(context, itemId, p) }
                 )
             } else null
-            when {
-                nanoResult != null -> {
-                    applyResult(app, itemId, ocrText, nanoResult, "nano")
-                    showCompletionNotification(context, app, itemId, nanoResult.category)
-                }
-                mpResult != null -> {
-                    applyResult(app, itemId, ocrText, mpResult, "mediapipe")
-                    showCompletionNotification(context, app, itemId, mpResult.category)
-                }
-                else -> {
-                    val result = LocalAnalyzer.analyze(item.rawText, ocrText, item.sourceLabel)
-                    applyResult(app, itemId, ocrText, result, "local")
-                    showCompletionNotification(context, app, itemId, result.category)
-                }
+            if (mpResult != null) {
+                applyResult(app, itemId, ocrText, mpResult, "mediapipe")
+                showCompletionNotification(context, app, itemId, mpResult.category)
+            } else {
+                val result = LocalAnalyzer.analyze(item.rawText, ocrText, item.sourceLabel)
+                applyResult(app, itemId, ocrText, result, "local")
+                showCompletionNotification(context, app, itemId, result.category)
             }
         } catch (e: Exception) {
             // 分析出錯就用本地規則兜底，唔好卡住 analyzing
@@ -171,7 +157,7 @@ object CaptureCoordinator {
     /**
      * 分析入庫後：如果 entities.codes 有值，而且文字係取餐／取件場景，
      * 就出常駐 Live Update 顯示個碼，直到用戶撳「完成」為止。
-     * 由 analyzePending 同 NanoUpgradeManager 共用，所以係 internal。
+     * 由 analyzePending 同 cleanupStale 共用，所以係 internal。
      */
     /** 分析完成通知：有抽到行事曆活動時間就附「加入行事曆」掣，冇就普通完成通知。 */
     private suspend fun maybeShowDone(context: Context, app: PigeonApp, itemId: Long, category: String) {

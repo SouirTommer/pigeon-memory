@@ -74,11 +74,6 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("remove_original_after_analyze", false)
         set(v) = sp.edit().putBoolean("remove_original_after_analyze", v).apply()
 
-    /** 分析引擎："auto"（Nano 優先，背景用本地模型）/ "nano" / "mediapipe"。 */
-    var analyzerEngine: String
-        get() = sp.getString("analyzer_engine", "auto") ?: "auto"
-        set(v) = sp.edit().putString("analyzer_engine", v).apply()
-
     /** 本地模型用 GPU 加速（快但分析時手機可能 lag）；預設關＝用 CPU。 */
     var localModelUseGpu: Boolean
         get() = sp.getBoolean("local_model_use_gpu", false)

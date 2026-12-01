@@ -243,7 +243,7 @@ object MediaPipeAnalyzer {
             val prompt: String
             val contents: Contents
             if (bitmap != null) {
-                prompt = NanoAnalyzer.buildImagePrompt(sourceLabel, categoryTree, ocrText)
+                prompt = AnalysisParser.buildImagePrompt(sourceLabel, categoryTree, ocrText)
                 val scaled = scaleToMaxPixels(bitmap, MAX_IMAGE_PIXELS)
                 val bytes = jpegBytes(scaled, 90)
                 contents = Contents.of(
@@ -256,7 +256,7 @@ object MediaPipeAnalyzer {
                     .joinToString("\n")
                     .take(3000)
                 if (text.isBlank()) return@withContext null
-                prompt = NanoAnalyzer.buildPrompt(text, sourceLabel, categoryTree)
+                prompt = AnalysisParser.buildPrompt(text, sourceLabel, categoryTree)
                 contents = Contents.of(Content.Text(prompt))
             }
 
@@ -313,7 +313,7 @@ object MediaPipeAnalyzer {
 
             Log.d(TAG, "Response chars=${response.length}")
             Log.d(TAG, "Raw response: ${response.take(800)}")
-            val parsed = NanoAnalyzer.parse(response)
+            val parsed = AnalysisParser.parse(response)
             Log.d(TAG, "Parse result: ${parsed?.title ?: "null"}")
             parsed
         } catch (t: Throwable) {

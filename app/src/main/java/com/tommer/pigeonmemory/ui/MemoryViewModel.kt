@@ -6,13 +6,10 @@ import androidx.lifecycle.viewModelScope
 import com.tommer.pigeonmemory.PigeonApp
 import com.tommer.pigeonmemory.analysis.LocalAnalyzer
 import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
-import com.tommer.pigeonmemory.analysis.NanoAnalyzer
-import com.tommer.pigeonmemory.util.Prefs
 import com.tommer.pigeonmemory.util.decodeBitmapDownsampled
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
 import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import com.tommer.pigeonmemory.capture.LiveUpdateManager
@@ -46,20 +43,6 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
                     .map { list -> if (c == "最愛") list.filter { it.pinned } else list }
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    init {
-        // App 開住見到「待本機 AI 補分析」嘅條目就即刻自動補分析，唔使等下次 onResume
-        viewModelScope.launch {
-            items
-                .map { list -> list.filter { it.analyzer == "local" && it.status == "done" }.map { it.id }.toSet() }
-                .distinctUntilChanged()
-                .collect { ids ->
-                    if (ids.isNotEmpty()) {
-                        com.tommer.pigeonmemory.analysis.NanoUpgradeManager.upgradePending(getApplication<Application>())
-                    }
-                }
-        }
-    }
 
     /** 跟住大分類嘅細分類清單（大分類係「全部」時為空）。 */
     val subcategories: StateFlow<List<String>> =
@@ -128,11 +111,8 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
         val bmp = item.screenshotPath?.let { path ->
             withContext(Dispatchers.IO) { decodeBitmapDownsampled(path) }
         }
-        val engine = Prefs(getApplication<Application>()).analyzerEngine
-        val nano = if (engine == "mediapipe") null else
-            (bmp?.let { NanoAnalyzer.analyzeImage(it, item.sourceLabel, currentCategoryTree(), item.ocrText) }
-                ?: NanoAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel, currentCategoryTree()))
-        val mp = if (nano == null && engine != "nano" && MediaPipeAnalyzer.isReady(getApplication<Application>())) {
+        // 只用本地模型（LiteRT-LM）；模型未下載／失敗先用本地規則
+        val mp = if (MediaPipeAnalyzer.isReady(getApplication<Application>())) {
             MediaPipeAnalyzer.analyze(
                 getApplication<Application>(), item.rawText, item.ocrText, item.sourceLabel, currentCategoryTree(), bmp,
                 onProgress = { p ->
@@ -140,7 +120,7 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
                 }
             )
         } else null
-        val result = nano ?: mp ?: LocalAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel)
+        val result = mp ?: LocalAnalyzer.analyze(item.rawText, item.ocrText, item.sourceLabel)
         repo.update(
             item.copy(
                 title = result.title,
@@ -151,7 +131,7 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
                 entitiesJson = JSONObject(result.entities).toString(),
                 actionItemsCsv = result.actionItems.joinToString("\n"),
                 status = "done",
-                analyzer = if (nano != null) "nano" else if (mp != null) "mediapipe" else "local"
+                analyzer = if (mp != null) "mediapipe" else "local"
             )
         )
     }

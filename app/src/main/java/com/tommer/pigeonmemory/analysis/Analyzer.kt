@@ -1,9 +1,5 @@
 package com.tommer.pigeonmemory.analysis
 
-import com.google.mlkit.genai.common.DownloadStatus
-import com.google.mlkit.genai.common.FeatureStatus
-import com.google.mlkit.genai.prompt.Generation
-import kotlinx.coroutines.flow.Flow
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -19,7 +15,7 @@ data class AnalysisResult(
 
 /**
  * 分析器。
- * 主分析由本機 AI（Nano）做。
+ * 主分析由本機 AI（MediaPipeAnalyzer / LiteRT-LM）做。
  * LocalAnalyzer：完全離線、規則式，只做本機 AI 不可用時嘅後備。
  */
 object LocalAnalyzer {
@@ -118,10 +114,10 @@ object LocalAnalyzer {
         val title = lines.firstOrNull()?.take(40)
             ?: sourceLabel.ifBlank { "畫面擷取" }
 
-        // 唔出暫定摘要：摘要交俾 AI（Nano 補分析）寫，本地只留標題同代碼
+        // 唔出暫定摘要：摘要交俾本機 AI（MediaPipeAnalyzer）寫，本地只留標題同代碼
         val summary = ""
 
-        // 分類交俾 AI（Nano 補分析時決定）；本地規則唔估分類，暫定用「待分類」
+        // 分類交俾本機 AI 決定；本地規則唔估分類，暫定用「待分類」
         val category = "待分類"
 
         val tags = mutableListOf<String>()
@@ -152,85 +148,10 @@ object LocalAnalyzer {
 }
 
 /**
- * 本機 AI 分析（Android AICore + Gemini Nano，經 ML Kit GenAI Prompt API）：
- * 完全喺裝置上運行，唔上傳、唔使 API key。Find X9 Pro 喺支援名單，
- * 但實際可用與否要 runtime checkStatus 先知；不可用／背景被擋就回 null，交返後備路徑。
+ * 解析本機 AI（MediaPipeAnalyzer / LiteRT-LM）回傳嘅 JSON，同埋組 prompt。
+ * 唔再有任何 ML Kit GenAI／Gemini Nano 依賴。
  */
-object NanoAnalyzer {
-
-    private const val TAG = "NanoAnalyzer"
-
-    suspend fun status(): Int = try {
-        Generation.getClient().checkStatus()
-    } catch (e: Exception) {
-        FeatureStatus.UNAVAILABLE
-    }
-
-    fun download(): Flow<DownloadStatus> = Generation.getClient().download()
-
-    suspend fun analyze(
-        rawText: String, ocrText: String, sourceLabel: String,
-        categoryTree: String = ""
-    ): AnalysisResult? {
-        val text = listOf(rawText, ocrText).filter { it.isNotBlank() }
-            .joinToString("\n").take(3000)
-        if (text.isBlank()) return null
-        return try {
-            val model = Generation.getClient()
-            val status = model.checkStatus()
-            if (status != FeatureStatus.AVAILABLE) {
-                android.util.Log.w(TAG, "Nano not available at analyze time, status=$status")
-                return null
-            }
-            val response = model.generateContent(buildPrompt(text, sourceLabel, categoryTree))
-            val raw = response.candidates.firstOrNull()?.text ?: return null
-            parse(raw)
-        } catch (e: Exception) {
-            // 背景被 AICore 擋、配額、模型未就緒等一律回 null 交後備；原因寫 log 方便排查
-            android.util.Log.e(TAG, "Nano analyze failed", e)
-            null
-        }
-    }
-
-    /**
-     * 直接俾圖 Nano 分析（唔經 OCR）：截圖縮到最長邊 1024 先送，避免超出模型限制。
-     * 失敗／背景被擋回 null，交返文字版 analyze／本地規則。
-     */
-    suspend fun analyzeImage(
-        bitmap: android.graphics.Bitmap, sourceLabel: String,
-        categoryTree: String = "", ocrText: String = ""
-    ): AnalysisResult? {
-        return try {
-            val model = Generation.getClient()
-            val status = model.checkStatus()
-            if (status != FeatureStatus.AVAILABLE) {
-                android.util.Log.w(TAG, "Nano not available at analyzeImage time, status=$status")
-                return null
-            }
-            val scaled = scaleDown(bitmap, 1024)
-            val content = com.google.mlkit.genai.prompt.Content.Builder()
-                .image(scaled)
-                .text(buildImagePrompt(sourceLabel, categoryTree, ocrText))
-                .build()
-            val request = com.google.mlkit.genai.prompt.GenerateContentRequest.Builder(listOf(content)).build()
-            val response = model.generateContent(request)
-            val raw = response.candidates.firstOrNull()?.text ?: return null
-            parse(raw)
-        } catch (e: Exception) {
-            android.util.Log.e(TAG, "Nano analyzeImage failed", e)
-            null
-        }
-    }
-
-    private fun scaleDown(bitmap: android.graphics.Bitmap, maxDim: Int): android.graphics.Bitmap {
-        val w = bitmap.width; val h = bitmap.height
-        val longest = maxOf(w, h)
-        if (longest <= maxDim) return bitmap
-        val ratio = maxDim.toFloat() / longest
-        return android.graphics.Bitmap.createScaledBitmap(
-            bitmap, (w * ratio).toInt().coerceAtLeast(1), (h * ratio).toInt().coerceAtLeast(1), true
-        )
-    }
+object AnalysisParser {
 
     internal fun buildImagePrompt(sourceLabel: String, categoryTree: String, ocrText: String = ""): String {
         val categoryInstruction = if (categoryTree.isBlank()) {
@@ -240,20 +161,18 @@ object NanoAnalyzer {
         }
         val today = java.text.SimpleDateFormat("yyyy-MM-dd（EEEE）", java.util.Locale.CHINESE).format(java.util.Date())
         return """
-        你係一個個人記憶整理助手。今日係 $today。用戶截咗一張圖（來源 App 係「$sourceLabel」），請直接閱讀圖片內容，整理成結構化記憶。只可以根據圖片入面睇到嘅內容，唔准估、唔准用常識補完。
-        用繁體中文回覆，只輸出一個 JSON 物件，唔好加任何解釋或 markdown：
-        {"title":"一句短標題（20字內，要寫明主題和關鍵品牌／店名，例如「11月30日優惠：7-11咖啡買一送一」；不要用「內容整理」「貼文整理」「資訊整理」這類空泛字眼）","summary":"用 • 逐點列出對用戶日後有用的重點，每點一行，以「• 」開頭直接寫內容（不要加「標籤：」之類前綴；summary 是一個字串、用換行分隔，不要用 JSON 陣列）；每點要寫明哪間店／哪個品牌做什麼事（例如哪間店什麼優惠、到什麼時候），有換領期／完結日／截止日的要寫上，不要只寫日期或者分類名稱；最多4點；第一點要一句講完整件事（哪個／哪間＋做什麼＋最重要的數字或期限），之後的點才補充細節；只列圖片/文字明確寫出的事實；數字、金額、日期、代碼必須逐字照抄，看不清的寧可不寫也不准猜測；不要抄推廣口號（例如 follow、DM、留言、推廣網站這類要求人做的宣傳句不算重點）；不要重複標題已經講過的內容；不要用「內容包含」這類說法逐句引用原文，要用自己的字概括整件事；專有名詞（產品名、食物名、品牌名、人名）必須逐字照抄原文，不准改寫、不准猜測近似字；沒有值得記的重點就留空字串","category":"$categoryInstruction","subcategory":"細分類（2-6字；看不出就空字串）","eventTime":"yyyy-MM-dd HH:mm（只限圖片明確寫出的預約／活動／會議日期時間；優惠期、推廣活動、航班日期不算；沒有明確日期時間就空字串，絕對不准用今日日期充數）","tags":["2-4個用戶日後會用來搜尋的關鍵字（品牌、型號、產品名、地點名、活動名、店名）；不要用分類名稱，不要用「優惠」「價格」「比較」這類泛詞；沒有就空陣列"],"actionItems":["只放用戶本人要跟進的事項，每項要是一個用戶要做的動作（例如「12月6日前用優惠碼買甜筒」「期限前付款」「回覆訊息」）；只是日期加名詞不算跟進事項；貼文叫讀者 follow／DM／留言這類宣傳句不算跟進事項；沒有就空陣列"],"entities":{"dates":[],"amounts":[],"places":[],"people":[],"phones":[],"codes":[]}}
-        諗下用戶之後會點用呢則記憶：摘要係俾佢一眼睇返重點；提取資訊（entities）係俾佢之後㩒嚟用嘅嘢（複製代碼、打電話、去地點、跟進日期、記住重點金額）；跟進事項係佢自己要做嘅嘢。唔符合呢啲用途嘅內容唔好硬塞入去，冇就留空。
-        entities 鐵律：dates／amounts／places／people／phones／codes 只可以放圖片裡面明確寫出嚟嘅項目；圖片冇明確寫到就一定要留空陣列 []，絕對唔准估、唔准推斷、唔准用常識補完，寧缺勿濫。
-        dates 只放對用戶有跟進意義嘅日期（活動日、到期日、截止日、優惠完結日），要有數字（例如 11月19日、2026-11-19）；有日期範圍就只放完結／截止嗰個，唔好放開始日；貼文日期、發佈日期唔算，唔好放；「聽日」「今日」「下星期」呢類相對詞唔好放。冇跟進意義嘅日期 → dates 留空。
-        amounts 只放係內容重點嘅價格（例如優惠價、賬單金額、要俾嘅錢），要有貨幣符號（例如 HK$100、$50、80蚊）；唔好見到金額就放，冇重點金額 → amounts 留空。金額之間嘅關係要照原文意思（例如「滿HK$180減HK$30」唔好改寫成「減至HK$30」），摘要同標題都唔准改寫金額關係。
-        places 只放實體地址、店舖分店或場地名；品牌名、網站名、App 名（例如 iHerB、Threads、7-11呢類連鎖品牌名本身）唔算 places；城市名、國家名、航線起訖地（例如香港、首爾）唔算 places。冇寫具體實體地點 → places 留空。
-        people 只放明確寫出嘅人名；帳號名、品牌名、英文縮寫（例如 BF）唔算 people。phones 只放明確寫出嘅電話號碼。摘要提到某店／平台都唔等於 places 有嘢，一切以圖片本身為準。
-        codes 只放圖片明確標示為代碼嘅字串（附近有「碼」「編號」「code」「coupon」「promo」等字眼），逐個照原文照抄，唔好改寫、唔好合併、唔好漏；冇明確標示就留空陣列。
-        另外，如果號碼旁邊明確寫住「訂單號碼」「訂單編號」「取餐號」「取餐碼」「取件碼」「取件號」，都要放入 codes，逐字照抄並保留原有嘅 # 號（例如「訂單號碼：#803」→ codes:["#803"]）；但純粹用嚟追蹤／付款、冇取餐／取件指示嘅長訂單編號（例如十幾位英數訂單號）就唔好放。
-        輸出前自我檢查：entities 入面每個值都必須係原文真係出現過嘅字；唔係原文出現過嘅就刪走。摘要同標題入面每個數字同每個名詞都要同原文一致；唔肯定就唔好寫。寧可留空都唔好作。
-        範例（只學格式同判斷，唔好抄入面嘅內容）：內容「ABC茶餐廳週一至五午市套餐HK$48，憑碼 LUNCH10 再減HK$10，優惠至12月20日，地址：旺角彌敦道100號」→ 輸出 {"title":"ABC茶餐廳午市套餐HK$48","summary":"• ABC茶餐廳平日午市套餐HK$48，使用代碼LUNCH10再減HK$10\n• 優惠至12月20日","category":"餐飲","subcategory":"茶餐廳","eventTime":"","tags":["ABC茶餐廳","午市套餐"],"actionItems":["12月20日前用LUNCH10吃午市套餐"],"entities":{"dates":["12月20日"],"amounts":["HK$48","HK$10"],"places":["旺角彌敦道100號"],"people":[],"phones":[],"codes":["LUNCH10"]}}
-        ${if (ocrText.isNotBlank()) "OCR 辨認文字（專有名詞、數字、代碼以這裡的字為準，不要用圖片猜測的字）：\n" + ocrText.take(3000) else ""}
+        你係一個個人記憶整理助手。今日係 $today。用戶截咗一張圖（來源 App 係「$sourceLabel」），請直接閱讀圖片，整理成結構化記憶。只可以用圖片睇到嘅內容，唔准估、唔准用常識補完。
+        用繁體中文回覆，只輸出一個 JSON 物件，唔好加解釋或 markdown：
+        {"title":"20字內標題，寫明主題＋關鍵品牌／店名（例：「11月30日優惠：7-11咖啡買一送一」）；不要用「內容整理」「貼文整理」「資訊整理」這類空泛字眼","summary":"• 逐點列重點，每點一行、直接寫內容不要前綴；summary 是一個字串用換行分隔，不要 JSON 陣列；寫明邊間店／品牌做咩（什麼優惠、到幾時），有換領期／完結日／截止日要寫；最多4點，第一點一句講完整件事（邊個／邊間＋做咩＋最重要數字或期限）；只寫明確寫出嘅事實，數字、金額、日期、代碼逐字照抄，看不清寧可不寫；不要抄 follow／DM／留言／推廣網站等宣傳句；不要重複標題、不要逐句引用原文，要自己概括；專有名詞（產品、食物、品牌、人名）逐字照抄，不准改寫或猜近似字；冇值得記嘅重點就留空字串","category":"$categoryInstruction","subcategory":"細分類（2-6字；看不出就空字串）","eventTime":"yyyy-MM-dd HH:mm（只限明確寫出嘅預約／活動／會議日期時間；優惠期、推廣活動、航班日期不算；冇明確日期時間就空字串，絕對不准用今日日期充數）","tags":["2-4個日後搵返用嘅關鍵字（品牌、型號、產品、地點、活動、店名）；不要分類名稱或「優惠」「價格」「比較」這類泛詞；沒有就空陣列"],"actionItems":["只放用戶本人要跟進嘅動作（例：「12月6日前用優惠碼買甜筒」「期限前付款」「回覆訊息」）；淨係日期加名詞不算；follow／DM／留言這類宣傳句不算；通常係空，冇就空陣列"],"entities":{"dates":[],"amounts":[],"places":[],"people":[],"phones":[],"codes":[]}}
+        摘要＝一眼睇返重點；entities＝之後㩒嚟用（複製代碼、打電話、去地點、跟進日期、記金額）；actionItems＝用戶自己要做嘅嘢。唔符合用途唔好硬塞。
+        鐵律：只寫圖片明確有嘅嘢；actionItems 同每個 entities 陣列多數係空，冇就留 []，唔准估、唔准推斷、唔准用常識補完，寧缺勿濫。
+        dates 只放有跟進意義、有數字嘅日期（活動／到期／截止／優惠完結日）；有範圍只放完結／截止嗰個，唔放開始日；貼文／發佈日期、「聽日」「下星期」等相對詞唔放。
+        amounts 只放重點金額（優惠價、賬單、要俾嘅錢），要有貨幣符號（HK$100、$50、80蚊）；關係照原文（「滿HK$180減HK$30」唔可以寫成「減至HK$30」），摘要標題都唔准改。
+        places 只放實體地址／分店／場地名；品牌、網站、App 名（iHerB、Threads、7-11）、城市、國家、航線起訖地（香港、首爾）唔算。people 只放明確人名（帳號名、品牌名、縮寫如 BF 唔算）；phones 只放明確電話號碼。摘要提到某店／平台唔等於 places 有嘢。
+        codes 只放明確標示為代碼嘅字串（附近有「碼」「編號」「code」「coupon」「promo」），逐字照抄，唔改寫、唔合併、唔漏；「訂單號碼」「訂單編號」「取餐號」「取餐碼」「取件碼」「取件號」旁邊嘅號碼都要放入並保留 #（「訂單號碼：#803」→ ["#803"]），但純追蹤／付款用、冇取餐／取件指示嘅長訂單編號唔好放。
+        自我檢查：entities 每個值都要係原文真係出現過嘅字，唔係就刪；摘要同標題每個數字同名詞都要同原文一致，唔肯定就唔寫。
+        範例（只學格式，唔好抄內容）：「ABC茶餐廳平日午市套餐HK$48，憑碼 LUNCH10 再減HK$10，優惠至12月20日，地址：旺角彌敦道100號」→ {"title":"ABC茶餐廳午市套餐HK$48","summary":"• ABC茶餐廳平日午市套餐HK$48，用LUNCH10再減HK$10\n• 優惠至12月20日","category":"餐飲","subcategory":"茶餐廳","eventTime":"","tags":["ABC茶餐廳","午市套餐"],"actionItems":["12月20日前用LUNCH10吃午市套餐"],"entities":{"dates":["12月20日"],"amounts":["HK$48","HK$10"],"places":["旺角彌敦道100號"],"people":[],"phones":[],"codes":["LUNCH10"]}}
+        ${if (ocrText.isNotBlank()) "OCR 辨認文字（專有名詞、數字、代碼以這裡的字為準）：\n" + ocrText.take(1500) else ""}
         """.trimIndent()
     }
 
@@ -265,19 +184,16 @@ object NanoAnalyzer {
         }
         val today = java.text.SimpleDateFormat("yyyy-MM-dd（EEEE）", java.util.Locale.CHINESE).format(java.util.Date())
         return """
-        你係一個個人記憶整理助手。今日係 $today。用戶啱啱用手機擷取咗一個畫面，來源 App 係「$sourceLabel」。
-        請分析以下擷取文字，用繁體中文回覆，只輸出一個 JSON 物件，唔好加任何解釋或 markdown：
-        {"title":"一句短標題（20字內，要寫明主題和關鍵品牌／店名，例如「11月30日優惠：7-11咖啡買一送一」；不要用「內容整理」「貼文整理」「資訊整理」這類空泛字眼）","summary":"用 • 逐點列出對用戶日後有用的重點，每點一行，以「• 」開頭直接寫內容（不要加「標籤：」之類前綴；summary 是一個字串、用換行分隔，不要用 JSON 陣列）；每點要寫明哪間店／哪個品牌做什麼事（例如哪間店什麼優惠、到什麼時候），有換領期／完結日／截止日的要寫上，不要只寫日期或者分類名稱；最多4點；第一點要一句講完整件事（哪個／哪間＋做什麼＋最重要的數字或期限），之後的點才補充細節；只列圖片/文字明確寫出的事實；數字、金額、日期、代碼必須逐字照抄，看不清的寧可不寫也不准猜測；不要抄推廣口號（例如 follow、DM、留言、推廣網站這類要求人做的宣傳句不算重點）；不要重複標題已經講過的內容；不要用「內容包含」這類說法逐句引用原文，要用自己的字概括整件事；專有名詞（產品名、食物名、品牌名、人名）必須逐字照抄原文，不准改寫、不准猜測近似字；沒有值得記的重點就留空字串","category":"$categoryInstruction","subcategory":"細分類（2-6字；看不出就空字串）","eventTime":"yyyy-MM-dd HH:mm（只限文字明確寫出的預約／活動／會議日期時間；優惠期、推廣活動、航班日期不算；沒有明確日期時間就空字串，絕對不准用今日日期充數）","tags":["2-4個用戶日後會用來搜尋的關鍵字（品牌、型號、產品名、地點名、活動名、店名）；不要用分類名稱，不要用「優惠」「價格」「比較」這類泛詞；沒有就空陣列"],"actionItems":["只放用戶本人要跟進的事項，每項要是一個用戶要做的動作（例如「12月6日前用優惠碼買甜筒」「期限前付款」「回覆訊息」）；只是日期加名詞不算跟進事項；貼文叫讀者 follow／DM／留言這類宣傳句不算跟進事項；沒有就空陣列"],"entities":{"dates":[],"amounts":[],"places":[],"people":[],"phones":[],"codes":[]}}
-        諗下用戶之後會點用呢則記憶：摘要係俾佢一眼睇返重點；提取資訊（entities）係俾佢之後㩒嚟用嘅嘢（複製代碼、打電話、去地點、跟進日期、記住重點金額）；跟進事項係佢自己要做嘅嘢。唔符合呢啲用途嘅內容唔好硬塞入去，冇就留空。
-        entities 鐵律：dates／amounts／places／people／phones／codes 只可以放上面「擷取文字」裡面明確寫出嚟嘅項目；文字冇明確寫到就一定要留空陣列 []，絕對唔准估、唔准推斷、唔准用常識補完，寧缺勿濫。
-        dates 只放對用戶有跟進意義嘅日期（活動日、到期日、截止日、優惠完結日），要有數字（例如 11月19日、2026-11-19）；有日期範圍就只放完結／截止嗰個，唔好放開始日；貼文日期、發佈日期唔算，唔好放；「聽日」「今日」「下星期」呢類相對詞唔好放。冇跟進意義嘅日期 → dates 留空。
-        amounts 只放係內容重點嘅價格（例如優惠價、賬單金額、要俾嘅錢），要有貨幣符號（例如 HK$100、$50、80蚊）；唔好見到金額就放，冇重點金額 → amounts 留空。
-        places 只放實體地址、店舖分店或場地名；品牌名、網站名、App 名（例如 iHerB、Threads、7-11呢類連鎖品牌名本身）唔算 places；城市名、國家名、航線起訖地（例如香港、首爾）唔算 places。冇寫具體實體地點 → places 留空。
-        people 只放明確寫出嘅人名；帳號名、品牌名、英文縮寫（例如 BF）唔算 people。phones 只放明確寫出嘅電話號碼。摘要提到某店／平台都唔等於 places 有嘢，一切以擷取文字本身為準。
-        codes 只放擷取文字明確標示為代碼嘅字串（附近有「碼」「編號」「code」「coupon」「promo」等字眼），逐個照原文照抄，唔好改寫、唔好合併、唔好漏；冇明確標示就留空陣列。
-        另外，如果號碼旁邊明確寫住「訂單號碼」「訂單編號」「取餐號」「取餐碼」「取件碼」「取件號」，都要放入 codes，逐字照抄並保留原有嘅 # 號（例如「訂單號碼：#803」→ codes:["#803"]）；但純粹用嚟追蹤／付款、冇取餐／取件指示嘅長訂單編號（例如十幾位英數訂單號）就唔好放。
-        輸出前自我檢查：entities 入面每個值都必須係原文真係出現過嘅字；唔係原文出現過嘅就刪走。摘要同標題入面每個數字同每個名詞都要同原文一致；唔肯定就唔好寫。寧可留空都唔好作。
-        範例（只學格式同判斷，唔好抄入面嘅內容）：內容「ABC茶餐廳週一至五午市套餐HK$48，憑碼 LUNCH10 再減HK$10，優惠至12月20日，地址：旺角彌敦道100號」→ 輸出 {"title":"ABC茶餐廳午市套餐HK$48","summary":"• ABC茶餐廳平日午市套餐HK$48，使用代碼LUNCH10再減HK$10\n• 優惠至12月20日","category":"餐飲","subcategory":"茶餐廳","eventTime":"","tags":["ABC茶餐廳","午市套餐"],"actionItems":["12月20日前用LUNCH10吃午市套餐"],"entities":{"dates":["12月20日"],"amounts":["HK$48","HK$10"],"places":["旺角彌敦道100號"],"people":[],"phones":[],"codes":["LUNCH10"]}}
+        你係一個個人記憶整理助手。今日係 $today。用戶啱啱擷取咗一個畫面，來源 App 係「$sourceLabel」。請分析以下擷取文字，用繁體中文回覆，只輸出一個 JSON 物件，唔好加解釋或 markdown：
+        {"title":"20字內標題，寫明主題＋關鍵品牌／店名（例：「11月30日優惠：7-11咖啡買一送一」）；不要用「內容整理」「貼文整理」「資訊整理」這類空泛字眼","summary":"• 逐點列重點，每點一行、直接寫內容不要前綴；summary 是一個字串用換行分隔，不要 JSON 陣列；寫明邊間店／品牌做咩（什麼優惠、到幾時），有換領期／完結日／截止日要寫；最多4點，第一點一句講完整件事（邊個／邊間＋做咩＋最重要數字或期限）；只寫文字明確寫出嘅事實，數字、金額、日期、代碼逐字照抄，看不清寧可不寫；不要抄 follow／DM／留言／推廣網站等宣傳句；不要重複標題、不要逐句引用原文，要自己概括；專有名詞（產品、食物、品牌、人名）逐字照抄，不准改寫或猜近似字；冇值得記嘅重點就留空字串","category":"$categoryInstruction","subcategory":"細分類（2-6字；看不出就空字串）","eventTime":"yyyy-MM-dd HH:mm（只限明確寫出嘅預約／活動／會議日期時間；優惠期、推廣活動、航班日期不算；冇明確日期時間就空字串，絕對不准用今日日期充數）","tags":["2-4個日後搵返用嘅關鍵字（品牌、型號、產品、地點、活動、店名）；不要分類名稱或「優惠」「價格」「比較」這類泛詞；沒有就空陣列"],"actionItems":["只放用戶本人要跟進嘅動作（例：「12月6日前用優惠碼買甜筒」「期限前付款」「回覆訊息」）；淨係日期加名詞不算；follow／DM／留言這類宣傳句不算；通常係空，冇就空陣列"],"entities":{"dates":[],"amounts":[],"places":[],"people":[],"phones":[],"codes":[]}}
+        摘要＝一眼睇返重點；entities＝之後㩒嚟用（複製代碼、打電話、去地點、跟進日期、記金額）；actionItems＝用戶自己要做嘅嘢。唔符合用途唔好硬塞。
+        鐵律：只寫擷取文字明確有嘅嘢；actionItems 同每個 entities 陣列多數係空，冇就留 []，唔准估、唔准推斷、唔准用常識補完，寧缺勿濫。
+        dates 只放有跟進意義、有數字嘅日期（活動／到期／截止／優惠完結日）；有範圍只放完結／截止嗰個，唔放開始日；貼文／發佈日期、「聽日」「下星期」等相對詞唔放。
+        amounts 只放重點金額（優惠價、賬單、要俾嘅錢），要有貨幣符號（HK$100、$50、80蚊）；關係照原文（「滿HK$180減HK$30」唔可以寫成「減至HK$30」），摘要標題都唔准改。
+        places 只放實體地址／分店／場地名；品牌、網站、App 名（iHerB、Threads、7-11）、城市、國家、航線起訖地（香港、首爾）唔算。people 只放明確人名（帳號名、品牌名、縮寫如 BF 唔算）；phones 只放明確電話號碼。摘要提到某店／平台唔等於 places 有嘢。
+        codes 只放明確標示為代碼嘅字串（附近有「碼」「編號」「code」「coupon」「promo」），逐字照抄，唔改寫、唔合併、唔漏；「訂單號碼」「訂單編號」「取餐號」「取餐碼」「取件碼」「取件號」旁邊嘅號碼都要放入並保留 #（「訂單號碼：#803」→ ["#803"]），但純追蹤／付款用、冇取餐／取件指示嘅長訂單編號唔好放。
+        自我檢查：entities 每個值都要係原文真係出現過嘅字，唔係就刪；摘要同標題每個數字同名詞都要同原文一致，唔肯定就唔寫。
+        範例（只學格式，唔好抄內容）：「ABC茶餐廳平日午市套餐HK$48，憑碼 LUNCH10 再減HK$10，優惠至12月20日，地址：旺角彌敦道100號」→ {"title":"ABC茶餐廳午市套餐HK$48","summary":"• ABC茶餐廳平日午市套餐HK$48，用LUNCH10再減HK$10\n• 優惠至12月20日","category":"餐飲","subcategory":"茶餐廳","eventTime":"","tags":["ABC茶餐廳","午市套餐"],"actionItems":["12月20日前用LUNCH10吃午市套餐"],"entities":{"dates":["12月20日"],"amounts":["HK$48","HK$10"],"places":["旺角彌敦道100號"],"people":[],"phones":[],"codes":["LUNCH10"]}}
         擷取文字：
         $text
         """.trimIndent()
