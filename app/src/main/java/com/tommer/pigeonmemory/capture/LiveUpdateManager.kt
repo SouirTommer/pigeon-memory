@@ -74,8 +74,8 @@ object LiveUpdateManager {
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .setContentTitle("已擷取畫面")
             .setContentText(
-                if (sourceLabel.isNotBlank()) "$sourceLabel · 撳「分析」加入記憶倉"
-                else "撳「分析」加入記憶倉"
+                if (sourceLabel.isNotBlank()) "$sourceLabel · 點按「分析」加入記憶倉"
+                else "點按「分析」加入記憶倉"
             )
             .setContentIntent(analyzePi)
             .setDeleteIntent(discardPi)
@@ -112,7 +112,7 @@ object LiveUpdateManager {
 
     /** 分析完成：獨立 ongoing 通知（冇進度條）顯示已存入，撳「查看」入詳情頁；3 秒後自動收起。 */
     fun showDone(context: Context, itemId: Long, category: String) {
-        post(context, itemId, title = "已存入鴿子記憶倉", text = if (category == "待分類") "開 App 自動 AI 分析" else "分類：$category", progress = 100,
+        post(context, itemId, title = "已存入鴿子記憶倉", text = if (category == "待分類") "開啟 App 自動 AI 分析" else "分類：$category", progress = 100,
             shortText = "已存入", ongoing = true, openDetail = true,
             notifId = NOTIF_ID_DONE, styled = false, timeoutMillis = 3_000)
         // 收起分析中（3000）通知，避免兩張卡同時存在
@@ -197,8 +197,8 @@ object LiveUpdateManager {
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .setContentTitle("$kindLabel $code")
             .setContentText(
-                if (sourceLabel.isNotBlank()) "$sourceLabel · 撳「已取餐」收起"
-                else "撳「已取餐」收起"
+                if (sourceLabel.isNotBlank()) "$sourceLabel · 按「已取餐」收起"
+                else "按「已取餐」收起"
             )
             .setContentIntent(openPi)
             .setDeleteIntent(donePi)

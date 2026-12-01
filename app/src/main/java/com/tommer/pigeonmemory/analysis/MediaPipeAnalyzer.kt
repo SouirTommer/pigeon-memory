@@ -44,7 +44,7 @@ object MediaPipeAnalyzer {
     private const val MAX_NUM_TOKENS = 6144
     private const val MAX_IMAGE_PIXELS = 800_000L
 
-    private const val SYSTEM_INSTRUCTION = "你係一個個人記憶整理助手，只輸出 JSON，唔好加任何解釋。"
+    private const val SYSTEM_INSTRUCTION = "你是一個個人記憶整理助手，只輸出 JSON，不要加任何解釋。"
 
     sealed interface DownloadState {
         object Idle : DownloadState
@@ -219,7 +219,7 @@ object MediaPipeAnalyzer {
             Log.d(TAG, "Engine init: ${if (useGpu) "GPU" else "CPU"} backend")
             createEngine(modelPath, cacheDir, if (useGpu) Backend.GPU() else Backend.CPU())
         } catch (e: Exception) {
-            Log.w(TAG, "主 backend 初始化失敗，改用另一邊", e)
+            Log.w(TAG, "主 backend 初始化失敗，改用另一個", e)
             createEngine(modelPath, cacheDir, if (useGpu) Backend.CPU() else Backend.GPU())
         }
         Log.d(TAG, "Engine init done")

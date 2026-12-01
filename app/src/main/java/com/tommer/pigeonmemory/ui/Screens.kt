@@ -213,7 +213,7 @@ fun HomeScreen(
                 (context as? android.app.Activity)?.finish()
             else -> {
                 lastBackAt = System.currentTimeMillis()
-                Toast.makeText(context, "再撳一次返回退出", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "再按一次返回鍵退出", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -360,7 +360,7 @@ fun HomeScreen(
                         FilterChip(
                             selected = selected,
                             onClick = { vm.subcategory.value = s },
-                            label = { Text(if (s == "全部") "全部細分類" else s) },
+                            label = { Text(if (s == "全部") "全部子分類" else s) },
                             leadingIcon = if (selected) {
                                 { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
                             } else null,
@@ -475,13 +475,13 @@ fun HomeScreen(
                         Spacer(Modifier.height(16.dp))
                         val filtering = query.isNotBlank() || category != "全部" || subcategory != "全部" || appFilter != "全部"
                         Text(
-                            if (filtering) "搵唔到符合嘅記憶" else "未有記憶",
+                            if (filtering) "找不到符合的記憶" else "尚無記憶",
                             style = MaterialTheme.typography.titleMedium
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            if (filtering) "試下改搜尋字眼，或者清除篩選。"
-                            else "截圖（例如用實體鍵），或者開快捷磚擷取，就會自動入倉。",
+                            if (filtering) "請嘗試更改搜尋字詞，或清除篩選條件。"
+                            else "截圖（例如使用實體鍵），或開啟快捷磚擷取，即會自動存入記憶倉。",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -605,7 +605,7 @@ private fun MemoryCard(
                     if (item.status != "analyzing" && item.analyzer == "local") {
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "待本機 AI 補分析",
+                            "待本機 AI 補充分析",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.tertiary
                         )
@@ -730,7 +730,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
         if (showDeleteDialog) {
             AlertDialog(
                 onDismissRequest = { showDeleteDialog = false },
-                title = { Text("刪除呢則記憶？") },
+                title = { Text("刪除此則記憶？") },
                 text = { Text("刪除後無法復原。") },
                 confirmButton = {
                     TextButton(onClick = {
@@ -768,7 +768,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                     ) {
                         AsyncImage(
                             model = File(shot),
-                            contentDescription = "截圖，撳嚟睇大圖",
+                            contentDescription = "截圖，點按以查看大圖",
                             contentScale = ContentScale.FillWidth,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -898,7 +898,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                                 FilterChip(
                                     selected = current.subcategory.isBlank(),
                                     onClick = { vm.updateSubcategory(current, "") },
-                                    label = { Text("無細分類") },
+                                    label = { Text("無子分類") },
                                     leadingIcon = if (current.subcategory.isBlank()) {
                                         { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
                                     } else null
@@ -1320,19 +1320,19 @@ fun SettingsScreen(onBack: () -> Unit) {
                     SettingsRow(
                         icon = Icons.Filled.PhotoLibrary,
                         title = "允許讀取相片",
-                        supporting = "監聽新截圖需要",
+                        supporting = "監聽新截圖所需",
                         onClick = { photoLauncher.launch(Manifest.permission.READ_MEDIA_IMAGES) }
                     )
                     SettingsRow(
                         icon = Icons.Filled.Notifications,
                         title = "允許通知",
-                        supporting = "監聽服務需要",
+                        supporting = "監聽服務所需",
                         onClick = { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
                     )
                     SettingsRow(
                         icon = Icons.Filled.BatteryChargingFull,
-                        title = "電池設為不受限制",
-                        supporting = "避免監聽被系統殺掉",
+                        title = "將電池設為不受限制",
+                        supporting = "避免監聽服務被系統終止",
                         onClick = {
                             val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
                                 data = Uri.parse("package:${context.packageName}")
@@ -1360,7 +1360,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     ListItem(
                         headlineContent = { Text("截圖監聽") },
-                        supportingContent = { Text("有新截圖就自動入倉（背景觸發，唔使常駐通知），連續兩張截圖開啟記憶倉") },
+                        supportingContent = { Text("有新截圖即自動存入記憶倉（背景觸發，無需常駐通知），連續兩張截圖會開啟記憶倉") },
                         trailingContent = {
                             Switch(checked = watch, onCheckedChange = { v ->
                                 watch = v
@@ -1371,7 +1371,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     )
                     ListItem(
                         headlineContent = { Text("本地模型 GPU 加速") },
-                        supportingContent = { Text("開：分析快啲，但期間手機可能 lag；關（預設）：用 CPU，慢啲但唔影響操作") },
+                        supportingContent = { Text("開：分析速度較快，但期間手機可能出現延遲；關（預設）：使用 CPU，速度較慢但不影響操作") },
                         trailingContent = {
                             Switch(checked = localModelUseGpu, onCheckedChange = { v ->
                                 localModelUseGpu = v
@@ -1433,9 +1433,9 @@ fun SettingsScreen(onBack: () -> Unit) {
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                GuideStep(1, "如果部機有實體截圖鍵，將佢設為「截圖」；截圖會自動入倉。")
-                                GuideStep(2, "允許讀取相片（監聽新截圖需要），連續影兩張截圖開啟記憶倉。")
-                                GuideStep(3, "快捷磚或 App 內擷取時，系統會即時彈出授權，擷取完即刻結束共享。")
+                                GuideStep(1, "如裝置設有實體截圖鍵，請將其設為「截圖」；截圖便會自動存入記憶倉。")
+                                GuideStep(2, "允許讀取相片（監聽新截圖所需），連續拍攝兩張截圖即會開啟記憶倉。")
+                                GuideStep(3, "使用快捷磚或於 App 內擷取時，系統會即時彈出授權提示，擷取完成後即結束共享。")
                             }
                         }
                     }
@@ -1451,7 +1451,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     LaunchedEffect(Unit) {
                         nanoCode = NanoAnalyzer.status()
                         nanoStatus = when (nanoCode) {
-                            FeatureStatus.AVAILABLE -> "可用：截圖會即時喺本機分析分類"
+                            FeatureStatus.AVAILABLE -> "可用：截圖會即時於本機分析分類"
                             FeatureStatus.DOWNLOADABLE -> "支援但未下載模型"
                             FeatureStatus.DOWNLOADING -> "模型下載中"
                             else -> "不可用：會自動改用本地規則"
@@ -1477,14 +1477,14 @@ fun SettingsScreen(onBack: () -> Unit) {
                                                     nanoStatus = "下載中（已下載 ${st.totalBytesDownloaded / 1048576} MB）"
                                                 }
                                                 is DownloadStatus.DownloadCompleted -> nanoStatus = "下載完成，檢查中…"
-                                                is DownloadStatus.DownloadFailed -> nanoStatus = "下載失敗，請再試"
+                                                is DownloadStatus.DownloadFailed -> nanoStatus = "下載失敗，請重試"
                                                 else -> { /* DownloadStarted */ }
                                             }
                                         }
                                         nanoCode = NanoAnalyzer.status()
                                         nanoStatus = if (nanoCode == FeatureStatus.AVAILABLE) {
-                                            "可用：截圖會即時喺本機分析分類"
-                                        } else "下載未完成，請再試"
+                                            "可用：截圖會即時於本機分析分類"
+                                        } else "下載未完成，請重試"
                                     } catch (e: Exception) {
                                         nanoStatus = "下載失敗：${e.message}"
                                     }
@@ -1508,14 +1508,14 @@ fun SettingsScreen(onBack: () -> Unit) {
                         is MediaPipeAnalyzer.DownloadState.Downloading ->
                             "下載中 ${st.percent}%（${st.downloadedMb}/${st.totalMb} MB）"
                         is MediaPipeAnalyzer.DownloadState.Error -> "下載失敗：${st.message}"
-                        else -> if (mpReady) "已就緒（Gemma 4 E2B，可直接讀截圖）"
+                        else -> if (mpReady) "已就緒（Gemma 4 E2B，可直接讀取截圖）"
                                 else if (MediaPipeAnalyzer.modelSizeMb(context) > 0) "模型檔案不完整（${MediaPipeAnalyzer.modelSizeMb(context)} MB），請刪除後重新下載"
-                                else "未下載（約 2.6GB，下載後背景分析唔使等開 App）"
+                                else "未下載（約 2.6GB，下載後背景分析無需等待開啟 App）"
                     }
                     ListItem(
                         leadingContent = { TonalIcon(Icons.Filled.AutoAwesome) },
                         headlineContent = { Text("自動（推薦）") },
-                        supportingContent = { Text("擷取時用本地模型即時分析；開 App 時本機 AI 再升級結果") },
+                        supportingContent = { Text("擷取時使用本地模型即時分析；開啟 App 時再由本機 AI 提升結果") },
                         trailingContent = {
                             RadioButton(
                                 selected = analyzerEngine == "auto",
@@ -1526,7 +1526,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     ListItem(
                         leadingContent = { TonalIcon(Icons.Filled.AutoAwesome) },
                         headlineContent = { Text("只用本機 AI") },
-                        supportingContent = { Text("擷取時只出基本資料，開 App 先用本機 AI 完整分析") },
+                        supportingContent = { Text("擷取時僅輸出基本資料，開啟 App 後才由本機 AI 完整分析") },
                         trailingContent = {
                             RadioButton(
                                 selected = analyzerEngine == "nano",
@@ -1537,7 +1537,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     ListItem(
                         leadingContent = { TonalIcon(Icons.Filled.AutoAwesome) },
                         headlineContent = { Text("只用本地模型（Gemma 4）") },
-                        supportingContent = { Text("完全離線、可背景分析；質素一般過本機 AI") },
+                        supportingContent = { Text("完全離線、可背景分析；質素一般遜於本機 AI") },
                         trailingContent = {
                             RadioButton(
                                 selected = analyzerEngine == "mediapipe",
@@ -1581,11 +1581,11 @@ fun SettingsScreen(onBack: () -> Unit) {
                 SettingsSection("私隱") {
                     ListItem(
                         leadingContent = { TonalIcon(Icons.Filled.Lock) },
-                        headlineContent = { Text("資料只留喺部機") },
+                        headlineContent = { Text("資料只留在本機") },
                         supportingContent = {
                             Text(
-                                "所有截圖只存喺你部機，分析由本機 AI 做，圖片唔會離開部機。" +
-                                    "如果系統有內置記憶功能，可以喺應用程式管理停用，避免重複擷取。"
+                                "所有截圖只儲存於你的裝置，分析由本機 AI 進行，圖片不會離開裝置。" +
+                                    "如系統設有內置記憶功能，可於應用程式管理停用，避免重複擷取。"
                             )
                         }
                     )

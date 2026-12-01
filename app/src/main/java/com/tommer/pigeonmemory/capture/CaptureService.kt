@@ -136,8 +136,8 @@ class CaptureService : Service() {
             PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("鴿子記憶倉監聽緊截圖")
-            .setContentText("新截圖自動入倉，連續兩張開啟記憶倉")
+            .setContentTitle("鴿子記憶倉正在監聽截圖")
+            .setContentText("新截圖自動存入記憶倉，連續兩張開啟記憶倉")
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .setContentIntent(openIntent)
             .setOngoing(true)

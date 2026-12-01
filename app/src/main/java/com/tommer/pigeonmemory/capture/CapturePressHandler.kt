@@ -25,11 +25,11 @@ object CapturePressHandler {
                     )
                     CaptureCoordinator.captureNow(context.applicationContext, bitmap, "", pkg)
                 } else {
-                    toast(context, "擷取失敗：未有畫面幀，請再試一次")
+                    toast(context, "擷取失敗：沒有畫面幀，請再試一次")
                 }
             }
         } else {
-            toast(context, "請先喺鴿子記憶倉授權螢幕擷取")
+            toast(context, "請先在鴿子記憶倉授權螢幕擷取")
             val intent = Intent(context, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 action = "com.tommer.pigeonmemory.CAPTURE"
