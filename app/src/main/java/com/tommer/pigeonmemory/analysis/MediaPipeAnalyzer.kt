@@ -27,16 +27,17 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
- * 本地多模態 LLM 分析器（LiteRT-LM + Gemma 4 E4B）。
+ * 本地多模態 LLM 分析器（LiteRT-LM + Gemma 4 E2B）。
  * 可以直接讀截圖（vision），完全離線、可背景執行。
  */
 object MediaPipeAnalyzer {
 
     const val MODEL_URL =
-        "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it.litertlm"
+        "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm"
 
-    private const val MODEL_FILE_NAME = "gemma-4-E4B-it.litertlm"
-    private const val MODEL_SIZE_BYTES = 3_659_530_240L
+    private const val MODEL_FILE_NAME = "gemma-4-E2B-it.litertlm"
+    private const val MIN_MODEL_SIZE_BYTES = 2_400_000_000L
+    private const val OLD_E4B_FILE_NAME = "gemma-4-E4B-it.litertlm"
     private const val OLD_MODEL_FILE_NAME = "qwen2.5-1.5b-instruct-q8.task"
     private const val TAG = "MediaPipeAnalyzer"
     private const val MAX_NUM_TOKENS = 6144
@@ -65,7 +66,7 @@ object MediaPipeAnalyzer {
 
     fun isReady(context: Context): Boolean {
         val f = modelFile(context)
-        return f.exists() && f.length() == MODEL_SIZE_BYTES
+        return f.exists() && f.length() > MIN_MODEL_SIZE_BYTES
     }
 
     fun modelSizeMb(context: Context): Long {
@@ -120,8 +121,9 @@ object MediaPipeAnalyzer {
                 }
             }
 
-            if (tmp.length() != MODEL_SIZE_BYTES) {
-                throw IOException("模型檔案大小不符：${tmp.length()} / $MODEL_SIZE_BYTES")
+            val expected = if (total > 0) total else MIN_MODEL_SIZE_BYTES
+            if (tmp.length() < expected) {
+                throw IOException("模型檔案大小不符：${tmp.length()} / $expected")
             }
             if (target.exists()) target.delete()
             if (!tmp.renameTo(target)) {
@@ -131,6 +133,7 @@ object MediaPipeAnalyzer {
 
             // Clean up the previous (Qwen) model file if it is still around.
             runCatching { oldModelFile(context).let { if (it.exists()) it.delete() } }
+            runCatching { File(File(context.filesDir, "models"), OLD_E4B_FILE_NAME).let { if (it.exists()) it.delete() } }
 
             downloadState.value = DownloadState.Done
             true
@@ -156,6 +159,7 @@ object MediaPipeAnalyzer {
         }
         runCatching { modelFile(context).let { if (it.exists()) it.delete() } }
         runCatching { oldModelFile(context).let { if (it.exists()) it.delete() } }
+        runCatching { File(File(context.filesDir, "models"), OLD_E4B_FILE_NAME).let { if (it.exists()) it.delete() } }
         downloadState.value = DownloadState.Idle
     }
 
