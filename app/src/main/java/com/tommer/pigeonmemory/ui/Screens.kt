@@ -467,6 +467,27 @@ fun HomeScreen(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             ) {
                 item {
+                    val c = "全部"
+                    val selected = category == c
+                    FilterChip(
+                        selected = selected,
+                        onClick = {
+                            vm.category.value = c
+                            vm.subcategory.value = "全部"
+                            vm.pickupOnly.value = false
+                        },
+                        label = { Text(c) },
+                        leadingIcon = if (selected) {
+                            { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                        } else null,
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+                        )
+                    )
+                }
+                item {
                     FilterChip(
                         selected = pickupOnly,
                         onClick = {
@@ -488,7 +509,7 @@ fun HomeScreen(
                         )
                     )
                 }
-                items(listOf("全部", "最愛") + allCategories) { c ->
+                items(listOf("最愛") + allCategories) { c ->
                     val selected = category == c
                     val count = when (c) {
                         "全部" -> allItems.size
