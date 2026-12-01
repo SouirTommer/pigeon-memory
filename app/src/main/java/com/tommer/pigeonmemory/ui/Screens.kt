@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -66,6 +69,8 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -118,9 +123,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -128,6 +135,8 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.AnnotatedString
@@ -219,6 +228,13 @@ fun HomeScreen(
     val haptics = LocalHapticFeedback.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(items.isNotEmpty()) {
+        val prefs = Prefs(context)
+        if (items.isNotEmpty() && !prefs.multiSelectHintShown) {
+            prefs.multiSelectHintShown = true
+            snackbarHostState.showSnackbar("長按記憶可多選")
+        }
+    }
     val photoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -475,10 +491,14 @@ fun HomeScreen(
                 Spacer(Modifier.width(8.dp))
                 val filterApplied = subcategory != "全部" || appFilter != "全部"
                 FilledTonalIconButton(onClick = { showFilterSheet = true }) {
-                    Icon(
-                        Icons.Filled.FilterList,
-                        contentDescription = if (filterApplied) "篩選（已套用）" else "篩選"
-                    )
+                    BadgedBox(
+                        badge = { if (filterApplied) { Badge() } }
+                    ) {
+                        Icon(
+                            Icons.Filled.FilterList,
+                            contentDescription = if (filterApplied) "篩選（已套用）" else "篩選"
+                        )
+                    }
                 }
             }
 
@@ -570,7 +590,7 @@ fun HomeScreen(
                         Spacer(Modifier.height(8.dp))
                         Text(
                             if (filtering) "請嘗試更改搜尋字詞，或清除篩選條件。"
-                            else "截圖（例如使用實體鍵），或開啟快捷磚擷取，即會自動存入記憶倉。",
+                            else "開啟截圖監聽可自動存入新截圖，亦可撳右下角「＋」快速擷取圖片。",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -660,7 +680,11 @@ private fun MemoryCard(
                                 if (selected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
                                 contentDescription = null,
                                 tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .semantics {
+                                        stateDescription = if (selected) "已選取" else "未選取"
+                                    }
                             )
                             Spacer(Modifier.size(8.dp))
                         }
@@ -940,6 +964,17 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item { Spacer(Modifier.height(4.dp)) }
+            if (current.title.isNotBlank()) {
+                item {
+                    Text(
+                        current.title,
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                    )
+                }
+            }
             if (shot != null && File(shot).exists()) {
                 item {
                     var showFullImage by remember { mutableStateOf(false) }
@@ -951,23 +986,56 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                         AsyncImage(
                             model = File(shot),
                             contentDescription = "截圖，點按以查看大圖",
-                            contentScale = ContentScale.FillWidth,
+                            contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(max = 420.dp)
                                 .clip(MaterialTheme.shapes.large)
                                 .clickable { showFullImage = true }
                         )
                     }
                     if (showFullImage) {
                         Dialog(onDismissRequest = { showFullImage = false }) {
-                            AsyncImage(
-                                model = File(shot),
-                                contentDescription = "截圖大圖",
-                                contentScale = ContentScale.Fit,
+                            var scale by remember { mutableStateOf(1f) }
+                            var offsetX by remember { mutableStateOf(0f) }
+                            var offsetY by remember { mutableStateOf(0f) }
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { showFullImage = false }
-                            )
+                                    .pointerInput(Unit) {
+                                        detectTransformGestures { _, pan, zoom, _ ->
+                                            scale = (scale * zoom).coerceIn(1f, 5f)
+                                            if (scale > 1f) {
+                                                offsetX += pan.x
+                                                offsetY += pan.y
+                                            } else {
+                                                offsetX = 0f
+                                                offsetY = 0f
+                                            }
+                                        }
+                                    }
+                            ) {
+                                AsyncImage(
+                                    model = File(shot),
+                                    contentDescription = "截圖大圖",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .graphicsLayer {
+                                            scaleX = scale
+                                            scaleY = scale
+                                            translationX = offsetX
+                                            translationY = offsetY
+                                        }
+                                        .clickable { showFullImage = false }
+                                )
+                                IconButton(
+                                    onClick = { showFullImage = false },
+                                    modifier = Modifier.align(Alignment.TopEnd)
+                                ) {
+                                    Icon(Icons.Filled.Close, contentDescription = "關閉大圖")
+                                }
+                            }
                         }
                     }
                 }
@@ -1089,40 +1157,45 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
             if (codes.isNotEmpty() || otherEntities.isNotEmpty()) {
                 item {
                     SectionCard(title = "提取資訊") {
-                        SelectionContainer {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            // 代碼先行，等寬字體，一撳複製
-                            codes.forEach { code ->
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        code,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontFamily = FontFamily.Monospace,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    IconButton(onClick = {
-                                        clipboard.setText(AnnotatedString(code))
-                                        Toast.makeText(context, "已複製：$code", Toast.LENGTH_SHORT).show()
-                                    }) {
-                                        Icon(
-                                            Icons.Filled.ContentCopy,
-                                            contentDescription = "複製代碼",
-                                            modifier = Modifier.size(18.dp)
-                                        )
+                            SelectionContainer {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    // 代碼先行，等寬字體，一撳複製
+                                    codes.forEach { code ->
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                code,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontFamily = FontFamily.Monospace,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            IconButton(onClick = {
+                                                clipboard.setText(AnnotatedString(code))
+                                                Toast.makeText(context, "已複製：$code", Toast.LENGTH_SHORT).show()
+                                            }) {
+                                                Icon(
+                                                    Icons.Filled.ContentCopy,
+                                                    contentDescription = "複製代碼",
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
                             otherEntities.forEach { (label, values) ->
                                 Row(modifier = Modifier.padding(vertical = 4.dp)) {
-                                    Text(
-                                        label,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(end = 12.dp)
-                                    )
+                                    SelectionContainer {
+                                        Text(
+                                            label,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(end = 12.dp)
+                                        )
+                                    }
                                     if (label == "地點" || label == "電話" || label == "連結") {
                                         Column {
                                             values.forEach { v ->
@@ -1130,26 +1203,31 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                                                     v,
                                                     style = MaterialTheme.typography.bodyMedium,
                                                     color = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.clickable {
-                                                        val intent = when (label) {
-                                                            "地點" -> buildMapsIntent(v)
-                                                            "電話" -> Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + v.filter { it.isDigit() || it == '+' }))
-                                                            else -> Intent(Intent.ACTION_VIEW, Uri.parse(v))
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .minimumInteractiveComponentSize()
+                                                        .clickable {
+                                                            val intent = when (label) {
+                                                                "地點" -> buildMapsIntent(v)
+                                                                "電話" -> Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + v.filter { it.isDigit() || it == '+' }))
+                                                                else -> Intent(Intent.ACTION_VIEW, Uri.parse(v))
+                                                            }
+                                                            context.startActivity(intent)
                                                         }
-                                                        context.startActivity(intent)
-                                                    }
+                                                        .padding(vertical = 8.dp)
                                                 )
                                             }
                                         }
                                     } else {
-                                        Text(
-                                            values.joinToString("、"),
-                                            style = MaterialTheme.typography.bodyMedium
-                                        )
+                                        SelectionContainer {
+                                            Text(
+                                                values.joinToString("、"),
+                                                style = MaterialTheme.typography.bodyMedium
+                                            )
+                                        }
                                     }
                                 }
                             }
-                        }
                         }
                     }
                 }
@@ -1248,13 +1326,9 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
 
             item {
                 SectionCard(title = "附註") {
-                    var noteText by remember(current.id) { mutableStateOf(current.note) }
                     OutlinedTextField(
-                        value = noteText,
-                        onValueChange = {
-                            noteText = it
-                            vm.updateNote(current, it)
-                        },
+                        value = noteText.orEmpty(),
+                        onValueChange = { noteText = it },
                         label = { Text("為該記憶新增附註") },
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -1482,6 +1556,48 @@ private fun saveScreenshotToGallery(context: Context, path: String) {
 
 
 
+/** 以目前輸入的 Key 發出最小請求；不記錄 Key 或請求內容。 */
+private suspend fun testCloudConnection(apiKey: String): String = withContext(Dispatchers.IO) {
+    var connection: java.net.HttpURLConnection? = null
+    try {
+        val conn = java.net.URL(
+            "https://opencode.ai/zen/go/v1/chat/completions"
+        ).openConnection() as java.net.HttpURLConnection
+        connection = conn
+        conn.requestMethod = "POST"
+        conn.connectTimeout = 15_000
+        conn.readTimeout = 20_000
+        conn.doOutput = true
+        conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        conn.setRequestProperty("Accept", "application/json")
+        conn.setRequestProperty("Authorization", "Bearer $apiKey")
+
+        val payload = JSONObject()
+            .put("model", "kimi-k3.1-pro")
+            .put("max_tokens", 16)
+            .put(
+                "messages",
+                org.json.JSONArray().put(
+                    JSONObject()
+                        .put("role", "user")
+                        .put("content", "ping")
+                )
+            )
+            .put("reasoning_effort", "low")
+            .toString()
+        conn.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(payload) }
+
+        val code = conn.responseCode
+        if (code in 200..299) "連線成功" else "失敗：HTTP $code"
+    } catch (e: Exception) {
+        val detail = e.message?.trim()?.takeIf { it.isNotEmpty() }
+            ?: e.javaClass.simpleName
+        "失敗：$detail"
+    } finally {
+        connection?.disconnect()
+    }
+}
+
 private fun isPermissionGranted(context: Context, permission: String): Boolean =
     androidx.core.content.ContextCompat.checkSelfPermission(context, permission) ==
         android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -1500,12 +1616,15 @@ fun SettingsScreen(onBack: () -> Unit, onOpenOnboarding: () -> Unit = {}) {
     var localModelUseGpu by remember { mutableStateOf(prefs.localModelUseGpu) }
     var cloudEnabled by remember { mutableStateOf(prefs.cloudEnabled) }
     var cloudKey by remember { mutableStateOf(prefs.cloudKey) }
+    var cloudTesting by remember { mutableStateOf(false) }
+    var cloudTestResult by remember { mutableStateOf<String?>(null) }
     var pickupNotification by remember { mutableStateOf(prefs.pickupNotificationEnabled) }
     var autoAnalyze by remember { mutableStateOf(prefs.autoAnalyze) }
     var captureDelayMs by remember { mutableStateOf(prefs.captureDelayMs) }
     var autoDeleteOnPickup by remember { mutableStateOf(prefs.autoDeleteOnPickup) }
     var showGuide by remember { mutableStateOf(false) }
     var showAnalysisLog by remember { mutableStateOf(false) }
+    val settingsScope = rememberCoroutineScope()
     val guideRotation by animateFloatAsState(
         targetValue = if (showGuide) 180f else 0f,
         label = "guideRotation"
@@ -1654,73 +1773,85 @@ fun SettingsScreen(onBack: () -> Unit, onOpenOnboarding: () -> Unit = {}) {
                         headlineContent = { Text("截圖監聽") },
                         supportingContent = { Text("有新截圖即自動存入記憶倉（背景觸發，無需常駐通知），連續兩張截圖會開啟記憶倉") },
                         trailingContent = {
-                            Switch(checked = watch, onCheckedChange = { v ->
-                                watch = v
-                                prefs.screenshotWatch = v
-                                if (v) ScreenshotJobService.schedule(context) else ScreenshotJobService.cancel(context)
-                            })
+                            Switch(checked = watch, onCheckedChange = null)
+                        },
+                        modifier = Modifier.clickable {
+                            val v = !watch
+                            watch = v
+                            prefs.screenshotWatch = v
+                            if (v) ScreenshotJobService.schedule(context) else ScreenshotJobService.cancel(context)
                         }
                     )
                     ListItem(
                         headlineContent = { Text("擷取後自動分析") },
                         supportingContent = { Text("新截圖唔使撳分析，直接背景分析入倉；一鍵閃記擷取一律自動分析") },
                         trailingContent = {
-                            Switch(checked = autoAnalyze, onCheckedChange = { v ->
-                                autoAnalyze = v
-                                prefs.autoAnalyze = v
-                            })
+                            Switch(checked = autoAnalyze, onCheckedChange = null)
+                        },
+                        modifier = Modifier.clickable {
+                            val v = !autoAnalyze
+                            autoAnalyze = v
+                            prefs.autoAnalyze = v
                         }
                     )
                     ListItem(
                         headlineContent = { Text("取餐號常駐通知") },
                         supportingContent = { Text("偵測到取餐號／取件碼時，以常駐通知顯示號碼") },
                         trailingContent = {
-                            Switch(checked = pickupNotification, onCheckedChange = { v ->
-                                pickupNotification = v
-                                prefs.pickupNotificationEnabled = v
-                            })
+                            Switch(checked = pickupNotification, onCheckedChange = null)
+                        },
+                        modifier = Modifier.clickable {
+                            val v = !pickupNotification
+                            pickupNotification = v
+                            prefs.pickupNotificationEnabled = v
                         }
                     )
                     ListItem(
                         headlineContent = { Text("已取餐後自動刪除") },
                         supportingContent = { Text("撳「已取餐」後自動刪除該則記憶") },
                         trailingContent = {
-                            Switch(checked = autoDeleteOnPickup, onCheckedChange = { v ->
-                                autoDeleteOnPickup = v
-                                prefs.autoDeleteOnPickup = v
-                            })
+                            Switch(checked = autoDeleteOnPickup, onCheckedChange = null)
+                        },
+                        modifier = Modifier.clickable {
+                            val v = !autoDeleteOnPickup
+                            autoDeleteOnPickup = v
+                            prefs.autoDeleteOnPickup = v
                         }
                     )
                     ListItem(
                         headlineContent = { Text("本地模型 GPU 加速") },
                         supportingContent = { Text("開：分析速度較快，但期間手機可能出現延遲；關（預設）：使用 CPU，速度較慢但不影響操作") },
                         trailingContent = {
-                            Switch(checked = localModelUseGpu, onCheckedChange = { v ->
-                                localModelUseGpu = v
-                                prefs.localModelUseGpu = v
-                            })
+                            Switch(checked = localModelUseGpu, onCheckedChange = null)
+                        },
+                        modifier = Modifier.clickable {
+                            val v = !localModelUseGpu
+                            localModelUseGpu = v
+                            prefs.localModelUseGpu = v
                         }
                     )
                     ListItem(
                         headlineContent = { Text("分析後移除圖庫原圖") },
                         supportingContent = { Text("分析完成後刪除圖庫原截圖，App 內副本會保留") },
                         trailingContent = {
-                            Switch(checked = removeOriginal, onCheckedChange = { v ->
-                                removeOriginal = v
-                                prefs.removeOriginalAfterAnalyze = v
-                                if (v && android.os.Build.VERSION.SDK_INT >= 31 &&
-                                    !android.provider.MediaStore.canManageMedia(context)
-                                ) {
-                                    try {
-                                        context.startActivity(
-                                            Intent(
-                                                Settings.ACTION_REQUEST_MANAGE_MEDIA,
-                                                Uri.parse("package:" + context.packageName)
-                                            )
+                            Switch(checked = removeOriginal, onCheckedChange = null)
+                        },
+                        modifier = Modifier.clickable {
+                            val v = !removeOriginal
+                            removeOriginal = v
+                            prefs.removeOriginalAfterAnalyze = v
+                            if (v && android.os.Build.VERSION.SDK_INT >= 31 &&
+                                !android.provider.MediaStore.canManageMedia(context)
+                            ) {
+                                try {
+                                    context.startActivity(
+                                        Intent(
+                                            Settings.ACTION_REQUEST_MANAGE_MEDIA,
+                                            Uri.parse("package:" + context.packageName)
                                         )
-                                    } catch (e: Exception) { }
-                                }
-                            })
+                                    )
+                                } catch (e: Exception) { }
+                            }
                         }
                     )
                 }
@@ -1733,33 +1864,70 @@ fun SettingsScreen(onBack: () -> Unit, onOpenOnboarding: () -> Unit = {}) {
                         leadingContent = { TonalIcon(Icons.Filled.AutoAwesome) },
                         headlineContent = { Text("雲端 AI 分析（OpenCode Go）") },
                         trailingContent = {
-                            Switch(checked = cloudEnabled, onCheckedChange = { v ->
-                                cloudEnabled = v
-                                prefs.cloudEnabled = v
-                            })
+                            Switch(checked = cloudEnabled, onCheckedChange = null)
+                        },
+                        modifier = Modifier.clickable {
+                            val v = !cloudEnabled
+                            cloudEnabled = v
+                            prefs.cloudEnabled = v
+                            if (!v) cloudTestResult = null
                         }
                     )
-                    OutlinedTextField(
-                        value = cloudKey,
-                        onValueChange = {
-                            cloudKey = it
-                            prefs.cloudKey = it
-                        },
-                        label = { Text("OpenCode Go API Key") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp)
-                    )
-                    Text(
-                        "截圖會上傳至 OpenCode Go 分析；Key 只儲存於本機",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(
-                            start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp
+                    if (cloudEnabled) {
+                        OutlinedTextField(
+                            value = cloudKey,
+                            onValueChange = {
+                                cloudKey = it
+                                prefs.cloudKey = it
+                                cloudTestResult = null
+                            },
+                            label = { Text("OpenCode Go API Key") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp)
                         )
-                    )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            FilledTonalButton(
+                                onClick = {
+                                    settingsScope.launch {
+                                        cloudTesting = true
+                                        cloudTestResult = null
+                                        try {
+                                            cloudTestResult = testCloudConnection(cloudKey.trim())
+                                        } finally {
+                                            cloudTesting = false
+                                        }
+                                    }
+                                },
+                                enabled = !cloudTesting && cloudKey.isNotBlank()
+                            ) {
+                                Text(if (cloudTesting) "測試中…" else "測試連線")
+                            }
+                        }
+                        cloudTestResult?.let { result ->
+                            Text(
+                                result,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                            )
+                        }
+                        Text(
+                            "截圖會上傳至 OpenCode Go 分析；Key 只儲存於本機",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(
+                                start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp
+                            )
+                        )
+                    }
                 }
             }
 

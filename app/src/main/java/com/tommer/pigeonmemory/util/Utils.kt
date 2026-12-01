@@ -96,6 +96,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("auto_delete_on_pickup", true)
         set(v) = sp.edit().putBoolean("auto_delete_on_pickup", v).apply()
 
+    /** 是否已顯示長按多選提示；預設未顯示。 */
+    var multiSelectHintShown: Boolean
+        get() = sp.getBoolean("multi_select_hint_shown", false)
+        set(v) = sp.edit().putBoolean("multi_select_hint_shown", v).apply()
+
     /** 是否已完成首次設定引導；預設未完成。 */
     var onboardingDone: Boolean
         get() = sp.getBoolean("onboarding_done", false)

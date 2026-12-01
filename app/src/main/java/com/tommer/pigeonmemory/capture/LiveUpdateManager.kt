@@ -41,7 +41,7 @@ object LiveUpdateManager {
      * 只有撳「取消」先會刪走呢則擷取（只刪 App 內部待分析副本，相簿原圖唔受影響）；
      * 提示唔會自動收起：會一直顯示到用戶撳「分析」或「取消」為止（或者被新擷取覆蓋／24 小時後清理）。
      */
-    fun showPending(context: Context, itemId: Long, sourceLabel: String) {
+    fun showPending(context: Context, itemId: Long, sourceLabel: String, imagePath: String? = null) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(
             NotificationChannel(PENDING_CHANNEL_ID, "待分析提示", NotificationManager.IMPORTANCE_HIGH)
@@ -95,6 +95,23 @@ object LiveUpdateManager {
                 ).build()
             )
         applyLiveUpdateStyle(builder, 0, "待分析")
+        // 解碼失敗就照原樣出通知，唔好阻住「分析／取消」流程。
+        if (!imagePath.isNullOrBlank()) {
+            try {
+                val thumbnail = com.tommer.pigeonmemory.util.decodeBitmapDownsampled(imagePath, 1024)
+                if (thumbnail != null) {
+                    builder.setLargeIcon(thumbnail)
+                    // 有縮圖時以 BigPictureStyle 取代 Live Update 嘅空白進度樣式。
+                    builder.setStyle(
+                        Notification.BigPictureStyle()
+                            .bigPicture(thumbnail)
+                            .setBigContentTitle("已擷取畫面")
+                    )
+                }
+            } catch (e: Exception) {
+                Log.w("LiveUpdate", "Pending thumbnail decode failed", e)
+            }
+        }
         try {
             nm.notify(NOTIF_ID, builder.build())
         } catch (e: Exception) { /* 未授權通知權限就跳過 */ }
@@ -102,7 +119,7 @@ object LiveUpdateManager {
 
     /** 分析進行中：以 Live Update 顯示階段文字同不確定進度（冇百分比）。 */
     fun showProgress(context: Context, itemId: Long, stageText: String, progress: Int, shortText: String) {
-        post(context, itemId, title = stageText, text = "鴿子記憶倉", progress = progress,
+        post(context, itemId, title = stageText, text = "", subText = "鴿子記憶倉", progress = progress,
             shortText = shortText, ongoing = true, indeterminate = true)
     }
 
@@ -193,7 +210,7 @@ object LiveUpdateManager {
         val builder = Notification.Builder(context, PENDING_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .setContentTitle("本機 AI 分析中")
-            .setContentText("鴿子記憶倉")
+            .setSubText("鴿子記憶倉")
             .setContentIntent(openIntent)
             .setOngoing(true)
             .setAutoCancel(false)

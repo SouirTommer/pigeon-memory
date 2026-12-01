@@ -85,7 +85,7 @@ object CaptureCoordinator {
                 if (auto) {
                     AnalysisService.start(context, itemId)
                 } else {
-                    LiveUpdateManager.showPending(context, itemId, label)
+                    LiveUpdateManager.showPending(context, itemId, label, imagePath = shotPath)
                 }
                 vibrate(context)
             } catch (e: Exception) {

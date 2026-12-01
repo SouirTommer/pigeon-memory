@@ -63,6 +63,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
 import com.tommer.pigeonmemory.capture.ForegroundAppResolver
+import com.tommer.pigeonmemory.util.Prefs
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 private const val ONBOARDING_TOTAL_STEPS = 6
@@ -114,6 +116,8 @@ fun OnboardingScreen(onFinish: () -> Unit) {
 
     val downloadState by MediaPipeAnalyzer.downloadState.collectAsStateWithLifecycle()
     var modelReady by remember { mutableStateOf(MediaPipeAnalyzer.isReady(context)) }
+    var downloadJob by remember { mutableStateOf<Job?>(null) }
+    var downloadCancelled by remember { mutableStateOf(false) }
     LaunchedEffect(downloadState) { modelReady = MediaPipeAnalyzer.isReady(context) }
     val downloading = downloadState as? MediaPipeAnalyzer.DownloadState.Downloading
 
@@ -150,10 +154,26 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                     )
                     STEP_MODEL -> ModelDownloadStep(
                         ready = modelReady,
-                        downloading = downloading,
-                        errorMessage = (downloadState as? MediaPipeAnalyzer.DownloadState.Error)?.message,
+                        downloading = if (downloadCancelled) null else downloading,
+                        errorMessage = if (downloadCancelled) {
+                            null
+                        } else {
+                            (downloadState as? MediaPipeAnalyzer.DownloadState.Error)?.message
+                        },
                         onDownload = {
-                            scope.launch { runCatching { MediaPipeAnalyzer.download(context) } }
+                            downloadCancelled = false
+                            downloadJob = scope.launch {
+                                runCatching { MediaPipeAnalyzer.download(context) }
+                            }
+                        },
+                        onCancelDownload = {
+                            downloadJob?.cancel()
+                            downloadJob = null
+                            downloadCancelled = true
+                        },
+                        onUseCloud = {
+                            Prefs(context).cloudEnabled = true
+                            step += 1
                         }
                     )
                     else -> DoneStep()
@@ -390,7 +410,9 @@ private fun ModelDownloadStep(
     ready: Boolean,
     downloading: MediaPipeAnalyzer.DownloadState.Downloading?,
     errorMessage: String?,
-    onDownload: () -> Unit
+    onDownload: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onUseCloud: () -> Unit
 ) {
     StepHeader(
         icon = Icons.Filled.AutoAwesome,
@@ -413,6 +435,9 @@ private fun ModelDownloadStep(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            OutlinedButton(onClick = onCancelDownload, modifier = Modifier.fillMaxWidth()) {
+                Text("取消")
+            }
         }
         else -> {
             if (errorMessage != null) {
@@ -425,6 +450,14 @@ private fun ModelDownloadStep(
             Button(onClick = onDownload, modifier = Modifier.fillMaxWidth()) {
                 Text("下載本地模型")
             }
+            OutlinedButton(onClick = onUseCloud, modifier = Modifier.fillMaxWidth()) {
+                Text("使用雲端 AI（免下載）")
+            }
+            Text(
+                "截圖會上傳至 OpenCode Go 分析，可在設定填入 API Key.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Text(
                 "可以先按「稍後再說」，之後在設定頁下載。未下載模型時只會提供基本整理。",
                 style = MaterialTheme.typography.bodySmall,
