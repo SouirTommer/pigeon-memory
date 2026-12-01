@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="quick_capture"
+        android:enabled="true"
+        android:icon="@mipmap/ic_quickcapture"
+        android:shortcutShortLabel="快速擷取"
+        android:shortcutLongLabel="快速擷取">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.tommer.pigeonmemory"
+            android:targetClass="com.tommer.pigeonmemory.capture.QuickCaptureActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="open_app"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="開啟記憶倉">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.tommer.pigeonmemory"
+            android:targetClass="com.tommer.pigeonmemory.MainActivity" />
+    </shortcut>
+</shortcuts>
