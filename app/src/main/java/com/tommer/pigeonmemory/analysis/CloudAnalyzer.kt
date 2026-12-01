@@ -88,9 +88,9 @@ object CloudAnalyzer {
                 )
 
             val requestBody = JSONObject()
-                .put("model", "kimi-k3.1-pro")
+                .put("model", "deepseek-v4.1-flash")
                 .put("stream", false)
-                .put("max_tokens", 8192)
+                .put("max_tokens", 4096)
                 .put("messages", messages)
                 .toString()
                 .toByteArray(Charsets.UTF_8)
