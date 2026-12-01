@@ -83,6 +83,10 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("pickup_notification_enabled", true)
         set(v) = sp.edit().putBoolean("pickup_notification_enabled", v).apply()
 
+    var autoAnalyze: Boolean
+        get() = sp.getBoolean("auto_analyze", false)
+        set(v) = sp.edit().putBoolean("auto_analyze", v).apply()
+
     var autoDeleteOnPickup: Boolean
         get() = sp.getBoolean("auto_delete_on_pickup", true)
         set(v) = sp.edit().putBoolean("auto_delete_on_pickup", v).apply()

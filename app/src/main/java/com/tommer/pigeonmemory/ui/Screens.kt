@@ -1503,6 +1503,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenOnboarding: () -> Unit = {}) {
     var cloudEnabled by remember { mutableStateOf(prefs.cloudEnabled) }
     var cloudKey by remember { mutableStateOf(prefs.cloudKey) }
     var pickupNotification by remember { mutableStateOf(prefs.pickupNotificationEnabled) }
+    var autoAnalyze by remember { mutableStateOf(prefs.autoAnalyze) }
     var autoDeleteOnPickup by remember { mutableStateOf(prefs.autoDeleteOnPickup) }
     var showGuide by remember { mutableStateOf(false) }
     var showAnalysisLog by remember { mutableStateOf(false) }
@@ -1636,6 +1637,16 @@ fun SettingsScreen(onBack: () -> Unit, onOpenOnboarding: () -> Unit = {}) {
                                 watch = v
                                 prefs.screenshotWatch = v
                                 if (v) ScreenshotJobService.schedule(context) else ScreenshotJobService.cancel(context)
+                            })
+                        }
+                    )
+                    ListItem(
+                        headlineContent = { Text("擷取後自動分析") },
+                        supportingContent = { Text("新截圖唔使撳分析，直接背景分析入倉；一鍵閃記擷取一律自動分析") },
+                        trailingContent = {
+                            Switch(checked = autoAnalyze, onCheckedChange = { v ->
+                                autoAnalyze = v
+                                prefs.autoAnalyze = v
                             })
                         }
                     )

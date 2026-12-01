@@ -82,7 +82,13 @@ object CaptureCoordinator {
                         sourceUri = sourceUri
                     )
                 )
-                LiveUpdateManager.showPending(context, itemId, label)
+                // 自動分析：設定開咗，或者偵測到係一鍵閃記（前景 App 係 aimemory）就直接分析，唔出待分析提示
+                val auto = Prefs(context).autoAnalyze || sourcePackage == "com.oplus.aimemory"
+                if (auto) {
+                    AnalysisService.start(context, itemId)
+                } else {
+                    LiveUpdateManager.showPending(context, itemId, label)
+                }
                 vibrate(context)
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
