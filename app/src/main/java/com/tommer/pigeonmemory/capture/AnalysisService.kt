@@ -1,0 +1,115 @@
+package com.tommer.pigeonmemory.capture
+
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.os.IBinder
+import android.util.Log
+import androidx.core.content.ContextCompat
+import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * 背景分析專用前景服務：
+ * 本地模型（Gemma 4 CPU 推理）郁吓要幾分鐘，冇前景服務好易俾 LMK／背景政策中途殺 process。
+ * 入嚟即刻 startForeground（沿用 LiveUpdateManager 嘅「分析中」通知，id 都係 3000），
+ * 逐個 itemId 循序分析（多過一個 start 就排隊），一個 batch 做完就
+ * MediaPipeAnalyzer.unloadEngine() 放走幾 GB RAM，最後 stopForeground(DETACH)
+ * （保留「已存入」通知，唔會誤刪）＋ stopSelf。
+ */
+class AnalysisService : Service() {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val queue = ArrayDeque<Long>()
+    private val draining = AtomicBoolean(false)
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val itemId = intent?.getLongExtra(EXTRA_ITEM_ID, -1L) ?: -1L
+
+        // 一定要即刻 startForeground：系統 5 秒內見唔到前景通知就會殺服務
+        try {
+            startForeground(
+                LiveUpdateManager.ANALYZING_NOTIFICATION_ID,
+                LiveUpdateManager.buildAnalyzingNotification(this, itemId)
+            )
+        } catch (t: Throwable) {
+            Log.e(TAG, "startForeground failed", t)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        if (itemId <= 0) {
+            // 冇嘢做（例如重啟）就即刻收工，但唔好干擾緊跑緊嘅 batch
+            if (!draining.get()) finishUp()
+            return START_NOT_STICKY
+        }
+
+        synchronized(queue) { queue.addLast(itemId) }
+        drain()
+        return START_NOT_STICKY
+    }
+
+    /** 只得一條 worker：每次都將 queue 抽乾為止，避免兩條分析同時搶模型。 */
+    private fun drain() {
+        if (!draining.compareAndSet(false, true)) return
+        scope.launch {
+            try {
+                while (true) {
+                    val next: Long = synchronized(queue) { queue.removeFirstOrNull() } ?: break
+                    try {
+                        CaptureCoordinator.analyzePending(this@AnalysisService, next)
+                    } catch (t: Throwable) {
+                        Log.w(TAG, "analyzePending($next) failed", t)
+                    }
+                }
+            } finally {
+                // 背景分析完即刻放走本地模型，釋放幾 GB RAM（busy 就自動跳過）
+                try {
+                    MediaPipeAnalyzer.unloadEngine()
+                } catch (t: Throwable) {
+                    Log.w(TAG, "unloadEngine failed", t)
+                }
+                draining.set(false)
+                finishUp()
+            }
+        }
+    }
+
+    private fun finishUp() {
+        try {
+            // DETACH：唔好連「已存入」通知都刪埋（同一個 NOTIF_ID 3000）
+            stopForeground(STOP_FOREGROUND_DETACH)
+        } catch (t: Throwable) {
+            Log.w(TAG, "stopForeground failed", t)
+        }
+        stopSelf()
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val TAG = "AnalysisService"
+
+        const val EXTRA_ITEM_ID = "itemId"
+
+        /** 由 BroadcastReceiver 交棒俾前景服務（要喺 onReceive 內同步叫）。 */
+        fun start(context: Context, itemId: Long) {
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, AnalysisService::class.java).apply {
+                    putExtra(EXTRA_ITEM_ID, itemId)
+                }
+            )
+        }
+    }
+}

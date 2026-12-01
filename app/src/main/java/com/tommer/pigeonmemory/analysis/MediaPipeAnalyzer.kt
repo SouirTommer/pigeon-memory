@@ -159,6 +159,27 @@ object MediaPipeAnalyzer {
         downloadState.value = DownloadState.Idle
     }
 
+    /**
+     * 背景分析完之後放走引擎，釋放幾 GB RAM（模型檔唔會刪，下次再 init）。
+     * 用 tryLock(5s)：推理緊（例如 in-app 分析行緊）就跳過，唔會阻住人。
+     */
+    fun unloadEngine() {
+        if (!lock.tryLock(5, TimeUnit.SECONDS)) {
+            Log.w(TAG, "unloadEngine: engine busy, skipping")
+            return
+        }
+        try {
+            runCatching { engine?.close() }
+            engine = null
+            enginePoisoned = false
+            Log.d(TAG, "Engine unloaded")
+        } catch (t: Throwable) {
+            Log.w(TAG, "unloadEngine failed", t)
+        } finally {
+            lock.unlock()
+        }
+    }
+
     private fun createEngine(modelPath: String, cacheDir: String, backend: Backend): Engine {
         val created = Engine(
             EngineConfig(

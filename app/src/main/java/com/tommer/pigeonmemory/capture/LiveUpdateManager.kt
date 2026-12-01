@@ -233,6 +233,31 @@ object LiveUpdateManager {
         nm.cancel(NOTIF_ID_CODE)
     }
 
+    /** 前景服務 startForeground 用嘅通知 id：同分析通知同一個（3000），唔會兩則並存。 */
+    const val ANALYZING_NOTIFICATION_ID = NOTIF_ID
+
+    /** 前景服務用：砌「本機 AI 分析中」通知俾 startForeground 用（同 id 3000）。 */
+    fun buildAnalyzingNotification(context: Context, itemId: Long): Notification {
+        context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "分析進度", NotificationManager.IMPORTANCE_DEFAULT)
+        )
+        val openIntent = PendingIntent.getActivity(
+            context, itemId.toInt(),
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val builder = Notification.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_menu_camera)
+            .setContentTitle("本機 AI 分析中")
+            .setContentText("鴿子記憶倉")
+            .setContentIntent(openIntent)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setOnlyAlertOnce(true)
+        applyLiveUpdateStyle(builder, 75, "分析中")
+        return builder.build()
+    }
+
     /** 收起分析通知。 */
     fun finish(context: Context, itemId: Long) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return

@@ -8,6 +8,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import com.tommer.pigeonmemory.PigeonApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,17 +23,13 @@ class CaptureActionReceiver : BroadcastReceiver() {
         if (itemId <= 0) return
         when (intent.action) {
             ACTION_ANALYZE -> {
-                val pending = goAsync()
-                CoroutineScope(Dispatchers.IO).launch {
-                    try {
-                        // 確保前景服務行緊，分析期間唔好俾系統殺 process（失敗就照行，盡力而為）
-                        try { CaptureService.start(context) } catch (_: Exception) {}
-                        CaptureCoordinator.analyzePending(context, itemId)
-                    } finally {
-                        // 分析完即刻收服務，前景通知唔會長駐
-                        try { CaptureService.stop(context) } catch (_: Exception) {}
-                        pending.finish()
-                    }
+                // 交俾前景服務（dataSync）做：CPU 推理期間系統唔會殺 process；
+                // 服務會自己 startForeground、分析完 unloadEngine 再停。
+                try {
+                    AnalysisService.start(context, itemId)
+                } catch (e: Exception) {
+                    // 開唔到前景服務（例如被系統限制）就照舊喺背景做，盡力而為
+                    CaptureCoordinator.startAnalyzePending(context, itemId)
                 }
             }
             ACTION_DISCARD -> {
