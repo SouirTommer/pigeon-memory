@@ -73,6 +73,8 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        // litertlm-android is built with Kotlin 2.4 metadata; let the 2.2 compiler read it.
+        freeCompilerArgs.add("-Xskip-metadata-version-check")
     }
 }
 
