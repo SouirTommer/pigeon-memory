@@ -45,7 +45,7 @@ object AnalysisParser {
         return """
         你係一個個人記憶整理助手。今日係 $today。用戶截咗一張圖（來源 App 係「$sourceLabel」），內容可以係任何嘢（筆記、文章、對話、賬單、優惠、活動等），請直接閱讀圖片，整理成結構化記憶。只可以用圖片睇到嘅內容，唔准估、唔准用常識補完。
         用繁體中文回覆，只輸出一個 JSON 物件，唔好加解釋或 markdown：
-        {"title":"20字內標題，寫明主題＋關鍵名詞","summary":"• 逐點列重點，最多4點，每點一行；第一點一句講完整件事；數字、金額、日期、代碼逐字照抄；不要抄宣傳句；冇重點就空字串","category":"$categoryInstruction","subcategory":"細分類（2-6字；看不出就空字串）","eventTime":"yyyy-MM-dd HH:mm（預約／活動／會議開始時間；全日活動寫 yyyy-MM-dd；相對日期按今日換算；冇明確日期就空，絕對不准充數）","eventEndTime":"yyyy-MM-dd HH:mm 或 yyyy-MM-dd（結束時間；冇就空；必須 >= 開始）","tags":["2-4個日後搵返用嘅關鍵字"],"actionItems":["只放用戶本人要跟進嘅動作；通常係空"],"entities":{"dates":[],"places":[],"people":[],"phones":[],"codes":[]}}
+        {"title":"20字內標題，寫明主題＋關鍵名詞","summary":"• 逐點列重點，最多4點，每點一行；第一點一句講完整件事；數字、金額、日期、代碼逐字照抄；不要抄宣傳句；冇重點就空字串","category":"$categoryInstruction","subcategory":"細分類（2-6字；看不出就空字串）","eventTime":"yyyy-MM-dd HH:mm（有預約／活動／會議時間就填開始時間，全日活動寫 yyyy-MM-dd；否則如有明確到期日、截止日、換領期或領取期結束日、繳費限期等需要提醒嘅期限，就填期限最後一日，只寫 yyyy-MM-dd；活動時間同期限都有就優先填活動時間；相對日期按今日換算；冇明確日期就空，絕對不准充數）","eventEndTime":"yyyy-MM-dd HH:mm 或 yyyy-MM-dd（結束時間；冇就空；必須 >= 開始）","tags":["2-4個日後搵返用嘅關鍵字"],"actionItems":["只放用戶本人要跟進嘅動作；通常係空"],"entities":{"dates":[],"places":[],"people":[],"phones":[],"codes":[]}}
         鐵律：只寫圖片明確有嘅嘢，寧缺勿濫，唔肯定就唔寫。
         dates 只放有跟進意義嘅日期（到期／截止／完結日）；places 只放實體地址／場地（品牌、App 名、城市唔算）；people 只放明確人名；phones 只放明確電話。
         codes 只放明確標示嘅代碼，逐字照抄；「訂單號碼」「取餐號」「取件碼」旁邊嘅號碼要放入並保留 #（「訂單號碼：#803」→ ["#803"]），純追蹤用長編號唔放。
@@ -63,7 +63,7 @@ object AnalysisParser {
         val today = java.text.SimpleDateFormat("yyyy-MM-dd（EEEE）", java.util.Locale.CHINESE).format(java.util.Date())
         return """
         用戶啱啱擷取咗一個畫面，來源 App 係「$sourceLabel」。請分析以下擷取文字，內容可以係任何嘢（筆記、文章、對話、賬單、優惠、活動等），用繁體中文回覆，只輸出一個 JSON 物件，唔好加解釋或 markdown：
-        {"title":"20字內標題，寫明主題＋關鍵名詞","summary":"• 逐點列重點，最多4點，每點一行；第一點一句講完整件事；數字、金額、日期、代碼逐字照抄；不要抄宣傳句；冇重點就空字串","category":"$categoryInstruction","subcategory":"細分類（2-6字；看不出就空字串）","eventTime":"yyyy-MM-dd HH:mm（預約／活動／會議開始時間；全日活動寫 yyyy-MM-dd；相對日期按今日換算；冇明確日期就空，絕對不准充數）","eventEndTime":"yyyy-MM-dd HH:mm 或 yyyy-MM-dd（結束時間；冇就空；必須 >= 開始）","tags":["2-4個日後搵返用嘅關鍵字"],"actionItems":["只放用戶本人要跟進嘅動作；通常係空"],"entities":{"dates":[],"places":[],"people":[],"phones":[],"codes":[]}}
+        {"title":"20字內標題，寫明主題＋關鍵名詞","summary":"• 逐點列重點，最多4點，每點一行；第一點一句講完整件事；數字、金額、日期、代碼逐字照抄；不要抄宣傳句；冇重點就空字串","category":"$categoryInstruction","subcategory":"細分類（2-6字；看不出就空字串）","eventTime":"yyyy-MM-dd HH:mm（有預約／活動／會議時間就填開始時間，全日活動寫 yyyy-MM-dd；否則如有明確到期日、截止日、換領期或領取期結束日、繳費限期等需要提醒嘅期限，就填期限最後一日，只寫 yyyy-MM-dd；活動時間同期限都有就優先填活動時間；相對日期按今日換算；冇明確日期就空，絕對不准充數）","eventEndTime":"yyyy-MM-dd HH:mm 或 yyyy-MM-dd（結束時間；冇就空；必須 >= 開始）","tags":["2-4個日後搵返用嘅關鍵字"],"actionItems":["只放用戶本人要跟進嘅動作；通常係空"],"entities":{"dates":[],"places":[],"people":[],"phones":[],"codes":[]}}
         鐵律：只寫文字明確有嘅嘢，寧缺勿濫，唔肯定就唔寫。
         dates 只放有跟進意義嘅日期（到期／截止／完結日）；places 只放實體地址／場地（品牌、App 名、城市唔算）；people 只放明確人名；phones 只放明確電話。
         codes 只放明確標示嘅代碼，逐字照抄；「訂單號碼」「取餐號」「取件碼」旁邊嘅號碼要放入並保留 #（「訂單號碼：#803」→ ["#803"]），純追蹤用長編號唔放。

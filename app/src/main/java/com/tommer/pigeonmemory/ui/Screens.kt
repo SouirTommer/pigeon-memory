@@ -1695,69 +1695,6 @@ fun SettingsScreen(onBack: () -> Unit, onOpenOnboarding: () -> Unit = {}) {
             // 擷取
             item {
                 SettingsSection("擷取") {
-                    SettingsRow(
-                        icon = Icons.Filled.PhotoLibrary,
-                        title = "允許讀取相片",
-                        supporting = if (photoGranted) "已授權" else "未授權（監聽新截圖所需）",
-                        onClick = {
-                            if (photoGranted) {
-                                context.startActivity(
-                                    Intent(
-                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                        Uri.parse("package:${context.packageName}")
-                                    )
-                                )
-                            } else {
-                                photoLauncher.launch(Manifest.permission.READ_MEDIA_IMAGES)
-                            }
-                        }
-                    )
-                    SettingsRow(
-                        icon = Icons.Filled.Notifications,
-                        title = "允許通知",
-                        supporting = if (notifGranted) "已授權" else "未授權（監聽服務所需）",
-                        onClick = {
-                            if (notifGranted) {
-                                context.startActivity(
-                                    Intent(
-                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                        Uri.parse("package:${context.packageName}")
-                                    )
-                                )
-                            } else {
-                                notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            }
-                        }
-                    )
-                    SettingsRow(
-                        icon = Icons.Filled.BatteryChargingFull,
-                        title = "將電池設為不受限制",
-                        supporting = "避免監聽服務被系統終止",
-                        onClick = {
-                            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                                data = Uri.parse("package:${context.packageName}")
-                            }
-                            context.startActivity(intent)
-                        }
-                    )
-                    val delaySec = Prefs(context).lastTriggerDelaySec
-                    if (delaySec >= 0) {
-                        Text(
-                            "上次截圖觸發延遲：$delaySec 秒",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                        )
-                    }
-                    SettingsRow(
-                        icon = Icons.Filled.Language,
-                        title = "使用情況存取權（按 App 分類）",
-                        supporting = if (usageAccess) "已授權" else "未授權",
-                        onClick = {
-                            context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-                        }
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     ListItem(
                         headlineContent = {
                             Row(
@@ -1806,42 +1743,6 @@ fun SettingsScreen(onBack: () -> Unit, onOpenOnboarding: () -> Unit = {}) {
                         }
                     )
                     ListItem(
-                        headlineContent = { Text("取餐號常駐通知") },
-                        supportingContent = { Text("偵測到取餐號／取件碼時，以常駐通知顯示號碼") },
-                        trailingContent = {
-                            Switch(checked = pickupNotification, onCheckedChange = null)
-                        },
-                        modifier = Modifier.clickable {
-                            val v = !pickupNotification
-                            pickupNotification = v
-                            prefs.pickupNotificationEnabled = v
-                        }
-                    )
-                    ListItem(
-                        headlineContent = { Text("已取餐後自動刪除") },
-                        supportingContent = { Text("撳「已取餐」後自動刪除該則記憶") },
-                        trailingContent = {
-                            Switch(checked = autoDeleteOnPickup, onCheckedChange = null)
-                        },
-                        modifier = Modifier.clickable {
-                            val v = !autoDeleteOnPickup
-                            autoDeleteOnPickup = v
-                            prefs.autoDeleteOnPickup = v
-                        }
-                    )
-                    ListItem(
-                        headlineContent = { Text("本地模型 GPU 加速") },
-                        supportingContent = { Text("開：分析速度較快，但期間手機可能出現延遲；關（預設）：使用 CPU，速度較慢但不影響操作") },
-                        trailingContent = {
-                            Switch(checked = localModelUseGpu, onCheckedChange = null)
-                        },
-                        modifier = Modifier.clickable {
-                            val v = !localModelUseGpu
-                            localModelUseGpu = v
-                            prefs.localModelUseGpu = v
-                        }
-                    )
-                    ListItem(
                         headlineContent = { Text("分析後移除圖庫原圖") },
                         supportingContent = { Text("分析完成後刪除圖庫原截圖，App 內副本會保留") },
                         trailingContent = {
@@ -1868,9 +1769,9 @@ fun SettingsScreen(onBack: () -> Unit, onOpenOnboarding: () -> Unit = {}) {
                 }
             }
 
-            // 雲端 AI
+            // 分析
             item {
-                SettingsSection("雲端 AI") {
+                SettingsSection("分析") {
                     ListItem(
                         leadingContent = { TonalIcon(Icons.Filled.AutoAwesome) },
                         headlineContent = { Text("雲端 AI 分析（OpenCode Go）") },
@@ -1939,50 +1840,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenOnboarding: () -> Unit = {}) {
                             )
                         )
                     }
-                }
-            }
-
-            // 使用說明（可展開）
-            item {
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(vertical = 8.dp)) {
-                        ListItem(
-                            leadingContent = { TonalIcon(Icons.Outlined.Info) },
-                            headlineContent = { Text("使用說明") },
-                            supportingContent = { Text("3 步完成設定") },
-                            trailingContent = {
-                                Icon(
-                                    Icons.Filled.ExpandMore,
-                                    contentDescription = if (showGuide) "收起" else "展開",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.rotate(guideRotation)
-                                )
-                            },
-                            modifier = Modifier.clickable { showGuide = !showGuide }
-                        )
-                        AnimatedVisibility(visible = showGuide) {
-                            Column(
-                                modifier = Modifier.padding(
-                                    start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp
-                                ),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                GuideStep(1, "如裝置設有實體截圖鍵，請將其設為「截圖」；截圖便會自動存入記憶倉。")
-                                GuideStep(2, "允許讀取相片（監聽新截圖所需），連續拍攝兩張截圖即會開啟記憶倉。")
-                                GuideStep(3, "使用快捷磚或於 App 內擷取時，系統會即時彈出授權提示，擷取完成後即結束共享。")
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 本地模型（Gemma 4）：狀態 / 下載 / 刪除
-            item {
-                SettingsSection("本地模型") {
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     val mpState by MediaPipeAnalyzer.downloadState.collectAsStateWithLifecycle()
                     var mpReady by remember { mutableStateOf(MediaPipeAnalyzer.isReady(context)) }
                     val scope = rememberCoroutineScope()
@@ -2025,36 +1883,160 @@ fun SettingsScreen(onBack: () -> Unit, onOpenOnboarding: () -> Unit = {}) {
                             ) { Text("下載本地模型") }
                         }
                     }
+                    ListItem(
+                        headlineContent = { Text("本地模型 GPU 加速") },
+                        supportingContent = { Text("開：分析速度較快，但期間手機可能出現延遲；關（預設）：使用 CPU，速度較慢但不影響操作") },
+                        trailingContent = {
+                            Switch(checked = localModelUseGpu, onCheckedChange = null)
+                        },
+                        modifier = Modifier.clickable {
+                            val v = !localModelUseGpu
+                            localModelUseGpu = v
+                            prefs.localModelUseGpu = v
+                        }
+                    )
                 }
             }
 
-            // 診斷
+            // 通知
             item {
-                SettingsSection("診斷") {
+                SettingsSection("通知") {
+                    ListItem(
+                        headlineContent = { Text("取餐號常駐通知") },
+                        supportingContent = { Text("偵測到取餐號／取件碼時，以常駐通知顯示號碼") },
+                        trailingContent = {
+                            Switch(checked = pickupNotification, onCheckedChange = null)
+                        },
+                        modifier = Modifier.clickable {
+                            val v = !pickupNotification
+                            pickupNotification = v
+                            prefs.pickupNotificationEnabled = v
+                        }
+                    )
+                    ListItem(
+                        headlineContent = { Text("已取餐後自動刪除") },
+                        supportingContent = { Text("撳「已取餐」後自動刪除該則記憶") },
+                        trailingContent = {
+                            Switch(checked = autoDeleteOnPickup, onCheckedChange = null)
+                        },
+                        modifier = Modifier.clickable {
+                            val v = !autoDeleteOnPickup
+                            autoDeleteOnPickup = v
+                            prefs.autoDeleteOnPickup = v
+                        }
+                    )
+                }
+            }
+
+            // 權限
+            item {
+                SettingsSection("權限") {
+                    SettingsRow(
+                        icon = Icons.Filled.PhotoLibrary,
+                        title = "允許讀取相片",
+                        supporting = if (photoGranted) "已授權" else "未授權（監聽新截圖所需）",
+                        onClick = {
+                            if (photoGranted) {
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.parse("package:${context.packageName}")
+                                    )
+                                )
+                            } else {
+                                photoLauncher.launch(Manifest.permission.READ_MEDIA_IMAGES)
+                            }
+                        }
+                    )
+                    SettingsRow(
+                        icon = Icons.Filled.Notifications,
+                        title = "允許通知",
+                        supporting = if (notifGranted) "已授權" else "未授權（監聽服務所需）",
+                        onClick = {
+                            if (notifGranted) {
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.parse("package:${context.packageName}")
+                                    )
+                                )
+                            } else {
+                                notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        }
+                    )
+                    SettingsRow(
+                        icon = Icons.Filled.BatteryChargingFull,
+                        title = "將電池設為不受限制",
+                        supporting = "避免監聽服務被系統終止",
+                        onClick = {
+                            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                data = Uri.parse("package:${context.packageName}")
+                            }
+                            context.startActivity(intent)
+                        }
+                    )
+                    SettingsRow(
+                        icon = Icons.Filled.Language,
+                        title = "使用情況存取權（按 App 分類）",
+                        supporting = if (usageAccess) "已授權" else "未授權",
+                        onClick = {
+                            context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                        }
+                    )
+                    val delaySec = Prefs(context).lastTriggerDelaySec
+                    if (delaySec >= 0) {
+                        Text(
+                            "上次截圖觸發延遲：$delaySec 秒",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            // 其他
+            item {
+                SettingsSection("其他") {
+                    ListItem(
+                        leadingContent = { TonalIcon(Icons.Outlined.Info) },
+                        headlineContent = { Text("使用說明") },
+                        supportingContent = { Text("3 步完成設定") },
+                        trailingContent = {
+                            Icon(
+                                Icons.Filled.ExpandMore,
+                                contentDescription = if (showGuide) "收起" else "展開",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.rotate(guideRotation)
+                            )
+                        },
+                        modifier = Modifier.clickable { showGuide = !showGuide }
+                    )
+                    AnimatedVisibility(visible = showGuide) {
+                        Column(
+                            modifier = Modifier.padding(
+                                start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            GuideStep(1, "如裝置設有實體截圖鍵，請將其設為「截圖」；截圖便會自動存入記憶倉。")
+                            GuideStep(2, "允許讀取相片（監聽新截圖所需），連續拍攝兩張截圖即會開啟記憶倉。")
+                            GuideStep(3, "使用快捷磚或於 App 內擷取時，系統會即時彈出授權提示，擷取完成後即結束共享。")
+                        }
+                    }
                     SettingsRow(
                         icon = Icons.Outlined.Info,
                         title = "分析日誌",
                         supporting = "查看背景分析的時間、進度與結果（最近 200 行）",
                         onClick = { showAnalysisLog = true }
                     )
-                }
-            }
-
-            // 引導
-            item {
-                SettingsSection("引導") {
                     SettingsRow(
                         icon = Icons.Outlined.Info,
                         title = "重新執行設定引導",
                         supporting = "再次顯示權限與本地模型的設定步驟",
                         onClick = onOpenOnboarding
                     )
-                }
-            }
-
-            // 私隱
-            item {
-                SettingsSection("私隱") {
                     ListItem(
                         leadingContent = { TonalIcon(Icons.Filled.Lock) },
                         headlineContent = { Text("資料儲存與分析") },
