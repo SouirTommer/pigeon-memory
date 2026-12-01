@@ -1269,6 +1269,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     var watch by remember { mutableStateOf(prefs.screenshotWatch) }
     var removeOriginal by remember { mutableStateOf(prefs.removeOriginalAfterAnalyze) }
     var analyzerEngine by remember { mutableStateOf(prefs.analyzerEngine) }
+    var localModelUseGpu by remember { mutableStateOf(prefs.localModelUseGpu) }
     var showGuide by remember { mutableStateOf(false) }
     val guideRotation by animateFloatAsState(
         targetValue = if (showGuide) 180f else 0f,
@@ -1365,6 +1366,16 @@ fun SettingsScreen(onBack: () -> Unit) {
                                 watch = v
                                 prefs.screenshotWatch = v
                                 if (v) ScreenshotJobService.schedule(context) else ScreenshotJobService.cancel(context)
+                            })
+                        }
+                    )
+                    ListItem(
+                        headlineContent = { Text("本地模型 GPU 加速") },
+                        supportingContent = { Text("開：分析快啲，但期間手機可能 lag；關（預設）：用 CPU，慢啲但唔影響操作") },
+                        trailingContent = {
+                            Switch(checked = localModelUseGpu, onCheckedChange = { v ->
+                                localModelUseGpu = v
+                                prefs.localModelUseGpu = v
                             })
                         }
                     )

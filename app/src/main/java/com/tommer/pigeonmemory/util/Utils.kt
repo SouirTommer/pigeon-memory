@@ -78,6 +78,11 @@ class Prefs(context: Context) {
     var analyzerEngine: String
         get() = sp.getString("analyzer_engine", "auto") ?: "auto"
         set(v) = sp.edit().putString("analyzer_engine", v).apply()
+
+    /** 本地模型用 GPU 加速（快但分析時手機可能 lag）；預設關＝用 CPU。 */
+    var localModelUseGpu: Boolean
+        get() = sp.getBoolean("local_model_use_gpu", false)
+        set(v) = sp.edit().putBoolean("local_model_use_gpu", v).apply()
 }
 
 /** 解析 "yyyy-MM-dd HH:mm" 成 epoch millis；解析唔到回 null。 */

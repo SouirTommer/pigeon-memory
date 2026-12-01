@@ -10,6 +10,7 @@ import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.SamplerConfig
+import com.tommer.pigeonmemory.util.Prefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
@@ -187,12 +188,13 @@ object MediaPipeAnalyzer {
         }
         val modelPath = modelFile(context).absolutePath
         val cacheDir = context.cacheDir.absolutePath
+        val useGpu = Prefs(context).localModelUseGpu
         val created = try {
-            Log.d(TAG, "Engine init: GPU backend")
-            createEngine(modelPath, cacheDir, Backend.GPU())
+            Log.d(TAG, "Engine init: ${if (useGpu) "GPU" else "CPU"} backend")
+            createEngine(modelPath, cacheDir, if (useGpu) Backend.GPU() else Backend.CPU())
         } catch (e: Exception) {
-            Log.w(TAG, "GPU 初始化失敗，改用 CPU", e)
-            createEngine(modelPath, cacheDir, Backend.CPU())
+            Log.w(TAG, "主 backend 初始化失敗，改用另一邊", e)
+            createEngine(modelPath, cacheDir, if (useGpu) Backend.CPU() else Backend.GPU())
         }
         Log.d(TAG, "Engine init done")
         engine = created
@@ -243,6 +245,7 @@ object MediaPipeAnalyzer {
                     return@withTimeoutOrNull null
                 }
                 try {
+                    android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
                     val eng = getOrCreateEngine(context)
                     Log.d(TAG, "Engine ready, creating conversation")
                     eng.createConversation(config).use { conversation ->
