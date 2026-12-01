@@ -19,7 +19,7 @@ class AnalyzerTest {
     @Test
     fun nanoParse_fullValidJson() {
         val raw = """
-        {"title":"7-11咖啡優惠","summary":"• 7-11咖啡買一送一","category":"購物","subcategory":"便利店","eventTime":"","tags":["7-11","咖啡","優惠"],"actionItems":["12月20日前用優惠碼"],"entities":{"dates":["12月20日"],"amounts":["HK$48"],"places":["旺角彌敦道100號"],"people":["陳大文"],"phones":["12345678"],"codes":["LUNCH10"]}}
+        {"title":"7-11咖啡優惠","summary":"• 7-11咖啡買一送一","category":"購物","subcategory":"便利店","eventTime":"","tags":["7-11","咖啡","優惠"],"actionItems":["12月20日前用優惠碼"],"entities":{"dates":["12月20日"],"places":["旺角彌敦道100號"],"people":["陳大文"],"phones":["12345678"],"codes":["LUNCH10"]}}
         """.trimIndent()
 
         val result = AnalysisParser.parse(raw)
@@ -32,7 +32,6 @@ class AnalyzerTest {
         assertEquals(listOf("7-11", "咖啡", "優惠"), r.tags)
         assertEquals(listOf("12月20日前用優惠碼"), r.actionItems)
         assertEquals(listOf("12月20日"), r.entities["dates"])
-        assertEquals(listOf("HK$48"), r.entities["amounts"])
         assertEquals(listOf("旺角彌敦道100號"), r.entities["places"])
         assertEquals(listOf("陳大文"), r.entities["people"])
         assertEquals(listOf("12345678"), r.entities["phones"])
@@ -55,12 +54,11 @@ class AnalyzerTest {
     @Test
     fun nanoParse_entityFilters() {
         val raw = """
-        {"title":"t","summary":"","category":"購物","subcategory":"","tags":[],"actionItems":[],"entities":{"dates":["下星期","12月20日"],"amounts":["500分","HK$48"],"places":["MTR Mobile App","旺角彌敦道100號"],"people":["BF","陳大文"],"codes":["  LUNCH10  ","LUNCH10",""]}}
+        {"title":"t","summary":"","category":"購物","subcategory":"","tags":[],"actionItems":[],"entities":{"dates":["下星期","12月20日"],"places":["MTR Mobile App","旺角彌敦道100號"],"people":["BF","陳大文"],"codes":["  LUNCH10  ","LUNCH10",""]}}
         """.trimIndent()
 
         val r = AnalysisParser.parse(raw)!!
         assertEquals(listOf("12月20日"), r.entities["dates"])
-        assertEquals(listOf("HK$48"), r.entities["amounts"])
         assertEquals(listOf("旺角彌敦道100號"), r.entities["places"])
         assertEquals(listOf("陳大文"), r.entities["people"])
         assertEquals(listOf("LUNCH10"), r.entities["codes"])
