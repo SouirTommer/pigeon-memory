@@ -28,6 +28,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * 本地多模態 LLM 分析器（LiteRT-LM + Gemma 4 E2B）。
@@ -329,7 +330,7 @@ object MediaPipeAnalyzer {
                         var firstTokenLogged = false
                         // 60 秒冇新 chunk 就當卡死：timeout 會取消呢個 flow，繼而中止生成，回傳 null 交返本地規則兜底
                         conversation.sendMessageAsync(contents)
-                            .timeout(60_000L)
+                            .timeout(60.seconds)
                             .collect { chunk ->
                                 val text = chunk.contents.contents
                                     .filterIsInstance<Content.Text>()
