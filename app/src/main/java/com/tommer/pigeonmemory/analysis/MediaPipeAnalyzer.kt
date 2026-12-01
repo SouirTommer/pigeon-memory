@@ -45,9 +45,9 @@ object MediaPipeAnalyzer {
     private const val OLD_E4B_FILE_NAME = "gemma-4-E4B-it.litertlm"
     private const val OLD_MODEL_FILE_NAME = "qwen2.5-1.5b-instruct-q8.task"
     private const val TAG = "MediaPipeAnalyzer"
-    private const val MAX_NUM_TOKENS = 6144
+    private const val MAX_NUM_TOKENS = 4096
     private val LEGACY_CACHE_MARKERS = listOf("litert", "xnnpack")
-    private const val MAX_IMAGE_PIXELS = 800_000L
+    private const val MAX_IMAGE_PIXELS = 600_000L
 
     private const val SYSTEM_INSTRUCTION = "你是一個個人記憶整理助手，只輸出 JSON，不要加任何解釋。"
 
@@ -406,7 +406,7 @@ object MediaPipeAnalyzer {
                 }
                 signalProgress()
                 try {
-                    android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+                    android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DEFAULT)
                     activeEngine = engine
                     val eng = getOrCreateEngine(context)
                     activeEngine = eng
