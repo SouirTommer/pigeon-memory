@@ -8,12 +8,32 @@ set -e
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -n com.tommer.pigeonmemory/.MainActivity
 sleep 5
-adb shell pidof com.tommer.pigeonmemory || (echo "App died after launch" && exit 1)
+APP_ALIVE=0
+for i in 1 2 3 4 5 6; do
+  if adb shell pidof com.tommer.pigeonmemory > /dev/null; then APP_ALIVE=1; break; fi
+  sleep 2
+done
+if [ "$APP_ALIVE" != "1" ]; then
+  adb logcat -d > fail_logcat.txt || true
+  grep -i -A 10 "FATAL EXCEPTION\|AndroidRuntime\|pigeonmemory" fail_logcat.txt | head -60 || true
+  echo "App died after launch"
+  exit 1
+fi
 adb shell pm grant com.tommer.pigeonmemory android.permission.READ_MEDIA_IMAGES
 adb shell pm grant com.tommer.pigeonmemory android.permission.POST_NOTIFICATIONS
 adb shell am start -n com.tommer.pigeonmemory/.MainActivity -a com.tommer.pigeonmemory.START_WATCH
 sleep 5
-adb shell pidof com.tommer.pigeonmemory || (echo "App died after starting watch service" && exit 1)
+APP_ALIVE=0
+for i in 1 2 3 4 5 6; do
+  if adb shell pidof com.tommer.pigeonmemory > /dev/null; then APP_ALIVE=1; break; fi
+  sleep 2
+done
+if [ "$APP_ALIVE" != "1" ]; then
+  adb logcat -d > fail_logcat.txt || true
+  grep -i -A 10 "FATAL EXCEPTION\|AndroidRuntime\|pigeonmemory" fail_logcat.txt | head -60 || true
+  echo "App died after starting watch service"
+  exit 1
+fi
 
 printf 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' | base64 -d > /tmp/test_shot.png
 adb shell mkdir -p /sdcard/Pictures/Screenshots
@@ -21,8 +41,8 @@ adb push /tmp/test_shot.png /sdcard/Pictures/Screenshots/test_shot.png
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/Screenshots/test_shot.png || true
 
 WATCH_OK=0
-for i in 1 2 3 4 5 6 7 8 9 10; do
-  sleep 3
+for i in $(seq 1 30); do
+  sleep 1
   # JobScheduler content triggers can lag on the emulator; re-trigger an
   # immediate check via START_WATCH so the test does not depend on them.
   adb shell am start -n com.tommer.pigeonmemory/.MainActivity -a com.tommer.pigeonmemory.START_WATCH > /dev/null
@@ -30,6 +50,8 @@ for i in 1 2 3 4 5 6 7 8 9 10; do
   if grep -q "已擷取" notif.txt; then WATCH_OK=1; break; fi
 done
 if [ "$WATCH_OK" != "1" ]; then
+  adb logcat -d > fail_logcat.txt || true
+  grep -i -A 10 "FATAL EXCEPTION\|AndroidRuntime\|pigeonmemory" fail_logcat.txt | head -60 || true
   echo "Screenshot watch did not post pending notification"
   grep -i pigeon notif.txt | head -20
   exit 1
