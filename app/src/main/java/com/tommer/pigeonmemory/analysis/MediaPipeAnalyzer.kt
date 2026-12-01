@@ -17,10 +17,9 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.timeout
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.locks.ReentrantLock
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -68,7 +67,7 @@ object MediaPipeAnalyzer {
     private var activeConversation: com.google.ai.edge.litertlm.Conversation? = null
     @Volatile
     private var activeEngine: Engine? = null
-    private val lock = ReentrantLock()
+    private val mutex = Mutex()
 
     fun modelFile(context: Context): File = File(File(context.filesDir, "models"), MODEL_FILE_NAME)
 
@@ -197,13 +196,13 @@ object MediaPipeAnalyzer {
     }
 
     fun deleteModel(context: Context) {
-        if (lock.tryLock(5, TimeUnit.SECONDS)) {
+        if (mutex.tryLock()) {
             try {
                 runCatching { engine?.close() }
                 engine = null
                 enginePoisoned = false
             } finally {
-                lock.unlock()
+                mutex.unlock()
             }
         }
         runCatching { modelFile(context).let { if (it.exists()) it.delete() } }
@@ -215,10 +214,10 @@ object MediaPipeAnalyzer {
 
     /**
      * 背景分析完之後放走引擎，釋放幾 GB RAM（模型檔唔會刪，下次再 init）。
-     * 用 tryLock(5s)：推理緊（例如 in-app 分析行緊）就跳過，唔會阻住人。
+     * 用 tryLock：推理緊（例如 in-app 分析行緊）就跳過，唔會阻住人。
      */
     fun unloadEngine() {
-        if (!lock.tryLock(5, TimeUnit.SECONDS)) {
+        if (!mutex.tryLock()) {
             Log.w(TAG, "unloadEngine: engine busy, skipping")
             return
         }
@@ -230,7 +229,7 @@ object MediaPipeAnalyzer {
         } catch (t: Throwable) {
             Log.w(TAG, "unloadEngine failed", t)
         } finally {
-            lock.unlock()
+            mutex.unlock()
         }
     }
 
@@ -254,7 +253,7 @@ object MediaPipeAnalyzer {
         return created
     }
 
-    /** Caller must hold [lock]. A poisoned (previously hung) engine is abandoned, not closed. */
+    /** Caller must hold [mutex]. A poisoned (previously hung) engine is abandoned, not closed. */
     private fun getOrCreateEngine(context: Context): Engine {
         engine?.let { if (!enginePoisoned) return it }
         if (enginePoisoned) {
@@ -303,7 +302,6 @@ object MediaPipeAnalyzer {
         val lastProgressAt = java.util.concurrent.atomic.AtomicLong(
             android.os.SystemClock.elapsedRealtime()
         )
-        val analyzingThread = Thread.currentThread()
 
         fun signalProgress() {
             lastProgressAt.set(android.os.SystemClock.elapsedRealtime())
@@ -330,9 +328,6 @@ object MediaPipeAnalyzer {
                     runCatching {
                         AnalysisLog.log(context, TAG, "看門狗：90 秒無進展，強制中止並標記引擎為卡死")
                     }
-
-                    // Best effort for lock waits and native calls that respond to interruption.
-                    runCatching { analyzingThread.interrupt() }
 
                     activeConversation?.let { conversation ->
                         runCatching {
@@ -395,16 +390,16 @@ object MediaPipeAnalyzer {
             Log.d(TAG, "Analyze start (bitmap=${bitmap != null})")
             val startedAt = System.currentTimeMillis()
             AnalysisLog.log(context, TAG, "開始分析（bitmap=${bitmap != null}）")
-            signalProgress()
-            watchdog.start()
             val response = withTimeoutOrNull(300_000L) {
                 Log.d(TAG, "Waiting for engine lock")
-                if (!lock.tryLock(180, TimeUnit.SECONDS)) {
+                val lockAcquired = withTimeoutOrNull(180_000L) { mutex.lock() } != null
+                if (!lockAcquired) {
                     Log.w(TAG, "Engine busy, skipping local model")
                     AnalysisLog.log(context, TAG, "引擎忙碌（等候鎖逾時），跳過本機模型")
                     return@withTimeoutOrNull null
                 }
                 signalProgress()
+                watchdog.start()
                 try {
                     android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DEFAULT)
                     activeEngine = engine
@@ -460,7 +455,7 @@ object MediaPipeAnalyzer {
                 } finally {
                     activeConversation = null
                     activeEngine = null
-                    lock.unlock()
+                    mutex.unlock()
                 }
             }
             if (response == null) {
