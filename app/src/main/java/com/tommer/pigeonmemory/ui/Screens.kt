@@ -677,23 +677,11 @@ private fun MemoryCard(
             onLongClick = onLongClick
         )
     ) {
-        Column(modifier = Modifier.padding(20.dp)) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(20.dp)) {
             Row {
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (selectionMode) {
-                            Icon(
-                                if (selected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                                contentDescription = null,
-                                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .semantics {
-                                        stateDescription = if (selected) "已選取" else "未選取"
-                                    }
-                            )
-                            Spacer(Modifier.size(8.dp))
-                        }
                         Text(
                             item.title,
                             style = MaterialTheme.typography.titleMedium,
@@ -811,6 +799,31 @@ private fun MemoryCard(
                         modifier = Modifier
                             .size(76.dp, 108.dp)
                             .clip(MaterialTheme.shapes.medium)
+                    )
+                }
+            }
+            }
+            if (selectionMode) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp)
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surfaceContainerHighest
+                        )
+                        .semantics {
+                            stateDescription = if (selected) "已選取" else "未選取"
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        if (selected) Icons.Filled.Check else Icons.Filled.RadioButtonUnchecked,
+                        contentDescription = null,
+                        tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(if (selected) 16.dp else 20.dp)
                     )
                 }
             }
