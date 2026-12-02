@@ -12,8 +12,6 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -25,7 +23,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.core.content.ContextCompat
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -124,27 +121,6 @@ class MainActivity : ComponentActivity() {
                                 animationSpec = tween(300, easing = emphasizedEasing)
                             ) + slideOutHorizontally(
                                 targetOffsetX = { it / 4 },
-                                animationSpec = tween(300, easing = emphasizedEasing)
-                            )
-                        },
-                        // 預測返回手勢由 NavHost 處理；離開的畫面會縮小、平移並淡出。
-                        predictivePopEnterTransition = {
-                            fadeIn(
-                                animationSpec = tween(300, easing = emphasizedEasing)
-                            ) + scaleIn(
-                                initialScale = 0.95f,
-                                animationSpec = tween(300, easing = emphasizedEasing)
-                            )
-                        },
-                        predictivePopExitTransition = {
-                            scaleOut(
-                                targetScale = 0.9f,
-                                transformOrigin = TransformOrigin(0.5f, 0.5f),
-                                animationSpec = tween(300, easing = emphasizedEasing)
-                            ) + slideOutHorizontally(
-                                targetOffsetX = { it / 4 },
-                                animationSpec = tween(300, easing = emphasizedEasing)
-                            ) + fadeOut(
                                 animationSpec = tween(300, easing = emphasizedEasing)
                             )
                         }

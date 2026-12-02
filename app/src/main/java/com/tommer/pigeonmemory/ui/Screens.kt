@@ -133,6 +133,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -184,6 +185,7 @@ import com.tommer.pigeonmemory.util.eventTimeOf
 import com.tommer.pigeonmemory.util.parseEventTimeMillis
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -460,28 +462,27 @@ fun HomeScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                        } else {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                sheetSubcategoryOptions.forEach { s ->
-                                    val selected = stagedSubcategory == s
-                                    FilterChip(
-                                        selected = selected,
-                                        onClick = { stagedSubcategory = s },
-                                        label = { Text(if (s == "全部") "全部小分類" else s) },
-                                        leadingIcon = if (selected) {
-                                            { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                                        } else null,
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                                            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
-                                        )
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            sheetSubcategoryOptions.forEach { s ->
+                                val selected = stagedSubcategory == s
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { stagedSubcategory = s },
+                                    label = { Text(if (s == "全部") "全部小分類" else s) },
+                                    leadingIcon = if (selected) {
+                                        { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                                    } else null,
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
                                     )
-                                }
+                                )
                             }
                         }
                     }
@@ -843,18 +844,34 @@ fun HomeScreen(
                 }
             } else {
                 val listState = rememberLazyListState()
+                var visibleCount by remember { mutableStateOf(10) }
+                val visibleItems = items.take(visibleCount)
                 LaunchedEffect(category, subcategory, appFilter, query) {
+                    visibleCount = 10
                     listState.scrollToItem(0)
+                }
+                LaunchedEffect(listState, items.size) {
+                    snapshotFlow {
+                        val layoutInfo = listState.layoutInfo
+                        val lastVisibleIndex =
+                            layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                        layoutInfo.totalItemsCount > 0 &&
+                            lastVisibleIndex >= layoutInfo.totalItemsCount - 3
+                    }.collect { nearEnd ->
+                        if (nearEnd && visibleCount < items.size) {
+                            visibleCount = (visibleCount + 10).coerceAtMost(items.size)
+                        }
+                    }
                 }
                 LazyColumn(
                     state = listState,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
-                    items(items, key = { it.id }) { item ->
+                    items(visibleItems, key = { it.id }) { item ->
                         MemoryCard(
                             item,
-                            modifier = Modifier.animateItem(),
+                            modifier = Modifier.animateItem(placementSpec = null),
                             selectionMode = selectionMode,
                             selected = item.id in selectedIds,
                             onClick = {
@@ -994,8 +1011,7 @@ private fun MemoryCard(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             formatTime(item.createdAt),
