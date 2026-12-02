@@ -120,6 +120,36 @@ interface MemoryDao {
     @Query("SELECT * FROM memory_items WHERE status = 'analyzing' AND createdAt < :cutoff")
     suspend fun getStaleAnalyzing(cutoff: Long): List<MemoryItem>
 
+    /** 原子補完 stale 分析；若正常分析已先完成，呢次更新會影響 0 列。 */
+    @Query(
+        """
+        UPDATE memory_items SET
+            title = :title,
+            summary = :summary,
+            category = :category,
+            subcategory = :subcategory,
+            tagsCsv = :tagsCsv,
+            entitiesJson = :entitiesJson,
+            actionItemsCsv = :actionItemsCsv,
+            ocrText = :ocrText,
+            analyzer = :analyzer,
+            status = 'done'
+        WHERE id = :id AND status = 'analyzing'
+        """
+    )
+    suspend fun completeIfStillAnalyzing(
+        id: Long,
+        title: String,
+        summary: String,
+        category: String,
+        subcategory: String,
+        tagsCsv: String,
+        entitiesJson: String,
+        actionItemsCsv: String,
+        ocrText: String,
+        analyzer: String
+    ): Int
+
     /** 已用緊嘅分類（連 AI 動態生成嘅）：俾分析 prompt 同篩選 chip 用。 */
     @Query("SELECT DISTINCT category FROM memory_items WHERE status != 'pending' AND category != '待分類'")
     suspend fun usedCategories(): List<String>

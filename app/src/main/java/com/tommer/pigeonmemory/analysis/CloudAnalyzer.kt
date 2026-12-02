@@ -40,6 +40,7 @@ object CloudAnalyzer {
                 return@withContext null
             }
 
+            val startedAt = System.currentTimeMillis()
             AnalysisLog.log(
                 context, TAG,
                 "開始分析（rawText：${rawText.length} 字，ocrText：${ocrText.length} 字）"
@@ -110,7 +111,10 @@ object CloudAnalyzer {
             connection.outputStream.use { it.write(requestBody) }
 
             val responseCode = connection.responseCode
-            AnalysisLog.log(context, TAG, "HTTP $responseCode")
+            AnalysisLog.log(
+                context, TAG,
+                "HTTP $responseCode，用時 ${System.currentTimeMillis() - startedAt} ms"
+            )
 
             if (responseCode != HttpURLConnection.HTTP_OK) {
                 val errorResponse = connection.errorStream
@@ -138,10 +142,6 @@ object CloudAnalyzer {
                 AnalysisLog.log(context, TAG, "雲端分析失敗：回應內容為空")
                 return@withContext null
             }
-            AnalysisLog.log(
-                context, TAG,
-                "回應內容（首 800 字）：${content.take(800)}"
-            )
             AnalysisParser.parse(content, rawText + "\n" + ocrText)
         } catch (e: CancellationException) {
             throw e

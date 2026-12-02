@@ -73,7 +73,9 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(pendingNavItemId) {
                         pendingNavItemId?.let { id ->
                             pendingNavItemId = null
-                            nav.navigate("detail/$id")
+                            nav.navigate("detail/$id") {
+                                launchSingleTop = true
+                            }
                         }
                     }
                     val startDestination = remember {

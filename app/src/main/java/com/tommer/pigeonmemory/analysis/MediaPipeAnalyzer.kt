@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.timeout
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
@@ -68,6 +69,7 @@ object MediaPipeAnalyzer {
     @Volatile
     private var activeEngine: Engine? = null
     private val mutex = Mutex()
+    private val downloadMutex = Mutex()
     private val abandonedEngineLock = Any()
     private var abandonedEngineCloser: Thread? = null
 
@@ -122,14 +124,23 @@ object MediaPipeAnalyzer {
     }
 
     suspend fun download(context: Context): Boolean = withContext(Dispatchers.IO) {
-        if (downloadState.value is DownloadState.Downloading) return@withContext false
+        downloadMutex.withLock {
+            if (downloadState.value is DownloadState.Downloading) return@withLock false
+            // 第二個呼叫會等鎖；首個下載成功後直接沿用成品。
+            if (downloadState.value is DownloadState.Done && isReady(context)) {
+                return@withLock true
+            }
 
-        val target = modelFile(context)
-        val tmp = File(target.absolutePath + ".tmp")
-        var conn: HttpURLConnection? = null
-        try {
-            target.parentFile?.mkdirs()
-            downloadState.value = DownloadState.Downloading(0, 0, 0)
+            val target = modelFile(context)
+            val tmp = File(target.absolutePath + ".tmp")
+            var conn: HttpURLConnection? = null
+            try {
+                target.parentFile?.mkdirs()
+                val requiredBytes = MIN_MODEL_SIZE_BYTES + 512L * 1024L * 1024L
+                if (context.filesDir.usableSpace < requiredBytes) {
+                    throw IOException("儲存空間不足，至少需要 ${requiredBytes / (1024L * 1024L)} MB")
+                }
+                downloadState.value = DownloadState.Downloading(0, 0, 0)
 
             conn = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = true
@@ -192,8 +203,9 @@ object MediaPipeAnalyzer {
             downloadState.value = DownloadState.Error(e.message ?: "下載失敗")
             runCatching { if (tmp.exists()) tmp.delete() }
             false
-        } finally {
-            conn?.disconnect()
+            } finally {
+                conn?.disconnect()
+            }
         }
     }
 
@@ -325,7 +337,6 @@ object MediaPipeAnalyzer {
         return created
     }
 
-    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
     suspend fun analyze(
         context: Context,
         rawText: String,
@@ -406,7 +417,12 @@ object MediaPipeAnalyzer {
             if (bitmap != null) {
                 prompt = AnalysisParser.buildImagePrompt(sourceLabel, categoryTree, ocrText)
                 val scaled = scaleToMaxPixels(bitmap, MAX_IMAGE_PIXELS)
-                val bytes = jpegBytes(scaled, 90)
+                val bytes = try {
+                    jpegBytes(scaled, 90)
+                } finally {
+                    // 只回收今次新建的縮圖；入參 bitmap 由呼叫者擁有。
+                    if (scaled !== bitmap) scaled.recycle()
+                }
                 contents = Contents.of(
                     Content.ImageBytes(bytes),
                     Content.Text(prompt)
@@ -517,7 +533,6 @@ object MediaPipeAnalyzer {
             )
 
             Log.d(TAG, "Response chars=${response.length}")
-            Log.d(TAG, "Raw response: ${response.take(800)}")
             val parsed = AnalysisParser.parse(response, rawText + "\n" + ocrText)
             Log.d(TAG, "Parse result: ${parsed?.title ?: "null"}")
             parsed

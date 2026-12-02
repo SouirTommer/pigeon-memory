@@ -21,10 +21,19 @@ class ShareReceiverActivity : Activity() {
         } else {
             @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_STREAM)
         }
-        val combined = listOfNotNull(subject, text, stream?.toString())
-            .joinToString("\n").trim()
-        if (combined.isNotEmpty()) {
-            CaptureCoordinator.saveText(this, combined, "分享")
+        val isImage = stream != null && (
+            intent.type?.startsWith("image/") == true ||
+                contentResolver.getType(stream)?.startsWith("image/") == true
+            )
+        if (isImage) {
+            // 現有手動加圖路徑唔支援附帶文字；圖片＋文字時以圖片分析為準。
+            CaptureCoordinator.captureManualImage(applicationContext, stream)
+        } else {
+            val combined = listOfNotNull(subject, text, stream?.toString())
+                .joinToString("\n").trim()
+            if (combined.isNotEmpty()) {
+                CaptureCoordinator.saveText(this, combined, "分享")
+            }
         }
         finish()
     }

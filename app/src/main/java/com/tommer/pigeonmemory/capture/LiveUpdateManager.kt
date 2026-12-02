@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.os.Build
 import android.util.Log
 import com.tommer.pigeonmemory.MainActivity
+import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
 
 /**
@@ -34,6 +35,14 @@ object LiveUpdateManager {
 
     /** 取餐碼／取件碼專用：常駐到用戶撳「完成」為止，同分析流程分開唔會互相覆蓋。 */
     private const val NOTIF_ID_CODE = 3100
+
+    @Volatile private var analysisNotificationItemId: Long? = null
+    @Volatile private var doneNotificationItemId: Long? = null
+
+    /** 目前取餐碼通知所屬記憶；刪除記憶時只移除此記憶擁有的通知。 */
+    @Volatile
+    var currentPickupItemId: Long? = null
+        private set
 
     /**
      * 擷取完成、等用戶決定：用高重要性 channel 以 heads-up 橫幅顯示「分析」同「取消」掣。
@@ -107,12 +116,15 @@ object LiveUpdateManager {
                 Log.w("LiveUpdate", "Pending thumbnail decode failed", e)
             }
         }
+        analysisNotificationItemId = itemId
         try {
             nm.notify(NOTIF_ID, builder.build())
-        } catch (e: Exception) { /* 未授權通知權限就跳過 */ }
+        } catch (e: Exception) {
+            logNotificationFailure(context, "顯示待分析通知", e)
+        }
     }
 
-    /** 分析進行中：以 Live Update 顯示階段文字同不確定進度（冇百分比）。 */
+    /** 分析進行中：顯示階段文字；progress 參數只保留畀現有呼叫，實際係不確定進度。 */
     fun showProgress(context: Context, itemId: Long, stageText: String, progress: Int, shortText: String) {
         post(context, itemId, title = stageText, text = "", subText = "鴿子記憶倉", progress = progress,
             shortText = shortText, ongoing = true, indeterminate = true)
@@ -128,6 +140,7 @@ object LiveUpdateManager {
             notifId = NOTIF_ID_DONE, promotedOnly = true)
         // 收起分析中（3000）通知，避免兩張卡同時存在
         context.getSystemService(NotificationManager::class.java)?.cancel(NOTIF_ID)
+        analysisNotificationItemId = null
     }
 
     /**
@@ -139,10 +152,11 @@ object LiveUpdateManager {
         kindLabel: String, sourceLabel: String
     ) {
         if (!Prefs(context).pickupNotificationEnabled) {
-            dismissPickupCode(context)
+            dismissPickupCode(context, itemId)
             return
         }
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        currentPickupItemId = itemId
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "分析進度", NotificationManager.IMPORTANCE_DEFAULT)
         )
@@ -180,15 +194,26 @@ object LiveUpdateManager {
         applyLiveUpdateStyle(builder, 100, code)
         try {
             nm.notify(NOTIF_ID_CODE, builder.build())
-        } catch (e: Exception) { /* 未授權通知權限就跳過 */ }
+        } catch (e: Exception) {
+            logNotificationFailure(context, "顯示取件碼通知", e)
+        }
         // 收起分析中（3000）通知，避免取餐碼同分析卡同時存在
         nm.cancel(NOTIF_ID)
+        analysisNotificationItemId = null
     }
 
     /** 收起取餐碼常駐通知（刪記錄、撳「已取餐」、劃走通知都會行）。 */
     fun dismissPickupCode(context: Context) {
+        currentPickupItemId = null
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.cancel(NOTIF_ID_CODE)
+    }
+
+    /** 只收起屬於指定項目的取餐碼通知，避免舊流程誤刪新項目的碼卡。 */
+    fun dismissPickupCode(context: Context, itemId: Long) {
+        val owner = currentPickupItemId
+        if (owner != null && owner != itemId) return
+        dismissPickupCode(context)
     }
 
     /** 前景服務 startForeground 用嘅通知 id：同分析通知同一個（3000），唔會兩則並存。 */
@@ -196,6 +221,7 @@ object LiveUpdateManager {
 
     /** 前景服務用：砌「本機 AI 分析中」通知俾 startForeground 用（同 id 3000）。 */
     fun buildAnalyzingNotification(context: Context, itemId: Long): Notification {
+        analysisNotificationItemId = itemId
         context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
             NotificationChannel(PENDING_CHANNEL_ID, "待分析提示", NotificationManager.IMPORTANCE_HIGH)
         )
@@ -216,17 +242,26 @@ object LiveUpdateManager {
         return builder.build()
     }
 
-    /** 收起分析通知同「已存入」通知。 */
+    /** 只收起屬於此項目（或未記錄擁有者）的通知，避免舊分析誤取消新通知。 */
     fun finish(context: Context, itemId: Long) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        nm.cancel(NOTIF_ID)
-        nm.cancel(NOTIF_ID_DONE)
+        val analysisOwner = analysisNotificationItemId
+        if (analysisOwner == null || analysisOwner == itemId) {
+            nm.cancel(NOTIF_ID)
+            analysisNotificationItemId = null
+        }
+        val doneOwner = doneNotificationItemId
+        if (doneOwner == null || doneOwner == itemId) {
+            nm.cancel(NOTIF_ID_DONE)
+            doneNotificationItemId = null
+        }
     }
 
     /** 逾時收起「待分析」通知：只 cancel 通知，唔郁 pending 記錄。 */
     fun dismissPending(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.cancel(NOTIF_ID)
+        analysisNotificationItemId = null
     }
 
     /** 收起「已存入」通知（3001）。 */
@@ -295,9 +330,22 @@ object LiveUpdateManager {
             if (indeterminate) applyLiveUpdateIndeterminateStyle(builder, shortText)
             else applyLiveUpdateStyle(builder, progress, shortText)
         }
+        when (notifId) {
+            NOTIF_ID -> analysisNotificationItemId = itemId
+            NOTIF_ID_DONE -> doneNotificationItemId = itemId
+        }
         try {
             nm.notify(notifId, builder.build())
-        } catch (e: Exception) { /* 未授權通知權限就跳過 */ }
+        } catch (e: Exception) {
+            logNotificationFailure(context, "顯示通知 $notifId", e)
+        }
+    }
+
+    private fun logNotificationFailure(context: Context, action: String, error: Exception) {
+        AnalysisLog.log(
+            context, "LiveUpdate",
+            "$action 失敗：${error.message ?: error.javaClass.simpleName}"
+        )
     }
 
     /**

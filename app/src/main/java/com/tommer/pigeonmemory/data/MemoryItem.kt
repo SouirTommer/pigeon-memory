@@ -20,7 +20,7 @@ data class MemoryItem(
     val tagsCsv: String = "",
     val entitiesJson: String = "{}",
     val actionItemsCsv: String = "",
-    val status: String = "done", // pending | done | failed
+    val status: String = "done", // pending | analyzing | done
     val analyzer: String = "none", // none | cloud | mediapipe
     val pinned: Boolean = false,
     /** 圖庫原圖嘅 MediaStore URI（分享入倉等冇原圖嘅情況係 null）。 */

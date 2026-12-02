@@ -18,8 +18,8 @@ import kotlinx.coroutines.launch
  * 本地模型（Gemma 4 CPU 推理）郁吓要幾分鐘，冇前景服務好易俾 LMK／背景政策中途殺 process。
  * 入嚟即刻 startForeground（沿用 LiveUpdateManager 嘅「分析中」通知，id 都係 3000），
  * 逐個 itemId 循序分析（多過一個 start 就排隊），一個 batch 做完就
- * MediaPipeAnalyzer.unloadEngine() 放走幾 GB RAM，最後 stopForeground(DETACH)
- * （保留「已存入」通知，唔會誤刪）＋ stopSelf。
+ * MediaPipeAnalyzer.unloadEngine() 放走幾 GB RAM，最後 stopForeground(STOP_FOREGROUND_REMOVE)
+ * 移除前景服務掛住嘅分析通知（「已存入」係另一個通知）＋ stopSelf。
  */
 class AnalysisService : Service() {
 

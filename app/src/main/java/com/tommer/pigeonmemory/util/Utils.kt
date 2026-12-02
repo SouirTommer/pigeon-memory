@@ -30,6 +30,23 @@ fun decodeBitmapDownsampled(path: String, maxDim: Int = 1024): Bitmap? {
     return BitmapFactory.decodeFile(path, opts)
 }
 
+/** 由 URI 解碼圖片並按最長邊降採樣，避免入口先建立全尺寸 bitmap。 */
+fun decodeBitmapDownsampled(context: Context, uri: Uri, maxDim: Int = 2048): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use {
+        BitmapFactory.decodeStream(it, null, bounds)
+    } ?: return null
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sample = 1
+    while (bounds.outWidth / (sample * 2) >= maxDim || bounds.outHeight / (sample * 2) >= maxDim) {
+        sample *= 2
+    }
+    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+    return context.contentResolver.openInputStream(uri)?.use {
+        BitmapFactory.decodeStream(it, null, opts)
+    }
+}
+
 class Prefs(context: Context) {
     private val sp: SharedPreferences =
         context.getSharedPreferences("pigeon_prefs", Context.MODE_PRIVATE)
@@ -191,7 +208,13 @@ object OcrUtil {
             ChineseTextRecognizerOptions.Builder().build()
         )
         recognizer.process(InputImage.fromBitmap(bitmap, 0))
-            .addOnSuccessListener { cont.resume(it.text) }
-            .addOnFailureListener { cont.resume("") }
+            .addOnSuccessListener {
+                recognizer.close()
+                cont.resume(it.text)
+            }
+            .addOnFailureListener {
+                recognizer.close()
+                cont.resume("")
+            }
     }
 }

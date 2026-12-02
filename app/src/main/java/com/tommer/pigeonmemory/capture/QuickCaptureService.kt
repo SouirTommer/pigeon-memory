@@ -32,6 +32,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileOutputStream
+import java.util.UUID
 
 class QuickCaptureService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -84,17 +85,22 @@ class QuickCaptureService : Service() {
                     delay(delayMs.toLong())
                     val screenshot = captureOneFrame(projection)
                     val app = applicationContext as PigeonApp
-                    val itemId = app.repository.insert(
-                        MemoryItem(
-                            sourcePackage = "",
-                            sourceLabel = "快速擷取",
-                            screenshotPath = screenshot.absolutePath,
-                            rawText = "",
-                            title = "待分析",
-                            status = "pending",
-                            analyzer = "none"
+                    val itemId = try {
+                        app.repository.insert(
+                            MemoryItem(
+                                sourcePackage = "",
+                                sourceLabel = "快速擷取",
+                                screenshotPath = screenshot.absolutePath,
+                                rawText = "",
+                                title = "待分析",
+                                status = "pending",
+                                analyzer = "none"
+                            )
                         )
-                    )
+                    } catch (e: Exception) {
+                        screenshot.delete()
+                        throw e
+                    }
                     CaptureCoordinator.startAnalyzePending(applicationContext, itemId)
                     AnalysisLog.log(this@QuickCaptureService, TAG, "快速擷取完成，開始分析 #$itemId")
                 } catch (e: Exception) {
@@ -180,13 +186,18 @@ class QuickCaptureService : Service() {
         val bitmap = acquireLatestImage(reader).use { image -> imageToBitmap(image) }
         try {
             val dir = File(filesDir, "screenshots").apply { mkdirs() }
-            val file = File(dir, "${System.currentTimeMillis()}.jpg")
-            FileOutputStream(file).use { output ->
-                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 85, output)) {
-                    throw IllegalStateException("截圖編碼失敗")
+            val file = File(dir, "quick_${UUID.randomUUID()}.jpg")
+            try {
+                FileOutputStream(file).use { output ->
+                    if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 85, output)) {
+                        throw IllegalStateException("截圖編碼失敗")
+                    }
                 }
+                return file
+            } catch (e: Exception) {
+                file.delete()
+                throw e
             }
-            return file
         } finally {
             bitmap.recycle()
         }

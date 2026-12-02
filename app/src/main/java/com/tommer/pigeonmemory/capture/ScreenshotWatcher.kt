@@ -2,7 +2,6 @@ package com.tommer.pigeonmemory.capture
 
 import android.content.Context
 import android.database.ContentObserver
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Handler
 import android.os.HandlerThread
@@ -110,9 +109,7 @@ class ScreenshotWatcher(private val context: Context) {
                             MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id.toString()
                         )
                         val bitmap = try {
-                            context.contentResolver.openInputStream(uri)?.use { input ->
-                                BitmapFactory.decodeStream(input)
-                            }
+                            com.tommer.pigeonmemory.util.decodeBitmapDownsampled(context, uri, 2048)
                         } catch (_: Exception) {
                             null
                         }
@@ -148,7 +145,11 @@ class ScreenshotWatcher(private val context: Context) {
                     }
                 }
             } catch (e: Exception) {
-                // 權限未授予或查詢失敗：靜默等下一次變化
+                // 每次檢查只記一行，避免預期中的權限拒絕洗版。
+                AnalysisLog.log(
+                    context, "ScreenshotWatch",
+                    "截圖查詢失敗（可能未授權）：${e.message ?: e.javaClass.simpleName}"
+                )
             }
         }
     }

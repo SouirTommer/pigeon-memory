@@ -48,9 +48,15 @@ class ScreenshotJobService : JobService() {
                     .setTriggerContentUpdateDelay(0L)
                     .setTriggerContentMaxDelay(2000L)
                     .build()
-                scheduler.schedule(info)
+                val result = scheduler.schedule(info)
+                if (result != JobScheduler.RESULT_SUCCESS) {
+                    AnalysisLog.log(context, "ScreenshotWatch", "截圖監聽排程失敗：result=$result")
+                }
             } catch (e: Exception) {
-                // 排程失敗唔好 crash
+                AnalysisLog.log(
+                    context, "ScreenshotWatch",
+                    "截圖監聽排程例外：${e.message ?: e.javaClass.simpleName}"
+                )
             }
         }
 

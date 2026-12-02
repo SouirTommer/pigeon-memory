@@ -1,6 +1,7 @@
 package com.tommer.pigeonmemory.ui
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -18,6 +19,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,7 +50,6 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
@@ -81,8 +83,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.OutlinedTextField
@@ -101,7 +101,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -126,10 +125,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
@@ -141,6 +142,9 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.window.Dialog
@@ -158,7 +162,6 @@ import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
 import kotlinx.coroutines.launch
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import com.tommer.pigeonmemory.PigeonApp
 import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import com.tommer.pigeonmemory.capture.ForegroundAppResolver
 import com.tommer.pigeonmemory.capture.ScreenshotJobService
@@ -234,6 +237,13 @@ fun HomeScreen(
     val haptics = LocalHapticFeedback.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val homeMessage by vm.homeMessage.collectAsStateWithLifecycle()
+    LaunchedEffect(homeMessage) {
+        homeMessage?.let {
+            snackbarHostState.showSnackbar(it)
+            vm.consumeHomeMessage()
+        }
+    }
     LaunchedEffect(items.isNotEmpty()) {
         val prefs = Prefs(context)
         if (items.isNotEmpty() && !prefs.multiSelectHintShown) {
@@ -256,10 +266,23 @@ fun HomeScreen(
     var showFilterSheet by remember { mutableStateOf(false) }
 
     // 長接多選模式
-    var selectionMode by remember { mutableStateOf(false) }
-    var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var selectionMode by rememberSaveable { mutableStateOf(false) }
+    var selectedIds by rememberSaveable(
+        stateSaver = androidx.compose.runtime.saveable.listSaver<Set<Long>, Long>(
+            save = { it.toList() },
+            restore = { it.toSet() }
+        )
+    ) { mutableStateOf<Set<Long>>(emptySet()) }
     var showDeleteSelectedDialog by remember { mutableStateOf(false) }
     fun exitSelection() { selectionMode = false; selectedIds = emptySet() }
+
+    // 篩選或列表變更時只保留目前可見項目，避免操作隱藏或已刪除的記憶。
+    LaunchedEffect(selectionMode, items, query, category, subcategory, appFilter) {
+        if (selectionMode) {
+            selectedIds = selectedIds.intersect(items.map { it.id }.toSet())
+            if (selectedIds.isEmpty()) selectionMode = false
+        }
+    }
 
     // 返回鍵：多選中先退出多選 → 有篩選先清除篩選 → 雙撳先退出 App，避免誤觸返桌面
     var lastBackAt by remember { mutableStateOf(0L) }
@@ -651,7 +674,10 @@ fun HomeScreen(
     }
 }
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(
+    androidx.compose.foundation.ExperimentalFoundationApi::class,
+    androidx.compose.foundation.layout.ExperimentalLayoutApi::class
+)
 @Composable
 private fun MemoryCard(
     item: MemoryItem,
@@ -675,7 +701,12 @@ private fun MemoryCard(
             onLongClickLabel = "選取",
             onClick = onClick,
             onLongClick = onLongClick
-        )
+        ).semantics(mergeDescendants = true) {
+            if (selectionMode) {
+                this.selected = selected
+                role = Role.Checkbox
+            }
+        }
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(20.dp)) {
@@ -692,7 +723,7 @@ private fun MemoryCard(
                         if (item.pinned) {
                             Spacer(Modifier.size(4.dp))
                             Icon(
-                                Icons.Filled.Star, contentDescription = "已釘選",
+                                Icons.Filled.Star, contentDescription = "最愛",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -737,8 +768,8 @@ private fun MemoryCard(
                         )
                     }
                     Spacer(Modifier.height(12.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                    FlowRow(
+                        verticalArrangement = Arrangement.Center,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -790,7 +821,6 @@ private fun MemoryCard(
                     AsyncImage(
                         model = ImageRequest.Builder(context)
                             .data(shotPath)
-                            .size(152, 216)
                             .build(),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
@@ -849,7 +879,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
 
     // 附註：本地狀態為唯一真實來源，item.note 只在首次載入時同步一次，
     // 避免「本地改 → DB 改 → item.note 改 → 覆寫本地」的無限循環。
-    var noteText by remember(itemId) { mutableStateOf<String?>(null) }
+    var noteText by rememberSaveable(itemId) { mutableStateOf<String?>(null) }
     var lastSavedNote by remember(itemId) { mutableStateOf<String?>(null) }
     LaunchedEffect(item?.id, item?.note) {
         val loaded = (itemState as? DetailItemState.Loaded)?.item
@@ -945,9 +975,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                         showDeleteDialog = false
                         val hadCodes = codesOf(current.entitiesJson).isNotEmpty()
                         vm.delete(current)
-                        if (hadCodes) {
-                            scope.launch { snackbarHostState.showSnackbar("已移除取餐號通知") }
-                        }
+                        if (hadCodes) vm.showHomeMessage("已移除取餐號通知")
                         onBack()
                     }) {
                         Text("刪除")
@@ -961,9 +989,48 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
             )
         }
         val shot = current.screenshotPath
-        val entities = parseEntities(current.entitiesJson)
-        val codes = codesOf(current.entitiesJson)
-        val otherEntities = entities.filter { it.first != "代碼" }
+        val shotExists = remember(current.id, shot) {
+            shot?.let { File(it).exists() } == true
+        }
+        val detailPrefs = remember { Prefs(context) }
+        val removeOriginalAfterAnalyze = remember { detailPrefs.removeOriginalAfterAnalyze }
+        val entities = remember(current.id, current.entitiesJson) {
+            parseEntities(current.entitiesJson)
+        }
+        val codes = remember(current.id, current.entitiesJson) { codesOf(current.entitiesJson) }
+        val otherEntities = remember(entities) { entities.filter { it.first != "代碼" } }
+        val detailActions = remember(current.id, current.actionItemsCsv) { current.actionItems() }
+        val detailTags = remember(current.id, current.tagsCsv, current.category, current.subcategory) {
+            current.tags().filter { it != current.category && it != current.subcategory }
+        }
+        val firstPlace = remember(current.id, current.entitiesJson) {
+            try {
+                JSONObject(current.entitiesJson).optJSONArray("places")
+                    ?.optString(0)?.takeIf { it.isNotBlank() }
+            } catch (e: Exception) { null }
+        }
+        val eventTime = remember(current.id, current.entitiesJson) {
+            eventTimeOf(current.entitiesJson)
+        }
+        val eventMillis = remember(eventTime) { eventTime?.let { parseEventTimeMillis(it) } }
+        val eventEndTime = remember(current.id, current.entitiesJson) {
+            eventEndTimeOf(current.entitiesJson)
+        }
+        val eventEndMillis = remember(eventEndTime) {
+            eventEndTime?.let { parseEventTimeMillis(it) }
+        }
+        val eventAllDay = eventTime?.length == 10
+        val eventRangeText = remember(eventTime, eventEndTime) {
+            fun formatEventValue(value: String): String? =
+                parseEventTimeMillis(value)?.let { millis ->
+                    val pattern = if (value.length == 10) "M月d日" else "M月d日 HH:mm"
+                    SimpleDateFormat(pattern, Locale.CHINESE).format(Date(millis))
+                }
+            val startText = eventTime?.let { formatEventValue(it) }
+            val endText = eventEndTime?.let { formatEventValue(it) }
+            if (startText == null) null
+            else "活動時間：" + startText + (endText?.let { " – $it" } ?: "")
+        }
 
         if (current.status == "analyzing") {
             Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -984,7 +1051,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
         ) {
             item { Spacer(Modifier.height(4.dp)) }
 
-            if (shot != null && File(shot).exists()) {
+            if (shot != null && shotExists) {
                 item {
                     var showFullImage by remember { mutableStateOf(false) }
                     Surface(
@@ -1008,15 +1075,23 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                             var scale by remember { mutableStateOf(1f) }
                             var offsetX by remember { mutableStateOf(0f) }
                             var offsetY by remember { mutableStateOf(0f) }
+                            var containerWidth by remember { mutableStateOf(0) }
+                            var containerHeight by remember { mutableStateOf(0) }
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .onSizeChanged {
+                                        containerWidth = it.width
+                                        containerHeight = it.height
+                                    }
                                     .pointerInput(Unit) {
                                         detectTransformGestures { _, pan, zoom, _ ->
                                             scale = (scale * zoom).coerceIn(1f, 5f)
                                             if (scale > 1f) {
-                                                offsetX += pan.x
-                                                offsetY += pan.y
+                                                val maxX = containerWidth * (scale - 1f) / 2f
+                                                val maxY = containerHeight * (scale - 1f) / 2f
+                                                offsetX = (offsetX + pan.x).coerceIn(-maxX, maxX)
+                                                offsetY = (offsetY + pan.y).coerceIn(-maxY, maxY)
                                             } else {
                                                 offsetX = 0f
                                                 offsetY = 0f
@@ -1049,10 +1124,10 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                     }
                 }
             }
-            if (shot != null && File(shot).exists() && Prefs(context).removeOriginalAfterAnalyze) {
+            if (shot != null && shotExists && removeOriginalAfterAnalyze) {
                 item {
                     OutlinedButton(
-                        onClick = { saveScreenshotToGallery(context, shot) },
+                        onClick = { saveScreenshotToGallery(scope, context, shot) },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1070,25 +1145,20 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val headerEventTime = eventTimeOf(current.entitiesJson)
-                        val headerEventMillis = headerEventTime?.let { parseEventTimeMillis(it) }
-                        val headerEventEndMillis = eventEndTimeOf(current.entitiesJson)?.let { parseEventTimeMillis(it) }
-                        val headerEventAllDay = headerEventTime?.length == 10
-                        if (headerEventMillis != null) {
+                        if (eventMillis != null) {
                             item {
                                 SuggestionChip(
                                     onClick = {
-                                        val place = try {
-                                            JSONObject(current.entitiesJson).optJSONArray("places")?.optString(0)?.takeIf { it.isNotBlank() }
-                                        } catch (e: Exception) { null }
-                                        context.startActivity(
+                                        val started = safeStartActivity(
+                                            context,
                                             buildCalendarInsertIntent(
-                                                current.title, headerEventMillis, place, current.summary,
-                                                endMillis = headerEventEndMillis, allDay = headerEventAllDay
+                                                current.title, eventMillis, firstPlace, current.summary,
+                                                endMillis = eventEndMillis, allDay = eventAllDay
                                             )
-                                        )
-                                        val prefs = Prefs(context)
-                                        prefs.calendarAddedIds = prefs.calendarAddedIds + current.id
+                                        ) {
+                                            scope.launch { snackbarHostState.showSnackbar("找不到可開啟行事曆的 App") }
+                                        }
+                                        if (started) vm.markCalendarAdded(current.id)
                                     },
                                     label = { Text("行事曆活動") },
                                     icon = { Icon(Icons.Filled.DateRange, contentDescription = null, modifier = Modifier.size(18.dp)) }
@@ -1221,7 +1291,11 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                                                                 "電話" -> Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + v.filter { it.isDigit() || it == '+' }))
                                                                 else -> Intent(Intent.ACTION_VIEW, Uri.parse(v))
                                                             }
-                                                            context.startActivity(intent)
+                                                            safeStartActivity(context, intent) {
+                                                                scope.launch {
+                                                                    snackbarHostState.showSnackbar("找不到可處理此操作的 App")
+                                                                }
+                                                            }
                                                         }
                                                         .padding(vertical = 8.dp)
                                                 )
@@ -1241,22 +1315,6 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                     }
                 }
             }
-            val eventTime = eventTimeOf(current.entitiesJson)
-            val eventMillis = eventTime?.let { parseEventTimeMillis(it) }
-            val eventEndTime = eventEndTimeOf(current.entitiesJson)
-            val eventEndMillis = eventEndTime?.let { parseEventTimeMillis(it) }
-            val eventAllDay = eventTime?.length == 10
-            val eventRangeText = run {
-                fun formatEventValue(value: String): String? =
-                    parseEventTimeMillis(value)?.let { millis ->
-                        val pattern = if (value.length == 10) "M月d日" else "M月d日 HH:mm"
-                        SimpleDateFormat(pattern, Locale.CHINESE).format(Date(millis))
-                    }
-                val startText = eventTime?.let { formatEventValue(it) }
-                val endText = eventEndTime?.let { formatEventValue(it) }
-                if (startText == null) null
-                else "活動時間：" + startText + (endText?.let { " – $it" } ?: "")
-            }
             if (eventMillis != null) {
                 item {
                     Column(
@@ -1272,17 +1330,16 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                         }
                         FilledTonalButton(
                             onClick = {
-                                val place = try {
-                                    JSONObject(current.entitiesJson).optJSONArray("places")?.optString(0)?.takeIf { it.isNotBlank() }
-                                } catch (e: Exception) { null }
-                                context.startActivity(
+                                val started = safeStartActivity(
+                                    context,
                                     buildCalendarInsertIntent(
-                                        current.title, eventMillis, place, current.summary,
+                                        current.title, eventMillis, firstPlace, current.summary,
                                         endMillis = eventEndMillis, allDay = eventAllDay
                                     )
-                                )
-                                val prefs = Prefs(context)
-                                prefs.calendarAddedIds = prefs.calendarAddedIds + current.id
+                                ) {
+                                    scope.launch { snackbarHostState.showSnackbar("找不到可開啟行事曆的 App") }
+                                }
+                                if (started) vm.markCalendarAdded(current.id)
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -1293,12 +1350,12 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                     }
                 }
             }
-            if (current.actionItems().isNotEmpty()) {
+            if (detailActions.isNotEmpty()) {
                 item {
                     SectionCard(title = "跟進事項") {
                         SelectionContainer {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                current.actionItems().forEach { action ->
+                                detailActions.forEach { action ->
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(
                                             Icons.Outlined.CheckCircle,
@@ -1315,7 +1372,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                     }
                 }
             }
-            if (current.tags().filter { it != current.category && it != current.subcategory }.isNotEmpty()) {
+            if (detailTags.isNotEmpty()) {
                 item {
                     Column {
                         Text(
@@ -1325,7 +1382,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                         )
                         Spacer(Modifier.height(8.dp))
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(current.tags().filter { it != current.category && it != current.subcategory }) { tag ->
+                            items(detailTags) { tag ->
                                 SuggestionChip(onClick = { onTagClick(tag) }, label = { Text(tag) })
                             }
                         }
@@ -1508,20 +1565,44 @@ private fun parseEntities(json: String): List<Pair<String, List<String>>> {
     }
 }
 
+private fun safeStartActivity(
+    context: Context,
+    intent: Intent,
+    onError: (() -> Unit)? = null
+): Boolean {
+    return try {
+        context.startActivity(intent)
+        true
+    } catch (e: ActivityNotFoundException) {
+        android.util.Log.w("PigeonUI", "No activity for intent", e)
+        onError?.invoke()
+        false
+    } catch (e: IllegalArgumentException) {
+        android.util.Log.w("PigeonUI", "Invalid intent", e)
+        onError?.invoke()
+        false
+    }
+}
+
 private fun shareItem(context: Context, item: MemoryItem) {
     val path = item.screenshotPath
     val file = if (path != null) File(path) else null
     if (file != null && file.exists()) {
         // 分享截圖本身，唔係 OCR 文字
-        val uri = androidx.core.content.FileProvider.getUriForFile(
-            context, context.packageName + ".fileprovider", file
-        )
+        val uri = try {
+            androidx.core.content.FileProvider.getUriForFile(
+                context, context.packageName + ".fileprovider", file
+            )
+        } catch (e: IllegalArgumentException) {
+            android.util.Log.w("PigeonUI", "Cannot create share URI", e)
+            return
+        }
         val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "image/jpeg"
+            type = if (file.extension.equals("png", ignoreCase = true)) "image/png" else "image/jpeg"
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(intent, "分享截圖"))
+        safeStartActivity(context, Intent.createChooser(intent, "分享截圖"))
     } else {
         val text = buildString {
             append(item.title).append("\n").append(item.summary)
@@ -1530,33 +1611,61 @@ private fun shareItem(context: Context, item: MemoryItem) {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, text)
         }
-        context.startActivity(Intent.createChooser(intent, "分享記憶"))
+        safeStartActivity(context, Intent.createChooser(intent, "分享記憶"))
     }
 }
 
 /** 將 App 私有截圖副本存返去圖庫（Pictures/Screenshots）。 */
-private fun saveScreenshotToGallery(context: Context, path: String) {
-    try {
-        val values = android.content.ContentValues().apply {
-            put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "pigeon_${System.currentTimeMillis()}.jpg")
-            put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-            put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Screenshots")
-            put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
+private fun saveScreenshotToGallery(
+    scope: kotlinx.coroutines.CoroutineScope,
+    context: Context,
+    path: String
+) {
+    scope.launch {
+        val success = withContext(Dispatchers.IO) {
+            var pendingUri: Uri? = null
+            try {
+                val file = File(path)
+                val isPng = file.extension.equals("png", ignoreCase = true)
+                val extension = if (isPng) "png" else "jpg"
+                val values = android.content.ContentValues().apply {
+                    put(
+                        android.provider.MediaStore.Images.Media.DISPLAY_NAME,
+                        "pigeon_${System.currentTimeMillis()}.$extension"
+                    )
+                    put(
+                        android.provider.MediaStore.Images.Media.MIME_TYPE,
+                        if (isPng) "image/png" else "image/jpeg"
+                    )
+                    put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Screenshots")
+                    put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                val uri = context.contentResolver.insert(
+                    android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    values
+                ) ?: throw java.io.IOException("Cannot create MediaStore entry")
+                pendingUri = uri
+                val output = context.contentResolver.openOutputStream(uri)
+                    ?: throw java.io.IOException("Cannot open output stream")
+                output.use { out ->
+                    file.inputStream().use { input -> input.copyTo(out) }
+                }
+                values.clear()
+                values.put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
+                context.contentResolver.update(uri, values, null, null)
+                true
+            } catch (e: Exception) {
+                pendingUri?.let { uri ->
+                    runCatching { context.contentResolver.delete(uri, null, null) }
+                }
+                false
+            }
         }
-        val uri = context.contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-        if (uri == null) {
-            Toast.makeText(context, "存回失敗", Toast.LENGTH_SHORT).show()
-            return
-        }
-        context.contentResolver.openOutputStream(uri)?.use { out ->
-            File(path).inputStream().use { input -> input.copyTo(out) }
-        }
-        values.clear()
-        values.put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
-        context.contentResolver.update(uri, values, null, null)
-        Toast.makeText(context, "已存回圖庫", Toast.LENGTH_SHORT).show()
-    } catch (e: Exception) {
-        Toast.makeText(context, "存回失敗：${e.message}", Toast.LENGTH_SHORT).show()
+        Toast.makeText(
+            context,
+            if (success) "已存回圖庫" else "存回失敗",
+            Toast.LENGTH_SHORT
+        ).show()
     }
 }
 
@@ -1732,6 +1841,11 @@ fun SettingsScreen(
                                             onAccentColorChange(option.key)
                                             onUseDynamicColorChange(false)
                                             showAccentDialog = false
+                                        }
+                                        .semantics(mergeDescendants = true) {
+                                            contentDescription = option.name
+                                            this.selected = option.key == currentAccent.key
+                                            role = Role.Button
                                         },
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -1830,12 +1944,12 @@ fun SettingsScreen(
                         trailingContent = {
                             Switch(checked = watch, onCheckedChange = null)
                         },
-                        modifier = Modifier.clickable {
+                        modifier = Modifier.toggleable(value = watch, role = Role.Switch) {
                             val v = !watch
                             watch = v
                             prefs.screenshotWatch = v
                             if (v) ScreenshotJobService.schedule(context) else ScreenshotJobService.cancel(context)
-                        }
+                        }.semantics(mergeDescendants = true) { }
                     )
                     ListItem(
                         headlineContent = { Text("擷取後自動分析") },
@@ -1843,11 +1957,11 @@ fun SettingsScreen(
                         trailingContent = {
                             Switch(checked = autoAnalyze, onCheckedChange = null)
                         },
-                        modifier = Modifier.clickable {
+                        modifier = Modifier.toggleable(value = autoAnalyze, role = Role.Switch) {
                             val v = !autoAnalyze
                             autoAnalyze = v
                             prefs.autoAnalyze = v
-                        }
+                        }.semantics(mergeDescendants = true) { }
                     )
                     ListItem(
                         headlineContent = { Text("分析後移除圖庫原圖") },
@@ -1855,23 +1969,22 @@ fun SettingsScreen(
                         trailingContent = {
                             Switch(checked = removeOriginal, onCheckedChange = null)
                         },
-                        modifier = Modifier.clickable {
+                        modifier = Modifier.toggleable(value = removeOriginal, role = Role.Switch) {
                             val v = !removeOriginal
                             removeOriginal = v
                             prefs.removeOriginalAfterAnalyze = v
                             if (v && android.os.Build.VERSION.SDK_INT >= 31 &&
                                 !android.provider.MediaStore.canManageMedia(context)
                             ) {
-                                try {
-                                    context.startActivity(
-                                        Intent(
-                                            Settings.ACTION_REQUEST_MANAGE_MEDIA,
-                                            Uri.parse("package:" + context.packageName)
-                                        )
+                                safeStartActivity(
+                                    context,
+                                    Intent(
+                                        Settings.ACTION_REQUEST_MANAGE_MEDIA,
+                                        Uri.parse("package:" + context.packageName)
                                     )
-                                } catch (e: Exception) { }
+                                )
                             }
-                        }
+                        }.semantics(mergeDescendants = true) { }
                     )
                 }
             }
@@ -1885,12 +1998,12 @@ fun SettingsScreen(
                         trailingContent = {
                             Switch(checked = cloudEnabled, onCheckedChange = null)
                         },
-                        modifier = Modifier.clickable {
+                        modifier = Modifier.toggleable(value = cloudEnabled, role = Role.Switch) {
                             val v = !cloudEnabled
                             cloudEnabled = v
                             prefs.cloudEnabled = v
                             if (!v) cloudTestResult = null
-                        }
+                        }.semantics(mergeDescendants = true) { }
                     )
                     if (cloudEnabled) {
                         OutlinedTextField(
@@ -1996,11 +2109,11 @@ fun SettingsScreen(
                         trailingContent = {
                             Switch(checked = localModelUseGpu, onCheckedChange = null)
                         },
-                        modifier = Modifier.clickable {
+                        modifier = Modifier.toggleable(value = localModelUseGpu, role = Role.Switch) {
                             val v = !localModelUseGpu
                             localModelUseGpu = v
                             prefs.localModelUseGpu = v
-                        }
+                        }.semantics(mergeDescendants = true) { }
                     )
                 }
             }
@@ -2014,11 +2127,11 @@ fun SettingsScreen(
                         trailingContent = {
                             Switch(checked = pickupNotification, onCheckedChange = null)
                         },
-                        modifier = Modifier.clickable {
+                        modifier = Modifier.toggleable(value = pickupNotification, role = Role.Switch) {
                             val v = !pickupNotification
                             pickupNotification = v
                             prefs.pickupNotificationEnabled = v
-                        }
+                        }.semantics(mergeDescendants = true) { }
                     )
                     ListItem(
                         headlineContent = { Text("已取餐後自動刪除") },
@@ -2026,11 +2139,11 @@ fun SettingsScreen(
                         trailingContent = {
                             Switch(checked = autoDeleteOnPickup, onCheckedChange = null)
                         },
-                        modifier = Modifier.clickable {
+                        modifier = Modifier.toggleable(value = autoDeleteOnPickup, role = Role.Switch) {
                             val v = !autoDeleteOnPickup
                             autoDeleteOnPickup = v
                             prefs.autoDeleteOnPickup = v
-                        }
+                        }.semantics(mergeDescendants = true) { }
                     )
                 }
             }
@@ -2140,7 +2253,8 @@ fun SettingsScreen(
                         supporting = if (photoGranted) "已授權" else "未授權（監聽新截圖所需）",
                         onClick = {
                             if (photoGranted) {
-                                context.startActivity(
+                                safeStartActivity(
+                                    context,
                                     Intent(
                                         Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                                         Uri.parse("package:${context.packageName}")
@@ -2176,7 +2290,7 @@ fun SettingsScreen(
                             val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
                                 data = Uri.parse("package:${context.packageName}")
                             }
-                            context.startActivity(intent)
+                            safeStartActivity(context, intent)
                         }
                     )
                     SettingsRow(
@@ -2184,10 +2298,10 @@ fun SettingsScreen(
                         title = "使用情況存取權（按 App 分類）",
                         supporting = if (usageAccess) "已授權" else "未授權",
                         onClick = {
-                            context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                            safeStartActivity(context, Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
                         }
                     )
-                    val delaySec = Prefs(context).lastTriggerDelaySec
+                    val delaySec = remember { prefs.lastTriggerDelaySec }
                     if (delaySec >= 0) {
                         Text(
                             "上次截圖觸發延遲：$delaySec 秒",

@@ -159,13 +159,15 @@ object AnalysisParser {
                         !value.endsWith(" 00:00") -> {
                         // 00:00 多數係 AI 用今日日期充數；過去日期都唔收
                         val millis = try {
-                            java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).parse(value)?.time
+                            java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
+                                .apply { isLenient = false }.parse(value)?.time
                         } catch (e: Exception) { null }
                         if (millis != null && millis >= now - 24 * 3600 * 1000L) millis else null
                     }
                     Regex("""\d{4}-\d{2}-\d{2}""").matches(value) -> {
                         val millis = try {
-                            java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(value)?.time
+                            java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+                                .apply { isLenient = false }.parse(value)?.time
                         } catch (e: Exception) { null }
                         if (millis != null && millis >= startOfToday) {
                             if (dateOnlyEndOfDay) millis + 24 * 3600 * 1000L - 1000L else millis

@@ -13,14 +13,22 @@ class MemoryRepository(private val dao: MemoryDao) {
 
     fun observeSubcategories(category: String): Flow<List<String>> = dao.observeSubcategories(category)
 
-    /** 分類樹字串：例如「購物（細分類：電子產品、優惠情報）；餐飲」。冇任何分類就空字串。 */
+    /** 分類樹字串：最多 60 個分類名，名稱截至 24 字，避免 prompt 無限膨脹。 */
     suspend fun categoryTree(): String {
         val pairs = dao.usedCategoryPairs()
         if (pairs.isEmpty()) return ""
-        return pairs.groupBy { it.category }.entries.joinToString("；") { (cat, list) ->
-            val subs = list.map { it.subcategory }.filter { it.isNotBlank() }.distinct()
+        var remainingNames = 60
+        return pairs.groupBy { it.category }.entries.mapNotNull { (rawCat, list) ->
+            if (remainingNames <= 0) return@mapNotNull null
+            val cat = rawCat.take(24)
+            remainingNames--
+            val subs = list.map { it.subcategory.take(24) }
+                .filter { it.isNotBlank() }
+                .distinct()
+                .take(remainingNames)
+            remainingNames -= subs.size
             if (subs.isEmpty()) cat else "$cat（細分類：${subs.joinToString("、")}）"
-        }
+        }.joinToString("；")
     }
 
     suspend fun getById(id: Long): MemoryItem? = dao.getById(id)
@@ -57,6 +65,21 @@ class MemoryRepository(private val dao: MemoryDao) {
     suspend fun claimPending(id: Long): Int = dao.claimPending(id)
     suspend fun stalePending(cutoff: Long): List<MemoryItem> = dao.getStalePending(cutoff)
     suspend fun staleAnalyzing(cutoff: Long): List<MemoryItem> = dao.getStaleAnalyzing(cutoff)
+    suspend fun completeIfStillAnalyzing(
+        id: Long,
+        title: String,
+        summary: String,
+        category: String,
+        subcategory: String,
+        tagsCsv: String,
+        entitiesJson: String,
+        actionItemsCsv: String,
+        ocrText: String,
+        analyzer: String
+    ): Int = dao.completeIfStillAnalyzing(
+        id, title, summary, category, subcategory, tagsCsv, entitiesJson,
+        actionItemsCsv, ocrText, analyzer
+    )
     suspend fun usedCategories(): List<String> = dao.usedCategories()
     fun observeCategories(): Flow<List<String>> = dao.observeCategories()
     fun observeSourceLabels(): Flow<List<String>> = dao.observeSourceLabels()

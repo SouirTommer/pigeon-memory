@@ -1,9 +1,7 @@
 package com.tommer.pigeonmemory.ui
 
 import android.Manifest
-import android.app.Activity
 import android.content.Context
-import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -55,7 +53,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -451,10 +448,10 @@ private fun ModelDownloadStep(
                 Text("下載本地模型")
             }
             OutlinedButton(onClick = onUseCloud, modifier = Modifier.fillMaxWidth()) {
-                Text("使用雲端 AI（免下載）")
+                Text("啟用雲端 AI（稍後設定 Key）")
             }
             Text(
-                "截圖會上傳至 OpenCode Go 分析，可在設定填入 API Key.",
+                "此選項只會啟用雲端 AI，不代表設定已完成。截圖會上傳至 OpenCode Go 分析；請在「設定 → 分析」填入 API Key 後才能使用。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -519,15 +516,6 @@ private fun hasNotificationPermission(context: Context): Boolean =
         true
     }
 
-private fun findActivity(context: Context): Activity? {
-    var current: Context? = context
-    while (current is ContextWrapper) {
-        if (current is Activity) return current
-        current = current.baseContext
-    }
-    return null
-}
-
 private fun openAppSettings(context: Context) {
     runCatching {
         context.startActivity(
@@ -537,14 +525,4 @@ private fun openAppSettings(context: Context) {
             )
         )
     }
-}
-
-/**
- * 用於判斷是否已被永久拒絕（系統不再顯示授權視窗）。
- * 目前未直接使用；保留以備日後需要更精確的提示。
- */
-@Suppress("unused")
-private fun shouldShowRationale(context: Context, permission: String): Boolean {
-    val activity = findActivity(context) ?: return true
-    return ActivityCompat.shouldShowRequestPermissionRationale(activity, permission)
 }

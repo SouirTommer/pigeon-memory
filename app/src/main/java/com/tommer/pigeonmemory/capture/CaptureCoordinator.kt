@@ -2,7 +2,6 @@ package com.tommer.pigeonmemory.capture
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.widget.Toast
@@ -26,6 +25,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.util.UUID
 
 /**
  * 擷取流程（用戶 2026-11-30 定案）：唔好一律分析。
@@ -56,33 +56,35 @@ object CaptureCoordinator {
                 }
 
                 var shotPath: String? = null
+                var shotFile: File? = null
                 if (bitmap != null) {
-                    val dir = File(context.filesDir, "screenshots").apply { mkdirs() }
-                    val file = File(dir, "shot_${System.currentTimeMillis()}.jpg")
-                    FileOutputStream(file).use { out ->
-                        bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
-                    }
-                    shotPath = file.absolutePath
+                    shotFile = writeCaptureBitmap(context, bitmap)
+                    shotPath = shotFile.absolutePath
                 }
 
-                val itemId = captureMutex.withLock {
+                val itemId = try {
+                    captureMutex.withLock {
                     // 只取代同一來源、仍未開始分析嘅 pending；其他來源同 analyzing 項目保留。
                     app.repository.pendingBySourceLabel(label).forEach { old ->
                         old.screenshotPath?.let { File(it).delete() }
                         app.repository.delete(old)
                     }
-                    app.repository.insert(
-                        MemoryItem(
-                            sourcePackage = sourcePackage,
-                            sourceLabel = label,
-                            screenshotPath = shotPath,
-                            rawText = windowText,
-                            title = "待分析",
-                            status = "pending",
-                            analyzer = "none",
-                            sourceUri = sourceUri
+                        app.repository.insert(
+                            MemoryItem(
+                                sourcePackage = sourcePackage,
+                                sourceLabel = label,
+                                screenshotPath = shotPath,
+                                rawText = windowText,
+                                title = "待分析",
+                                status = "pending",
+                                analyzer = "none",
+                                sourceUri = sourceUri
+                            )
                         )
-                    )
+                    }
+                } catch (e: Exception) {
+                    shotFile?.delete()
+                    throw e
                 }
                 // 自動分析：設定開咗，或者偵測到係一鍵閃記（前景 App 係 aimemory）就直接分析，唔出待分析提示
                 val auto = Prefs(context).autoAnalyze || sourcePackage == "com.oplus.aimemory"
@@ -121,26 +123,31 @@ object CaptureCoordinator {
         val app = context.applicationContext as PigeonApp
         scope.launch {
             try {
-                val bitmap = context.contentResolver.openInputStream(uri)?.use { input ->
-                    BitmapFactory.decodeStream(input)
-                } ?: return@launch
-                val dir = File(context.filesDir, "screenshots").apply { mkdirs() }
-                val file = File(dir, "shot_${System.currentTimeMillis()}.jpg")
-                FileOutputStream(file).use { out ->
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                val bitmap = com.tommer.pigeonmemory.util.decodeBitmapDownsampled(
+                    context, uri, 2048
+                ) ?: return@launch
+                val file = try {
+                    writeCaptureBitmap(context, bitmap)
+                } finally {
+                    bitmap.recycle()
                 }
-                val itemId = app.repository.insert(
-                    MemoryItem(
-                        sourcePackage = "",
-                        sourceLabel = "手動加入",
-                        screenshotPath = file.absolutePath,
-                        rawText = "",
-                        title = "待分析",
-                        status = "pending",
-                        analyzer = "none",
-                        sourceUri = uri.toString()
+                val itemId = try {
+                    app.repository.insert(
+                        MemoryItem(
+                            sourcePackage = "",
+                            sourceLabel = "手動加入",
+                            screenshotPath = file.absolutePath,
+                            rawText = "",
+                            title = "待分析",
+                            status = "pending",
+                            analyzer = "none",
+                            sourceUri = uri.toString()
+                        )
                     )
-                )
+                } catch (e: Exception) {
+                    file.delete()
+                    throw e
+                }
                 analyzePending(context, itemId, notify = false)
             } catch (e: Exception) {
                 AnalysisLog.log(context, TAG, "手動加圖失敗：${e.message ?: e.javaClass.simpleName}")
@@ -159,13 +166,13 @@ object CaptureCoordinator {
         if (item.status != "pending") return
         // DB 原子認領，避免通知、服務同手動入口同時分析同一項目。
         if (app.repository.claimPending(itemId) != 1) return
+        var ocrText = item.ocrText
         try {
             AnalysisLog.log(context, TAG, "開始分析 #$itemId（${item.title}，來源：${item.sourceLabel}）")
 
-            var ocrText = item.ocrText
             var bmp: android.graphics.Bitmap? = null
             if (item.screenshotPath != null) {
-                bmp = com.tommer.pigeonmemory.util.decodeBitmapDownsampled(item.screenshotPath, 4096)
+                bmp = com.tommer.pigeonmemory.util.decodeBitmapDownsampled(item.screenshotPath, 2048)
             }
             if (ocrText.isBlank() && item.rawText.length < 40 && bmp != null) {
                 if (notify) {
@@ -246,8 +253,8 @@ object CaptureCoordinator {
                 "分析出錯 #$itemId：${e.message ?: e.javaClass.simpleName}，改用基本記錄"
             )
             try {
-                val result = bareFallbackResult(item.rawText, item.ocrText, item.sourceLabel)
-                applyResult(app, itemId, item.ocrText, result, "none")
+                val result = bareFallbackResult(item.rawText, ocrText, item.sourceLabel)
+                applyResult(app, itemId, ocrText, result, "none")
                 AnalysisLog.log(
                     context, TAG,
                     "分析完成 #$itemId（${result.title}，分類：${result.category}，分析器：none）"
@@ -288,9 +295,20 @@ object CaptureCoordinator {
             }
             app.repository.staleAnalyzing(now - 5 * 60 * 1000L).forEach { item ->
                 val result = bareFallbackResult(item.rawText, item.ocrText, item.sourceLabel)
-                applyResult(app, item.id, item.ocrText, result, "none")
-                // 分析卡死喺 "analyzing"：補完之後收起遺留嘅進度通知
-                LiveUpdateManager.finish(context, item.id)
+                val updated = app.repository.completeIfStillAnalyzing(
+                    id = item.id,
+                    title = result.title,
+                    summary = result.summary,
+                    category = result.category,
+                    subcategory = result.subcategory,
+                    tagsCsv = result.tags.joinToString(","),
+                    entitiesJson = JSONObject(result.entities).toString(),
+                    actionItemsCsv = result.actionItems.joinToString("\n"),
+                    ocrText = item.ocrText,
+                    analyzer = "none"
+                )
+                // 只有原子補完成功先收通知；正常分析已完成的項目唔再覆寫。
+                if (updated == 1) LiveUpdateManager.finish(context, item.id)
             }
         } catch (e: Exception) {
             // 清理失敗（DB／分析器）唔可以經 lifecycleScope 無 handler 嘅 launch 拋出去 crash
@@ -298,11 +316,6 @@ object CaptureCoordinator {
         }
     }
 
-    /**
-     * 分析入庫後：如果 entities.codes 有值，而且文字係取餐／取件場景，
-     * 就出常駐 Live Update 顯示個碼，直到用戶撳「完成」為止。
-     * 由 analyzePending 同 cleanupStale 共用，所以係 internal。
-     */
     /** 分析完成通知：一律用普通完成通知（查看＋關閉）。 */
     private fun maybeShowDone(context: Context, itemId: Long, category: String, itemTitle: String) {
         LiveUpdateManager.showDone(context, itemId, category, itemTitle)
@@ -414,6 +427,22 @@ object CaptureCoordinator {
                 // 分析／入庫失敗都唔可以俾佢傳到 uncaught-exception handler 度 crash
                 AnalysisLog.log(context, TAG, "saveText 失敗：${e.message ?: e.javaClass.simpleName}")
             }
+        }
+    }
+
+    private fun writeCaptureBitmap(context: Context, bitmap: Bitmap): File {
+        val dir = File(context.filesDir, "screenshots").apply { mkdirs() }
+        val file = File(dir, "shot_${UUID.randomUUID()}.jpg")
+        try {
+            FileOutputStream(file).use { out ->
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)) {
+                    throw IllegalStateException("截圖編碼失敗")
+                }
+            }
+            return file
+        } catch (e: Exception) {
+            file.delete()
+            throw e
         }
     }
 
