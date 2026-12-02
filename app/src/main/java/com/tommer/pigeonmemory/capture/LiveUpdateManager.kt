@@ -100,13 +100,8 @@ object LiveUpdateManager {
             try {
                 val thumbnail = com.tommer.pigeonmemory.util.decodeBitmapDownsampled(imagePath, 1024)
                 if (thumbnail != null) {
+                    // BigPictureStyle 會取代 ProgressStyle，令通知失去 Live Update promotion；只用大圖示顯示縮圖。
                     builder.setLargeIcon(thumbnail)
-                    // 有縮圖時以 BigPictureStyle 取代 Live Update 嘅空白進度樣式。
-                    builder.setStyle(
-                        Notification.BigPictureStyle()
-                            .bigPicture(thumbnail)
-                            .setBigContentTitle("已擷取畫面")
-                    )
                 }
             } catch (e: Exception) {
                 Log.w("LiveUpdate", "Pending thumbnail decode failed", e)
