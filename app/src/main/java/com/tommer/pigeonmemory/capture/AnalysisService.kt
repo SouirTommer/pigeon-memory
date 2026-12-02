@@ -12,7 +12,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 背景分析專用前景服務：
@@ -26,12 +25,14 @@ class AnalysisService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val queue = ArrayDeque<Long>()
-    private val draining = AtomicBoolean(false)
+    private var draining = false
+    private var latestStartId = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val itemId = intent?.getLongExtra(EXTRA_ITEM_ID, -1L) ?: -1L
+        synchronized(queue) { latestStartId = startId }
 
         // 一定要即刻 startForeground：系統 5 秒內見唔到前景通知就會殺服務
         try {
@@ -47,18 +48,26 @@ class AnalysisService : Service() {
 
         if (itemId <= 0) {
             // 冇嘢做（例如重啟）就即刻收工，但唔好干擾緊跑緊嘅 batch
-            if (!draining.get()) finishUp()
+            val idle = synchronized(queue) { !draining && queue.isEmpty() }
+            if (idle) finishUp(startId)
             return START_NOT_STICKY
         }
 
-        synchronized(queue) { queue.addLast(itemId) }
-        drain()
+        val shouldDrain = synchronized(queue) {
+            if (!queue.contains(itemId)) queue.addLast(itemId)
+            if (draining) {
+                false
+            } else {
+                draining = true
+                true
+            }
+        }
+        if (shouldDrain) drain()
         return START_NOT_STICKY
     }
 
     /** 只得一條 worker：每次都將 queue 抽乾為止，避免兩條分析同時搶模型。 */
     private fun drain() {
-        if (!draining.compareAndSet(false, true)) return
         scope.launch {
             try {
                 while (true) {
@@ -76,20 +85,29 @@ class AnalysisService : Service() {
                 } catch (t: Throwable) {
                     Log.w(TAG, "unloadEngine failed", t)
                 }
-                draining.set(false)
-                finishUp()
+                // enqueue 同 draining 用同一把鎖；有新項目就由新 worker 再抽乾。
+                val idleStopId = synchronized(queue) {
+                    if (queue.isEmpty()) {
+                        draining = false
+                        latestStartId
+                    } else {
+                        -1
+                    }
+                }
+                if (idleStopId >= 0) finishUp(idleStopId) else drain()
             }
         }
     }
 
-    private fun finishUp() {
+    private fun finishUp(startId: Int) {
+        // 若期間有新 start，stopSelfResult 會回 false，舊 worker 唔會殺死新 batch。
+        if (!stopSelfResult(startId)) return
         try {
             // 「已存入」係 3001；只移除前景服務掛住嘅 3000 分析進度
             stopForeground(STOP_FOREGROUND_REMOVE)
         } catch (t: Throwable) {
             Log.w(TAG, "stopForeground failed", t)
         }
-        stopSelf()
     }
 
     override fun onDestroy() {

@@ -48,7 +48,49 @@ interface MemoryDao {
     suspend fun insert(item: MemoryItem): Long
 
     @Update
-    suspend fun update(item: MemoryItem)
+    suspend fun update(item: MemoryItem): Int
+
+    @Query("UPDATE memory_items SET pinned = :pinned WHERE id = :id")
+    suspend fun updatePinned(id: Long, pinned: Boolean)
+
+    @Query("UPDATE memory_items SET note = :note WHERE id = :id")
+    suspend fun updateNote(id: Long, note: String)
+
+    @Query("UPDATE memory_items SET category = :category, subcategory = :subcategory WHERE id = :itemId")
+    suspend fun updateCategory(itemId: Long, category: String, subcategory: String)
+
+    @Query("UPDATE memory_items SET status = :status WHERE id = :id")
+    suspend fun updateStatus(id: Long, status: String)
+
+    @Query(
+        """
+        UPDATE memory_items SET
+            title = :title,
+            summary = :summary,
+            category = :category,
+            subcategory = :subcategory,
+            tagsCsv = :tagsCsv,
+            entitiesJson = :entitiesJson,
+            actionItemsCsv = :actionItemsCsv,
+            ocrText = :ocrText,
+            analyzer = :analyzer,
+            status = :status
+        WHERE id = :id
+        """
+    )
+    suspend fun updateAnalysisResult(
+        id: Long,
+        title: String,
+        summary: String,
+        category: String,
+        subcategory: String,
+        tagsCsv: String,
+        entitiesJson: String,
+        actionItemsCsv: String,
+        ocrText: String,
+        analyzer: String,
+        status: String
+    )
 
     @Delete
     suspend fun delete(item: MemoryItem)
@@ -64,6 +106,13 @@ interface MemoryDao {
 
     @Query("SELECT * FROM memory_items WHERE status = 'pending'")
     suspend fun getAllPending(): List<MemoryItem>
+
+    @Query("SELECT * FROM memory_items WHERE status = 'pending' AND sourceLabel = :sourceLabel")
+    suspend fun getPendingBySourceLabel(sourceLabel: String): List<MemoryItem>
+
+    /** 原子認領：只有仍然 pending 嘅項目可以先進入 analyzing。 */
+    @Query("UPDATE memory_items SET status = 'analyzing' WHERE id = :id AND status = 'pending'")
+    suspend fun claimPending(id: Long): Int
 
     @Query("SELECT * FROM memory_items WHERE status = 'pending' AND createdAt < :cutoff")
     suspend fun getStalePending(cutoff: Long): List<MemoryItem>

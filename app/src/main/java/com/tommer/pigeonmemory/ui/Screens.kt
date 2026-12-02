@@ -1362,8 +1362,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
             fun applyCategory(cat: String, sub: String) {
                 val prevCat = current.category
                 val prevSub = current.subcategory
-                vm.updateCategory(current, cat)
-                vm.updateSubcategory(current, sub)
+                vm.updateCategory(current.id, cat, sub)
                 showCategorySheet = false
                 scope.launch {
                     val result = snackbarHostState.showSnackbar(
@@ -1372,8 +1371,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                         duration = SnackbarDuration.Short
                     )
                     if (result == SnackbarResult.ActionPerformed) {
-                        vm.updateCategory(current, prevCat)
-                        vm.updateSubcategory(current, prevSub)
+                        vm.updateCategory(current.id, prevCat, prevSub)
                     }
                 }
             }
@@ -1681,7 +1679,7 @@ fun SettingsScreen(
     )
 
     var photoGranted by remember {
-        mutableStateOf(isPermissionGranted(context, Manifest.permission.READ_MEDIA_IMAGES))
+        mutableStateOf(hasPhotoPermission(context))
     }
     var notifGranted by remember {
         mutableStateOf(isNotificationPermissionGranted(context))
@@ -1701,7 +1699,7 @@ fun SettingsScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 usageAccess = ForegroundAppResolver.hasUsageAccess(context)
-                photoGranted = isPermissionGranted(context, Manifest.permission.READ_MEDIA_IMAGES)
+                photoGranted = hasPhotoPermission(context)
                 notifGranted = isNotificationPermissionGranted(context)
             }
         }
@@ -2149,7 +2147,7 @@ fun SettingsScreen(
                                     )
                                 )
                             } else {
-                                photoLauncher.launch(Manifest.permission.READ_MEDIA_IMAGES)
+                                photoLauncher.launch(photoPermissionName())
                             }
                         }
                     )

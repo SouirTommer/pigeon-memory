@@ -86,41 +86,64 @@ class ScreenshotWatcher(private val context: Context) {
                     MediaStore.Images.Media.RELATIVE_PATH,
                     MediaStore.Images.Media.DATE_ADDED
                 )
+                val cutoffSec = System.currentTimeMillis() / 1000 - 600L
                 context.contentResolver.query(
                     MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                    projection, null, null, "${MediaStore.Images.Media._ID} DESC"
+                    projection,
+                    "${MediaStore.Images.Media._ID} > ? AND ${MediaStore.Images.Media.DATE_ADDED} >= ?",
+                    arrayOf(prefs.lastScreenshotId.toString(), cutoffSec.toString()),
+                    "${MediaStore.Images.Media._ID} ASC"
                 )?.use { c ->
-                    if (!c.moveToFirst()) return
-                    val id = c.getLong(0)
-                    val path = c.getString(1) ?: ""
-                    val dateAddedSec = c.getLong(2)
-                    if (id <= prefs.lastScreenshotId) return
-                    if (!path.contains("Screenshots", ignoreCase = true)) {
-                        if (path.isBlank()) return
-                        // 唔係截圖：記低 id 唔好重複檢查
-                        prefs.lastScreenshotId = id
-                        AnalysisLog.log(context, "ScreenshotWatch", "新圖非截圖，略過 #$id")
-                        return
-                    }
-                    // 只處理啱啱影嘅截圖（10 分鐘內）：JobScheduler 觸發可以有延遲，唔好用 30 秒窗食咗張圖
-                    val ageSec = System.currentTimeMillis() / 1000 - dateAddedSec
-                    if (ageSec > 600) {
-                        prefs.lastScreenshotId = id
-                        AnalysisLog.log(context, "ScreenshotWatch", "截圖已過期（${ageSec} 秒），略過 #$id")
-                        return
-                    }
-                    prefs.lastScreenshotId = id
+                    // 逐張由舊到新處理；解碼失敗就停喺呢張之前，等新寫入完成後重試。
+                    while (c.moveToNext()) {
+                        val id = c.getLong(0)
+                        val path = c.getString(1) ?: ""
+                        val dateAddedSec = c.getLong(2)
+                        if (!path.contains("Screenshots", ignoreCase = true)) {
+                            // 唔係截圖：屬確定略過，可以推前水位。
+                            prefs.lastScreenshotId = id
+                            AnalysisLog.log(context, "ScreenshotWatch", "新圖非截圖，略過 #$id")
+                            continue
+                        }
 
-                    val uri = Uri.withAppendedPath(
-                        MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id.toString()
-                    )
-                    val bitmap = context.contentResolver.openInputStream(uri)?.use { input ->
-                        BitmapFactory.decodeStream(input)
-                    }
-                    // 用 UsageStats 揾截圖嗰刻嘅前景 App（需要「使用情況存取權」）
-                    val pkg = ForegroundAppResolver.foregroundPackageAt(context, dateAddedSec * 1000)
-                    if (bitmap != null) {
+                        val uri = Uri.withAppendedPath(
+                            MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id.toString()
+                        )
+                        val bitmap = try {
+                            context.contentResolver.openInputStream(uri)?.use { input ->
+                                BitmapFactory.decodeStream(input)
+                            }
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (bitmap == null) {
+                            val attempts = if (prefs.failedScreenshotId == id) {
+                                prefs.failedScreenshotAttempts + 1
+                            } else {
+                                1
+                            }
+                            prefs.failedScreenshotId = id
+                            prefs.failedScreenshotAttempts = attempts
+                            if (attempts >= 3) {
+                                // 永久壞檔唔可以永遠卡住之後嘅截圖。
+                                prefs.lastScreenshotId = id
+                                prefs.failedScreenshotId = 0L
+                                prefs.failedScreenshotAttempts = 0
+                                AnalysisLog.log(context, "ScreenshotWatch", "截圖解碼失敗 3 次，放棄 #$id")
+                                continue
+                            }
+                            AnalysisLog.log(context, "ScreenshotWatch", "截圖解碼失敗，稍後重試 #$id（$attempts/3）")
+                            return
+                        }
+
+                        // 用 UsageStats 揾截圖嗰刻嘅前景 App（需要「使用情況存取權」）
+                        val pkg = ForegroundAppResolver.foregroundPackageAt(context, dateAddedSec * 1000)
                         CaptureCoordinator.captureNow(context, bitmap, "", pkg, uri.toString())
+                        prefs.lastScreenshotId = id
+                        if (prefs.failedScreenshotId == id) {
+                            prefs.failedScreenshotId = 0L
+                            prefs.failedScreenshotAttempts = 0
+                        }
                         AnalysisLog.log(context, "ScreenshotWatch", "新截圖入倉 #$id")
                     }
                 }

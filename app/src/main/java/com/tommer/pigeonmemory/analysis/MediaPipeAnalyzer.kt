@@ -68,6 +68,8 @@ object MediaPipeAnalyzer {
     @Volatile
     private var activeEngine: Engine? = null
     private val mutex = Mutex()
+    private val abandonedEngineLock = Any()
+    private var abandonedEngineCloser: Thread? = null
 
     fun modelFile(context: Context): File = File(File(context.filesDir, "models"), MODEL_FILE_NAME)
 
@@ -253,14 +255,50 @@ object MediaPipeAnalyzer {
         return created
     }
 
-    /** Caller must hold [mutex]. A poisoned (previously hung) engine is abandoned, not closed. */
+    /** 最多保留一個未被原生 close() 放完嘅引擎；上一個仲關緊就唔再製造新棄置實例。 */
+    private fun waitForPreviousAbandonedEngine() {
+        val previous = synchronized(abandonedEngineLock) { abandonedEngineCloser }
+        if (previous != null && previous.isAlive) {
+            Log.w(TAG, "Waiting for previous abandoned engine to close")
+            previous.join(10_000L)
+        }
+        if (previous?.isAlive == true) {
+            throw IOException("Previous abandoned engine is still closing")
+        }
+    }
+
+    private fun closeAbandonedEngineAsync(abandoned: Engine) {
+        val closer = Thread {
+            try {
+                abandoned.close()
+            } catch (t: Throwable) {
+                Log.w(TAG, "Abandoned engine close failed", t)
+            } finally {
+                synchronized(abandonedEngineLock) {
+                    if (abandonedEngineCloser === Thread.currentThread()) {
+                        abandonedEngineCloser = null
+                    }
+                }
+            }
+        }.apply {
+            name = "MediaPipeAnalyzer-abandoned-close"
+            isDaemon = true
+        }
+        synchronized(abandonedEngineLock) { abandonedEngineCloser = closer }
+        closer.start()
+    }
+
+    /** Caller must hold [mutex]. A poisoned (previously hung) engine is closed off-thread. */
     private fun getOrCreateEngine(context: Context): Engine {
         engine?.let { if (!enginePoisoned) return it }
         if (enginePoisoned) {
+            waitForPreviousAbandonedEngine()
             Log.w(TAG, "Abandoning hung engine instance")
-            AnalysisLog.log(context, TAG, "放棄卡死的引擎實例，重新建立")
+            AnalysisLog.log(context, TAG, "放棄卡死的引擎實例，背景關閉後重新建立")
+            val abandoned = engine
             engine = null
             enginePoisoned = false
+            if (abandoned != null) closeAbandonedEngineAsync(abandoned)
         }
         val modelPath = modelFile(context).absolutePath
         val engineCache = engineCacheDir(context)
@@ -299,6 +337,7 @@ object MediaPipeAnalyzer {
     ): AnalysisResult? = withContext(Dispatchers.IO) {
         val watchdogRunning = java.util.concurrent.atomic.AtomicBoolean(true)
         val watchdogFired = java.util.concurrent.atomic.AtomicBoolean(false)
+        val generationStarted = java.util.concurrent.atomic.AtomicBoolean(false)
         val lastProgressAt = java.util.concurrent.atomic.AtomicLong(
             android.os.SystemClock.elapsedRealtime()
         )
@@ -399,7 +438,6 @@ object MediaPipeAnalyzer {
                     return@withTimeoutOrNull null
                 }
                 signalProgress()
-                watchdog.start()
                 try {
                     android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DEFAULT)
                     activeEngine = engine
@@ -408,6 +446,8 @@ object MediaPipeAnalyzer {
                     signalProgress()
                     Log.d(TAG, "Engine ready, creating conversation")
                     AnalysisLog.log(context, TAG, "引擎就緒，建立對話")
+                    generationStarted.set(true)
+                    watchdog.start()
                     eng.createConversation(config).use { conversation ->
                         activeConversation = conversation
                         signalProgress()
@@ -459,9 +499,15 @@ object MediaPipeAnalyzer {
                 }
             }
             if (response == null) {
-                Log.w(TAG, "Local model timed out or busy; poisoning engine")
-                AnalysisLog.log(context, TAG, "本機模型逾時或忙碌，標記引擎為卡死")
-                enginePoisoned = true
+                if (!generationStarted.get()) {
+                    // 等唔到引擎鎖只代表忙碌；呢次從未使用引擎，唔可以將佢標記為卡死。
+                    Log.w(TAG, "Engine busy, skipping local model without poisoning")
+                    AnalysisLog.log(context, TAG, "引擎忙碌，跳過本機模型（引擎未被使用）")
+                } else {
+                    Log.w(TAG, "Local model generation timed out; poisoning engine")
+                    AnalysisLog.log(context, TAG, "本機模型生成逾時，標記引擎為卡死")
+                    enginePoisoned = true
+                }
                 return@withContext null
             }
             Log.d(TAG, "Analyze done")
@@ -482,10 +528,10 @@ object MediaPipeAnalyzer {
             enginePoisoned = true
             null
         } catch (t: Throwable) {
-            if (t is kotlinx.coroutines.CancellationException) {
+            if (t is kotlinx.coroutines.CancellationException && generationStarted.get()) {
                 enginePoisoned = true
-                Log.w(TAG, "Analysis coroutine cancelled; poisoning engine", t)
-                AnalysisLog.log(context, TAG, "分析協程被取消，標記引擎為卡死")
+                Log.w(TAG, "Analysis coroutine cancelled during generation; poisoning engine", t)
+                AnalysisLog.log(context, TAG, "分析協程喺生成期間被取消，標記引擎為卡死")
             }
             Log.e(TAG, "LiteRT-LM analyze failed", t)
             AnalysisLog.log(context, TAG, "本機模型分析失敗：${t.message ?: t.javaClass.simpleName}")

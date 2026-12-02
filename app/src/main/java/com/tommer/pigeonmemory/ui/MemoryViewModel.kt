@@ -154,7 +154,7 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun togglePin(item: MemoryItem) = viewModelScope.launch {
-        repo.update(item.copy(pinned = !item.pinned))
+        repo.updatePinned(item.id, !item.pinned)
     }
 
     /** 加入行事曆後記錄，令首頁待辦清單即刻移除該項。 */
@@ -164,21 +164,18 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
         calendarAddedIds.value = prefs.calendarAddedIds
     }
 
-    fun updateCategory(item: MemoryItem, newCategory: String) = viewModelScope.launch {
-        repo.update(item.copy(category = newCategory, subcategory = ""))
-    }
-
-    fun updateSubcategory(item: MemoryItem, newSubcategory: String) = viewModelScope.launch {
-        repo.update(item.copy(subcategory = newSubcategory))
-    }
+    fun updateCategory(itemId: Long, newCategory: String, newSubcategory: String) =
+        viewModelScope.launch {
+            repo.updateCategory(itemId, newCategory, newSubcategory)
+        }
 
     fun updateNote(item: MemoryItem, note: String) = viewModelScope.launch {
-        repo.update(item.copy(note = note))
+        repo.updateNote(item.id, note)
     }
 
     fun reanalyze(item: MemoryItem, silent: Boolean = false) = viewModelScope.launch {
         // 先標記分析中，詳情頁即刻有進度顯示，唔好撳完冇反應
-        repo.update(item.copy(status = "analyzing"))
+        repo.updateStatus(item.id, "analyzing")
         val bmp = item.screenshotPath?.let { path ->
             withContext(Dispatchers.IO) { decodeBitmapDownsampled(path, 4096) }
         }
@@ -201,24 +198,22 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
             )
         } else null
         val result = cloud ?: mp ?: bareFallbackResult(item.rawText, item.ocrText, item.sourceLabel)
-        repo.update(
-            item.copy(
-                title = result.title,
-
-
-                summary = result.summary,
-                category = result.category,
-                subcategory = result.subcategory,
-                tagsCsv = result.tags.joinToString(","),
-                entitiesJson = JSONObject(result.entities).toString(),
-                actionItemsCsv = result.actionItems.joinToString("\n"),
-                status = "done",
-                analyzer = when {
-                    cloud != null -> "cloud"
-                    mp != null -> "mediapipe"
-                    else -> "none"
-                }
-            )
+        repo.updateAnalysisResult(
+            id = item.id,
+            title = result.title,
+            summary = result.summary,
+            category = result.category,
+            subcategory = result.subcategory,
+            tagsCsv = result.tags.joinToString(","),
+            entitiesJson = JSONObject(result.entities).toString(),
+            actionItemsCsv = result.actionItems.joinToString("\n"),
+            ocrText = item.ocrText,
+            status = "done",
+            analyzer = when {
+                cloud != null -> "cloud"
+                mp != null -> "mediapipe"
+                else -> "none"
+            }
         )
         if (!silent) {
             LiveUpdateManager.finish(context, item.id)

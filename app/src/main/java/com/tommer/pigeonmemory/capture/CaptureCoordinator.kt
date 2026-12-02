@@ -20,6 +20,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -34,6 +36,7 @@ import java.io.FileOutputStream
 object CaptureCoordinator {
     private const val TAG = "Capture"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val captureMutex = Mutex()
 
     fun captureNow(
         context: Context,
@@ -62,28 +65,45 @@ object CaptureCoordinator {
                     shotPath = file.absolutePath
                 }
 
-                // 只保留最新一則 pending：新擷取會丟棄所有未分析嘅舊擷取（DB row + 截圖檔）
-                app.repository.allPending().forEach { old ->
-                    old.screenshotPath?.let { File(it).delete() }
-                    app.repository.delete(old)
-                }
-
-                val itemId = app.repository.insert(
-                    MemoryItem(
-                        sourcePackage = sourcePackage,
-                        sourceLabel = label,
-                        screenshotPath = shotPath,
-                        rawText = windowText,
-                        title = "待分析",
-                        status = "pending",
-                        analyzer = "none",
-                        sourceUri = sourceUri
+                val itemId = captureMutex.withLock {
+                    // 只取代同一來源、仍未開始分析嘅 pending；其他來源同 analyzing 項目保留。
+                    app.repository.pendingBySourceLabel(label).forEach { old ->
+                        old.screenshotPath?.let { File(it).delete() }
+                        app.repository.delete(old)
+                    }
+                    app.repository.insert(
+                        MemoryItem(
+                            sourcePackage = sourcePackage,
+                            sourceLabel = label,
+                            screenshotPath = shotPath,
+                            rawText = windowText,
+                            title = "待分析",
+                            status = "pending",
+                            analyzer = "none",
+                            sourceUri = sourceUri
+                        )
                     )
-                )
+                }
                 // 自動分析：設定開咗，或者偵測到係一鍵閃記（前景 App 係 aimemory）就直接分析，唔出待分析提示
                 val auto = Prefs(context).autoAnalyze || sourcePackage == "com.oplus.aimemory"
                 if (auto) {
-                    AnalysisService.start(context, itemId)
+                    try {
+                        AnalysisService.start(context, itemId)
+                    } catch (e: Exception) {
+                        // 擷取已經成功寫入；前景服務被背景限制擋下時，保留可手動分析嘅入口。
+                        AnalysisLog.log(
+                            context, TAG,
+                            "自動分析服務啟動失敗 #$itemId：${e.message ?: e.javaClass.simpleName}，改用待分析通知"
+                        )
+                        try {
+                            LiveUpdateManager.showPending(context, itemId, label, imagePath = shotPath)
+                        } catch (fallbackError: Exception) {
+                            AnalysisLog.log(
+                                context, TAG,
+                                "待分析通知失敗 #$itemId：${fallbackError.message ?: fallbackError.javaClass.simpleName}"
+                            )
+                        }
+                    }
                 } else {
                     LiveUpdateManager.showPending(context, itemId, label, imagePath = shotPath)
                 }
@@ -136,9 +156,10 @@ object CaptureCoordinator {
     suspend fun analyzePending(context: Context, itemId: Long, notify: Boolean = true) {
         val app = context.applicationContext as PigeonApp
         val item = app.repository.getById(itemId) ?: return
-        if (item.status == "done") return
+        if (item.status != "pending") return
+        // DB 原子認領，避免通知、服務同手動入口同時分析同一項目。
+        if (app.repository.claimPending(itemId) != 1) return
         try {
-            app.repository.update(item.copy(status = "analyzing"))
             AnalysisLog.log(context, TAG, "開始分析 #$itemId（${item.title}，來源：${item.sourceLabel}）")
 
             var ocrText = item.ocrText
@@ -240,6 +261,12 @@ object CaptureCoordinator {
         } finally {
             // 任何離場路徑（包括取消）：只要未入庫（status 未變 "done"）就收起進度通知，避免孤兒通知
             withContext(NonCancellable) {
+                // 手動加圖等非 Service 路徑亦要放走引擎；busy 時 unloadEngine 會自行跳過。
+                try {
+                    MediaPipeAnalyzer.unloadEngine()
+                } catch (t: Throwable) {
+                    AnalysisLog.log(context, TAG, "釋放本機引擎失敗：${t.message ?: t.javaClass.simpleName}")
+                }
                 try {
                     if (app.repository.getById(itemId)?.status != "done") {
                         LiveUpdateManager.finish(context, itemId)
@@ -324,8 +351,10 @@ object CaptureCoordinator {
     private suspend fun showCompletionNotification(
         context: Context, app: PigeonApp, itemId: Long, category: String
     ) {
+        // 項目可能喺分析期間被新擷取或清理刪走，唔好為已不存在嘅列出了完成通知。
+        if (app.repository.getById(itemId) == null) return
         if (maybeShowPickupCode(context, app, itemId)) return
-        val itemTitle = app.repository.getById(itemId)?.title.orEmpty()
+        val itemTitle = app.repository.getById(itemId)?.title ?: return
         maybeShowDone(context, itemId, category, itemTitle)
     }
 
@@ -334,7 +363,7 @@ object CaptureCoordinator {
         result: com.tommer.pigeonmemory.analysis.AnalysisResult, analyzer: String
     ) {
         val saved = app.repository.getById(itemId) ?: return
-        app.repository.update(
+        val updated = app.repository.update(
             saved.copy(
                 ocrText = ocrText,
                 title = result.title,
@@ -348,6 +377,7 @@ object CaptureCoordinator {
                 analyzer = analyzer
             )
         )
+        if (updated <= 0) return
         // 設定開咗就刪圖庫原圖（App 副本保留）；冇 MANAGE_MEDIA 授權就唔刪
         val uriStr = saved.sourceUri
         if (!uriStr.isNullOrBlank() && Prefs(app).removeOriginalAfterAnalyze && canManageMedia(app)) {

@@ -44,6 +44,15 @@ class Prefs(context: Context) {
         get() = sp.getLong("last_screenshot_id", 0L)
         set(v) = sp.edit().putLong("last_screenshot_id", v).apply()
 
+    /** 解碼失敗嘅截圖 id；配合重試次數，避免永久壞檔卡住水位。 */
+    var failedScreenshotId: Long
+        get() = sp.getLong("failed_screenshot_id", 0L)
+        set(v) = sp.edit().putLong("failed_screenshot_id", v).apply()
+
+    var failedScreenshotAttempts: Int
+        get() = sp.getInt("failed_screenshot_attempts", 0)
+        set(v) = sp.edit().putInt("failed_screenshot_attempts", v).apply()
+
     /** 快速擷取前嘅延遲（毫秒）。 */
     var captureDelayMs: Int
         get() = sp.getInt("capture_delay_ms", 500).coerceIn(0, 1000)

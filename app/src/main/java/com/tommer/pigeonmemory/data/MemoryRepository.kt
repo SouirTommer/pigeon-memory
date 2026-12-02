@@ -26,11 +26,35 @@ class MemoryRepository(private val dao: MemoryDao) {
     suspend fun getById(id: Long): MemoryItem? = dao.getById(id)
     fun observeById(id: Long): Flow<MemoryItem?> = dao.observeById(id)
     suspend fun insert(item: MemoryItem): Long = dao.insert(item)
-    suspend fun update(item: MemoryItem) = dao.update(item)
+    suspend fun update(item: MemoryItem): Int = dao.update(item)
+    suspend fun updatePinned(id: Long, pinned: Boolean) = dao.updatePinned(id, pinned)
+    suspend fun updateNote(id: Long, note: String) = dao.updateNote(id, note)
+    suspend fun updateCategory(itemId: Long, category: String, subcategory: String) =
+        dao.updateCategory(itemId, category, subcategory)
+    suspend fun updateStatus(id: Long, status: String) = dao.updateStatus(id, status)
+    suspend fun updateAnalysisResult(
+        id: Long,
+        title: String,
+        summary: String,
+        category: String,
+        subcategory: String,
+        tagsCsv: String,
+        entitiesJson: String,
+        actionItemsCsv: String,
+        ocrText: String,
+        analyzer: String,
+        status: String
+    ) = dao.updateAnalysisResult(
+        id, title, summary, category, subcategory, tagsCsv, entitiesJson,
+        actionItemsCsv, ocrText, analyzer, status
+    )
     suspend fun delete(item: MemoryItem) = dao.delete(item)
     suspend fun deleteByIds(ids: List<Long>) = dao.deleteByIds(ids)
     suspend fun setPinnedByIds(ids: List<Long>, pinned: Boolean) = dao.setPinnedByIds(ids, pinned)
     suspend fun allPending(): List<MemoryItem> = dao.getAllPending()
+    suspend fun pendingBySourceLabel(sourceLabel: String): List<MemoryItem> =
+        dao.getPendingBySourceLabel(sourceLabel)
+    suspend fun claimPending(id: Long): Int = dao.claimPending(id)
     suspend fun stalePending(cutoff: Long): List<MemoryItem> = dao.getStalePending(cutoff)
     suspend fun staleAnalyzing(cutoff: Long): List<MemoryItem> = dao.getStaleAnalyzing(cutoff)
     suspend fun usedCategories(): List<String> = dao.usedCategories()

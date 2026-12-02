@@ -500,14 +500,14 @@ private fun HowToRow(number: String, text: String) {
     }
 }
 
-private fun photoPermissionName(): String =
+fun photoPermissionName(): String =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Manifest.permission.READ_MEDIA_IMAGES
     } else {
         Manifest.permission.READ_EXTERNAL_STORAGE
     }
 
-private fun hasPhotoPermission(context: Context): Boolean =
+fun hasPhotoPermission(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, photoPermissionName()) ==
         PackageManager.PERMISSION_GRANTED
 
