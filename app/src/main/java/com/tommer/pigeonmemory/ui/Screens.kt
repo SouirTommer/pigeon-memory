@@ -41,13 +41,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Brush
@@ -375,9 +380,21 @@ fun HomeScreen(
         var stagedCategory by remember { mutableStateOf(category) }
         var stagedSubcategory by remember { mutableStateOf(subcategory) }
         var stagedAppFilter by remember { mutableStateOf(appFilter) }
-        val stagedSubcategories by remember(stagedCategory) {
+        val stagedSubcategoryState by remember(stagedCategory) {
             vm.subcategoriesFor(stagedCategory)
-        }.collectAsStateWithLifecycle(initialValue = emptyList())
+        }.collectAsStateWithLifecycle(initialValue = SubcategoryLoadState())
+        // 新分類載入期間保留上一份清單，避免清空後閃出空狀態及令面板跳高。
+        var previousSubcategories by remember { mutableStateOf<List<String>>(emptyList()) }
+        val stagedSubcategories = if (stagedSubcategoryState.loaded) {
+            stagedSubcategoryState.values
+        } else {
+            previousSubcategories
+        }
+        LaunchedEffect(stagedSubcategoryState) {
+            if (stagedSubcategoryState.loaded) {
+                previousSubcategories = stagedSubcategoryState.values
+            }
+        }
         val sheetCategoryOptions = remember(allCategories) {
             listOf("全部") + allCategories
         }
@@ -402,6 +419,7 @@ fun HomeScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .animateContentSize()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 24.dp),
@@ -416,7 +434,7 @@ fun HomeScreen(
                 )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     sheetCategoryOptions.forEach { c ->
@@ -454,7 +472,7 @@ fun HomeScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (stagedCategory != "全部" && stagedCategory != "最愛" &&
-                    stagedSubcategories.isEmpty()
+                    stagedSubcategoryState.loaded && stagedSubcategories.isEmpty()
                 ) {
                     Text(
                         "此大分類暫無小分類資料。",
@@ -464,7 +482,7 @@ fun HomeScreen(
                 }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     sheetSubcategoryOptions.forEach { s ->
@@ -499,7 +517,7 @@ fun HomeScreen(
                 } else {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(0.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         sheetSourceOptions.forEach { app ->
@@ -570,56 +588,80 @@ fun HomeScreen(
             }
         },
         topBar = {
-            AnimatedVisibility(visible = selectionMode) {
-                TopAppBar(
-                    title = { Text("已選 ${selectedIds.size} 項") },
-                    navigationIcon = {
-                        IconButton(onClick = { exitSelection() }) {
-                            Icon(Icons.Filled.Close, contentDescription = "取消選取")
-                        }
-                    },
-                    actions = {
-                        val allPinned = selectedIds.isNotEmpty() &&
-                            items.filter { it.id in selectedIds }.all { it.pinned }
-                        TextButton(onClick = {
-                            selectedIds = if (selectedIds.size == items.size) emptySet()
-                            else items.map { it.id }.toSet()
-                            if (selectedIds.isEmpty()) selectionMode = false
-                        }) { Text(if (selectedIds.size == items.size && items.isNotEmpty()) "取消全選" else "全選") }
-                        IconButton(
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                vm.setPinnedAll(selectedIds.toList(), !allPinned)
-                            },
-                            enabled = selectedIds.isNotEmpty()
-                        ) {
-                            Icon(
-                                if (allPinned) Icons.Outlined.StarBorder else Icons.Filled.Star,
-                                contentDescription = if (allPinned) "取消最愛" else "加入最愛"
+            // 兩者都是標準 TopAppBar，因此高度相同；AnimatedContent 只交換內容，
+            // 不會令 Scaffold 下方內容在切換時上下跳動。
+            AnimatedContent(
+                targetState = selectionMode,
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.TopCenter,
+                transitionSpec = {
+                    (
+                        fadeIn(animationSpec = tween(220)) +
+                            slideInVertically(
+                                animationSpec = tween(220),
+                                initialOffsetY = { height -> -height / 6 }
                             )
-                        }
-                        IconButton(
-                            onClick = { showDeleteSelectedDialog = true },
-                            enabled = selectedIds.isNotEmpty()
-                        ) {
-                            Icon(
-                                Icons.Filled.Delete,
-                                contentDescription = "刪除所選",
-                                tint = MaterialTheme.colorScheme.error
+                        ).togetherWith(
+                        fadeOut(animationSpec = tween(220)) +
+                            slideOutVertically(
+                                animationSpec = tween(220),
+                                targetOffsetY = { height -> height / 6 }
                             )
+                    )
+                },
+                contentKey = { it },
+                label = "homeTopBar"
+            ) { selecting ->
+                if (selecting) {
+                    TopAppBar(
+                        title = { Text("已選 ${selectedIds.size} 項") },
+                        navigationIcon = {
+                            IconButton(onClick = { exitSelection() }) {
+                                Icon(Icons.Filled.Close, contentDescription = "取消選取")
+                            }
+                        },
+                        actions = {
+                            val allPinned = selectedIds.isNotEmpty() &&
+                                items.filter { it.id in selectedIds }.all { it.pinned }
+                            TextButton(onClick = {
+                                selectedIds = if (selectedIds.size == items.size) emptySet()
+                                else items.map { it.id }.toSet()
+                                if (selectedIds.isEmpty()) selectionMode = false
+                            }) { Text(if (selectedIds.size == items.size && items.isNotEmpty()) "取消全選" else "全選") }
+                            IconButton(
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    vm.setPinnedAll(selectedIds.toList(), !allPinned)
+                                },
+                                enabled = selectedIds.isNotEmpty()
+                            ) {
+                                Icon(
+                                    if (allPinned) Icons.Outlined.StarBorder else Icons.Filled.Star,
+                                    contentDescription = if (allPinned) "取消最愛" else "加入最愛"
+                                )
+                            }
+                            IconButton(
+                                onClick = { showDeleteSelectedDialog = true },
+                                enabled = selectedIds.isNotEmpty()
+                            ) {
+                                Icon(
+                                    Icons.Filled.Delete,
+                                    contentDescription = "刪除所選",
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            }
                         }
-                    }
-                )
-            }
-            AnimatedVisibility(visible = !selectionMode) {
-                TopAppBar(
-                    title = { Text("鴿子記憶倉") },
-                    actions = {
-                        IconButton(onClick = onOpenSettings) {
-                            Icon(Icons.Filled.Settings, contentDescription = "設定")
+                    )
+                } else {
+                    TopAppBar(
+                        title = { Text("鴿子記憶倉") },
+                        actions = {
+                            IconButton(onClick = onOpenSettings) {
+                                Icon(Icons.Filled.Settings, contentDescription = "設定")
+                            }
                         }
-                    }
-                )
+                    )
+                }
             }
         }
     ) { padding ->
@@ -1413,7 +1455,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(0.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         if (eventMillis != null) {
@@ -1614,7 +1656,9 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (eventRangeText != null) {
+                        val extractedInfoShowsEventTime =
+                            otherEntities.any { it.first == "活動時間" }
+                        if (eventRangeText != null && !extractedInfoShowsEventTime) {
                             Text(
                                 eventRangeText,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -1676,7 +1720,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                         Spacer(Modifier.height(8.dp))
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(0.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             detailTags.forEach { tag ->
@@ -1718,7 +1762,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
         if (showCategorySheet) {
             var pickedCategory by remember { mutableStateOf(current.category) }
             val sheetSubs by remember(pickedCategory) { vm.subcategoriesFor(pickedCategory) }
-                .collectAsStateWithLifecycle(initialValue = emptyList())
+                .collectAsStateWithLifecycle(initialValue = SubcategoryLoadState())
             fun applyCategory(cat: String, sub: String) {
                 val prevCat = current.category
                 val prevSub = current.subcategory
@@ -1771,7 +1815,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                                 } else null
                             )
                         }
-                        items(sheetSubs.distinct()) { s ->
+                        items(sheetSubs.values.distinct()) { s ->
                             val selected = current.category == pickedCategory && current.subcategory == s
                             FilterChip(
                                 selected = selected,

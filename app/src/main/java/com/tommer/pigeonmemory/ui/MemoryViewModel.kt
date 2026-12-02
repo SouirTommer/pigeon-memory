@@ -36,6 +36,11 @@ private data class MemoryFilter(
     val appFilter: String
 )
 
+data class SubcategoryLoadState(
+    val values: List<String> = emptyList(),
+    val loaded: Boolean = false
+)
+
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class MemoryViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = (app as PigeonApp).repository
@@ -109,7 +114,10 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun currentCategoryTree(): String =
         repo.categoryTree()
 
-    fun subcategoriesFor(category: String): Flow<List<String>> = repo.observeSubcategories(category)
+    fun subcategoriesFor(category: String): Flow<SubcategoryLoadState> =
+        repo.observeSubcategories(category)
+            .map { SubcategoryLoadState(values = it, loaded = true) }
+            .onStart { emit(SubcategoryLoadState()) }
 
     fun observeItem(id: Long): Flow<MemoryItem?> = repo.observeById(id)
 
