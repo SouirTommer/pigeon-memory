@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.os.Build
 import android.util.Log
 import com.tommer.pigeonmemory.MainActivity
+import com.tommer.pigeonmemory.R
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
 
@@ -81,7 +82,7 @@ object LiveUpdateManager {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val builder = Notification.Builder(context, PENDING_CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_menu_camera)
+            .setSmallIcon(R.drawable.ic_notification_dove)
             .setContentTitle("已擷取畫面")
             .setContentText(
                 if (sourceLabel.isNotBlank()) "$sourceLabel · 點按「分析」加入記憶倉"
@@ -178,7 +179,7 @@ object LiveUpdateManager {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val builder = Notification.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_menu_camera)
+            .setSmallIcon(R.drawable.ic_notification_dove)
             .setContentTitle("$kindLabel $code")
             .setContentText(
                 if (sourceLabel.isNotBlank()) "$sourceLabel · 按「已取餐」收起"
@@ -245,7 +246,7 @@ object LiveUpdateManager {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val builder = Notification.Builder(context, PENDING_CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_menu_camera)
+            .setSmallIcon(R.drawable.ic_notification_dove)
             .setContentTitle("本機 AI 分析中")
             .setSubText("鴿子記憶倉")
             .setContentIntent(openIntent)
@@ -307,7 +308,7 @@ object LiveUpdateManager {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val builder = Notification.Builder(context, channelId)
-            .setSmallIcon(android.R.drawable.ic_menu_camera)
+            .setSmallIcon(R.drawable.ic_notification_dove)
             .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(openIntent)
