@@ -162,6 +162,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -294,6 +295,16 @@ fun HomeScreen(
         } else {
             topCategories
         }
+    }
+    val categoryRowState = rememberLazyListState()
+    // 套用篩選後，主畫面分類列自動滾到選中分類。
+    LaunchedEffect(category, homeCategories) {
+        val index = when (category) {
+            "全部" -> 0
+            "最愛" -> homeCategories.size + 1
+            else -> homeCategories.indexOf(category)
+        }
+        if (index >= 0) categoryRowState.animateScrollToItem(index)
     }
 
     // 「篩選」面板
@@ -443,9 +454,6 @@ fun HomeScreen(
                                     }
                                 )
                             },
-                            leadingIcon = if (selected) {
-                                { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                            } else null,
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primary,
                                 selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
@@ -461,35 +469,41 @@ fun HomeScreen(
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (stagedCategory != "全部" && stagedCategory != "最愛" &&
-                    subcategoriesByCategory.isNotEmpty() && stagedSubcategories.isEmpty()
+                // 預留兩行高度，切換大分類時面板高度唔跳。
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        "此大分類暫無小分類資料。",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(0.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    sheetSubcategoryOptions.forEach { s ->
-                        val selected = stagedSubcategory == s
-                        FilterChip(
-                            selected = selected,
-                            onClick = { stagedSubcategory = s },
-                            label = { Text(if (s == "全部") "全部小分類" else s) },
-                            leadingIcon = if (selected) {
-                                { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                            } else null,
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                                selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
-                            )
+                    if (stagedCategory != "全部" && stagedCategory != "最愛" &&
+                        subcategoriesByCategory.isNotEmpty() && stagedSubcategories.isEmpty()
+                    ) {
+                        Text(
+                            "此大分類暫無小分類資料。",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(0.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        sheetSubcategoryOptions.forEach { s ->
+                            val selected = stagedSubcategory == s
+                            FilterChip(
+                                selected = selected,
+                                onClick = { stagedSubcategory = s },
+                                label = { Text(if (s == "全部") "全部小分類" else s) },
+                                leadingIcon = if (selected) {
+                                    { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                                } else null,
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+                                )
+                            )
+                        }
                     }
                 }
 
@@ -702,6 +716,7 @@ fun HomeScreen(
 
             // 常用大分類維持單行橫向捲動；目前選取但不在前五名者亦會顯示。
             LazyRow(
+                state = categoryRowState,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
                 modifier = Modifier
