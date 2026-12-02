@@ -1,11 +1,15 @@
 package com.tommer.pigeonmemory.ui
 
 import android.Manifest
+import android.app.StatusBarManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.drawable.Icon as AndroidIcon
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
@@ -60,17 +65,20 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
 import com.tommer.pigeonmemory.capture.ForegroundAppResolver
+import com.tommer.pigeonmemory.capture.QuickCaptureTileService
 import com.tommer.pigeonmemory.util.Prefs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-private const val ONBOARDING_TOTAL_STEPS = 6
+private const val ONBOARDING_TOTAL_STEPS = 8
 private const val STEP_WELCOME = 0
 private const val STEP_PHOTO = 1
 private const val STEP_NOTIFICATION = 2
 private const val STEP_USAGE = 3
-private const val STEP_MODEL = 4
-private const val STEP_DONE = 5
+private const val STEP_BATTERY = 4
+private const val STEP_MODEL = 5
+private const val STEP_QUICK_CAPTURE = 6
+private const val STEP_DONE = 7
 
 @Composable
 fun OnboardingScreen(onFinish: () -> Unit) {
@@ -81,6 +89,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
     var photoGranted by remember { mutableStateOf(hasPhotoPermission(context)) }
     var notifGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
     var usageGranted by remember { mutableStateOf(ForegroundAppResolver.hasUsageAccess(context)) }
+    var batteryUnrestricted by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
     var photoRequested by remember { mutableStateOf(false) }
     var notifRequested by remember { mutableStateOf(false) }
 
@@ -105,6 +114,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                 photoGranted = hasPhotoPermission(context)
                 notifGranted = hasNotificationPermission(context)
                 usageGranted = ForegroundAppResolver.hasUsageAccess(context)
+                batteryUnrestricted = isIgnoringBatteryOptimizations(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -149,6 +159,19 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                             }
                         }
                     )
+                    STEP_BATTERY -> BatteryStep(
+                        unrestricted = batteryUnrestricted,
+                        onOpen = {
+                            val opened = runCatching {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                        data = Uri.parse("package:" + context.packageName)
+                                    }
+                                )
+                            }.isSuccess
+                            if (!opened) openAppSettings(context)
+                        }
+                    )
                     STEP_MODEL -> ModelDownloadStep(
                         ready = modelReady,
                         downloading = if (downloadCancelled) null else downloading,
@@ -173,6 +196,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                             step += 1
                         }
                     )
+                    STEP_QUICK_CAPTURE -> QuickCaptureStep()
                     else -> DoneStep()
                 }
             }
@@ -293,7 +317,7 @@ private fun WelcomeStep() {
         body = "截圖後自動整理成可搜尋的記憶。"
     )
     Text(
-        "以下步驟會協助你完成首次設定，包括權限與本地 AI 模型，只需一兩分鐘。",
+        "以下步驟會協助你完成首次設定，包括權限與本地 AI 模型，只需幾分鐘。",
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
@@ -403,6 +427,67 @@ private fun UsageAccessStep(granted: Boolean, onOpen: () -> Unit) {
 }
 
 @Composable
+private fun BatteryStep(unrestricted: Boolean, onOpen: () -> Unit) {
+    StepHeader(
+        icon = Icons.Filled.BatteryChargingFull,
+        title = "電池不受限制",
+        body = "背景擷取與分析需要持續執行。將電池用量設為「不受限制」，可避免系統延遲或終止背景工作。"
+    )
+    StatusText(
+        unrestricted,
+        grantedLabel = "電池已不受限制",
+        deniedLabel = "尚未設為不受限制"
+    )
+    if (unrestricted) {
+        Text(
+            "設定已完成，可以按「下一步」繼續。",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    } else {
+        Button(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
+            Text("設定電池不受限制")
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "授權後返回此頁，狀態會自動更新。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun QuickCaptureStep() {
+    val context = LocalContext.current
+    StepHeader(
+        icon = Icons.Filled.AutoAwesome,
+        title = "快速擷取",
+        body = "桌面上有「鴿子擷取」圖示，點一下即可擷取畫面並自動分析，無需再點按通知。你也可以將「鴿子擷取」加入快速設定磚，隨時從快捷設定擷取。"
+    )
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        Button(
+            onClick = {
+                try {
+                    val manager = context.getSystemService(StatusBarManager::class.java)
+                    manager?.requestAddTileService(
+                        ComponentName(context, QuickCaptureTileService::class.java),
+                        "鴿子擷取",
+                        AndroidIcon.createWithResource(context, android.R.drawable.ic_menu_camera),
+                        ContextCompat.getMainExecutor(context)
+                    ) { _ -> }
+                } catch (_: Exception) {
+                    // 部分裝置不支援由 App 要求加入快速設定磚，仍可手動加入。
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("加入快速設定磚")
+        }
+    }
+}
+
+@Composable
 private fun ModelDownloadStep(
     ready: Boolean,
     downloading: MediaPipeAnalyzer.DownloadState.Downloading?,
@@ -472,7 +557,7 @@ private fun DoneStep() {
         body = "之後每次截圖，都會經以下流程存入記憶倉。"
     )
     HowToRow("1", "截圖")
-    HowToRow("2", "點通知的「分析」")
+    HowToRow("2", "點通知的「分析」，或用快速擷取自動分析")
     HowToRow("3", "自動存入，可搜尋")
 }
 
@@ -515,6 +600,10 @@ private fun hasNotificationPermission(context: Context): Boolean =
     } else {
         true
     }
+
+private fun isIgnoringBatteryOptimizations(context: Context): Boolean =
+    context.getSystemService(PowerManager::class.java)
+        ?.isIgnoringBatteryOptimizations(context.packageName) == true
 
 private fun openAppSettings(context: Context) {
     runCatching {

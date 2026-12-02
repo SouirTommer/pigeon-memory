@@ -1941,7 +1941,7 @@ fun SettingsScreen(
                     )
                     ListItem(
                         headlineContent = { Text("截圖監聽") },
-                        supportingContent = { Text("有新截圖即自動存入記憶倉（背景觸發，無需常駐通知），連續兩張截圖會開啟記憶倉") },
+                        supportingContent = { Text("有新截圖即擷取入倉並通知你是否分析（背景觸發，無需常駐通知）") },
                         trailingContent = {
                             Switch(checked = watch, onCheckedChange = null)
                         },
@@ -1954,7 +1954,7 @@ fun SettingsScreen(
                     )
                     ListItem(
                         headlineContent = { Text("擷取後自動分析") },
-                        supportingContent = { Text("新截圖無需點按分析，可直接在背景分析並存入記憶倉；一鍵閃記擷取一律自動分析") },
+                        supportingContent = { Text("新截圖無需點按分析，可直接在背景分析並存入記憶倉") },
                         trailingContent = {
                             Switch(checked = autoAnalyze, onCheckedChange = null)
                         },
@@ -2296,7 +2296,7 @@ fun SettingsScreen(
                     )
                     SettingsRow(
                         icon = Icons.Filled.Language,
-                        title = "使用情況存取權（按 App 分類）",
+                        title = "使用情況存取權（記錄來源 App）",
                         supporting = if (usageAccess) "已授權" else "未授權",
                         onClick = {
                             safeStartActivity(context, Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
@@ -2320,7 +2320,7 @@ fun SettingsScreen(
                     ListItem(
                         leadingContent = { TonalIcon(Icons.Outlined.Info) },
                         headlineContent = { Text("使用說明") },
-                        supportingContent = { Text("3 步完成設定") },
+                        supportingContent = { Text("完成權限與模型設定") },
                         trailingContent = {
                             Icon(
                                 Icons.Filled.ExpandMore,
@@ -2360,8 +2360,8 @@ fun SettingsScreen(
                         headlineContent = { Text("資料儲存與分析") },
                         supportingContent = {
                             Text(
-                                "所有截圖儲存於你的裝置。分析預設由本機 AI 進行，圖片不會離開裝置；" +
-                                    "開啟雲端 AI 後，截圖會上傳至 OpenCode Go 分析。" +
+                                "所有截圖儲存於你的裝置。分析會先用已啟用的雲端 AI，否則用本機模型，兩者都不可用時只存基本記錄；" +
+                                    "未開啟雲端 AI 時圖片不會離開裝置，開啟後截圖會上傳至 OpenCode Go 分析。" +
                                     "如系統設有內置記憶功能，可於應用程式管理停用，避免重複擷取。"
                             )
                         }

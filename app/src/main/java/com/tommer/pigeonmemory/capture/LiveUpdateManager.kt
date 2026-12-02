@@ -195,7 +195,7 @@ object LiveUpdateManager {
                     "已取餐", donePi
                 ).build()
             )
-        applyLiveUpdateStyle(builder, 100, code)
+        applyPromotedOnly(builder, code)
         try {
             nm.notify(NOTIF_ID_CODE, builder.build())
         } catch (e: Exception) {
