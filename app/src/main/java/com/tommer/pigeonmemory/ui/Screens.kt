@@ -129,9 +129,12 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import android.graphics.BitmapFactory
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.produceState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
@@ -153,6 +156,8 @@ import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -188,6 +193,8 @@ import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
 import kotlinx.coroutines.launch
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import coil.size.Dimension
+import coil.size.Precision
 import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import com.tommer.pigeonmemory.capture.ForegroundAppResolver
 import com.tommer.pigeonmemory.capture.ScreenshotJobService
@@ -200,6 +207,7 @@ import com.tommer.pigeonmemory.util.buildMapsIntent
 import com.tommer.pigeonmemory.util.eventEndTimeOf
 import com.tommer.pigeonmemory.util.eventTimeOf
 import com.tommer.pigeonmemory.util.parseEventTimeMillis
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
@@ -246,7 +254,7 @@ fun HomeScreen(
 ) {
     val vm: MemoryViewModel = viewModel()
     val items by vm.items.collectAsStateWithLifecycle()
-    val allItems by vm.allItems.collectAsStateWithLifecycle()
+    val counts by vm.categoryCounts.collectAsStateWithLifecycle()
     val isLoading by vm.isLoading.collectAsStateWithLifecycle()
 
     val query by vm.query.collectAsStateWithLifecycle()
@@ -289,7 +297,6 @@ fun HomeScreen(
     }
 
     // 分類數量：一律由未篩選清單計算，揀咗分類都唔會令其他數字變 0
-    val counts = remember(allItems) { allItems.groupingBy { it.category }.eachCount() }
     val topCategories = remember(allCategories, counts) {
         allCategories
             .filter { it != "全部" && it != "最愛" }
@@ -372,6 +379,12 @@ fun HomeScreen(
         }
     }
 
+    val idsWithCodes by produceState<Set<Long>>(initialValue = emptySet(), items) {
+        value = withContext(Dispatchers.Default) {
+            items.filter { codesOf(it.entitiesJson).isNotEmpty() }.map { it.id }.toSet()
+        }
+    }
+
     if (showDeleteSelectedDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteSelectedDialog = false },
@@ -381,7 +394,7 @@ fun HomeScreen(
                 TextButton(onClick = {
                     showDeleteSelectedDialog = false
                     val ids = selectedIds.toList()
-                    val hadCodes = items.any { it.id in ids && codesOf(it.entitiesJson).isNotEmpty() }
+                    val hadCodes = ids.any { it in idsWithCodes }
                     vm.deleteAll(ids)
                     exitSelection()
                     if (hadCodes) {
@@ -940,7 +953,7 @@ fun HomeScreen(
             } else {
                 val listState = rememberLazyListState()
                 var visibleCount by remember { mutableStateOf(10) }
-                val visibleItems = items.take(visibleCount)
+                val visibleItems = remember(items, visibleCount) { items.take(visibleCount) }
                 LaunchedEffect(category, subcategory, appFilter, query) {
                     visibleCount = 10
                     listState.scrollToItem(0)
@@ -964,7 +977,7 @@ fun HomeScreen(
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 80.dp),
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
-                    items(visibleItems, key = { it.id }) { item ->
+                    items(visibleItems, key = { it.id }, contentType = { "memory" }) { item ->
                         MemoryCard(
                             item,
                             modifier = Modifier.animateItem(placementSpec = null),
@@ -1145,10 +1158,14 @@ private fun MemoryCard(
                 val shotPath = item.screenshotPath
                 if (!shotPath.isNullOrBlank()) {
                     Spacer(Modifier.size(12.dp))
-                    AsyncImage(
-                        model = ImageRequest.Builder(context)
+                    val imageRequest = remember(shotPath) {
+                        ImageRequest.Builder(context)
                             .data(shotPath)
-                            .build(),
+                            .size(256)
+                            .build()
+                    }
+                    AsyncImage(
+                        model = imageRequest,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceVariant),
@@ -1205,11 +1222,14 @@ private fun MemoryCard(
 fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit = {}) {
     val vm: MemoryViewModel = viewModel()
     val context = LocalContext.current
+    val initialItemState = remember(itemId) {
+        val cached = vm.items.value.firstOrNull { it.id == itemId }
+        if (cached != null) DetailItemState.Loaded(cached) else DetailItemState.Loading
+    }
     val itemState by remember(itemId) {
         vm.observeItem(itemId).map { DetailItemState.Loaded(it) }
-    }.collectAsStateWithLifecycle<DetailItemState>(initialValue = DetailItemState.Loading)
+    }.collectAsStateWithLifecycle<DetailItemState>(initialValue = initialItemState)
     val item = (itemState as? DetailItemState.Loaded)?.item
-    val usedCategories by vm.categories.collectAsStateWithLifecycle()
     val clipboard = LocalClipboardManager.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -1219,19 +1239,83 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
 
     var showOverflowMenu by remember { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+    val isCollapsed by remember { derivedStateOf { scrollBehavior.state.collapsedFraction > 0.5f } }
     val current = item
 
     val detailPrefs = remember { Prefs(context) }
     val removeOriginalAfterAnalyze = remember { detailPrefs.removeOriginalAfterAnalyze }
     val shot = current?.screenshotPath
-    val shotExists = remember(current?.id, shot) {
-        shot?.let { File(it).exists() } == true
+
+    val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
+    val screenWidthPx = remember(configuration.screenWidthDp, density) {
+        with(density) { configuration.screenWidthDp.dp.roundToPx() }.coerceAtLeast(1)
     }
-    val entities = remember(current?.id, current?.entitiesJson) {
-        current?.let { parseEntities(it.entitiesJson) } ?: emptyList()
+    val shotImageRequest = remember(context, shot, screenWidthPx) {
+        shot?.let { path ->
+            ImageRequest.Builder(context)
+                .data(File(path))
+                .size(Dimension.Pixels(screenWidthPx), Dimension.Undefined)
+                .precision(Precision.INEXACT)
+                .build()
+        }
     }
-    val codes = remember(current?.id, current?.entitiesJson) {
-        current?.let { codesOf(it.entitiesJson) } ?: emptyList()
+    val shotMeta by produceState<Pair<Boolean, Float?>>(initialValue = (shot != null) to null, current?.id, shot) {
+        value = if (shot == null) {
+            false to null
+        } else {
+            withContext(Dispatchers.IO) {
+                try {
+                    val f = File(shot)
+                    if (!f.exists()) {
+                        false to null
+                    } else {
+                        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeFile(shot, opts)
+                        var w = opts.outWidth
+                        var h = opts.outHeight
+                        // 相簿相片可能有 EXIF 旋轉，Coil 解碼時會跟 EXIF 轉正，寬高要跟住交換
+                        try {
+                            val orientation = android.media.ExifInterface(shot)
+                                .getAttributeInt(
+                                    android.media.ExifInterface.TAG_ORIENTATION,
+                                    android.media.ExifInterface.ORIENTATION_NORMAL
+                                )
+                            if (orientation == android.media.ExifInterface.ORIENTATION_ROTATE_90 ||
+                                orientation == android.media.ExifInterface.ORIENTATION_ROTATE_270
+                            ) {
+                                val t = w; w = h; h = t
+                            }
+                        } catch (e: Exception) { /* 冇 EXIF 就照原尺寸 */ }
+                        val ratio = if (w > 0 && h > 0) w.toFloat() / h.toFloat() else null
+                        true to ratio
+                    }
+                } catch (e: Exception) {
+                    false to null
+                }
+            }
+        }
+    }
+    val shotExists = shotMeta.first
+    val shotAspectRatio = shotMeta.second
+
+    val parsedJson = remember(current?.id, current?.entitiesJson) {
+        current?.entitiesJson?.let { raw ->
+            try { JSONObject(raw) } catch (e: Exception) { null }
+        }
+    }
+    val entities = remember(parsedJson) {
+        if (parsedJson == null) emptyList() else parseEntities(parsedJson.toString())
+    }
+    val codes = remember(parsedJson) {
+        if (parsedJson == null) {
+            emptyList()
+        } else {
+            val arr = parsedJson.optJSONArray("codes")
+            if (arr == null) emptyList()
+            else (0 until arr.length())
+                .mapNotNull { i -> arr.optString(i).takeIf { it.isNotBlank() } }
+        }
     }
     val otherEntities = remember(entities) { entities.filter { it.first != "代碼" } }
     val detailActions = remember(current?.id, current?.actionItemsCsv) {
@@ -1240,30 +1324,27 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
     val detailTags = remember(current?.id, current?.tagsCsv, current?.category, current?.subcategory) {
         current?.let { it.tags().filter { t -> t != it.category && t != it.subcategory } } ?: emptyList()
     }
-    val firstPlace = remember(current?.id, current?.entitiesJson) {
-        current?.let {
-            try {
-                JSONObject(it.entitiesJson).optJSONArray("places")
-                    ?.optString(0)?.takeIf { s -> s.isNotBlank() }
-            } catch (e: Exception) { null }
-        }
+    val firstPlace = remember(parsedJson) {
+        parsedJson?.optJSONArray("places")?.optString(0)?.takeIf { s -> s.isNotBlank() }
     }
-    val eventTime = remember(current?.id, current?.entitiesJson) {
-        current?.let { eventTimeOf(it.entitiesJson) }
+    val eventTime = remember(parsedJson) {
+        parsedJson?.optJSONArray("eventTime")?.optString(0)?.takeIf { it.isNotBlank() }
     }
     val eventMillis = remember(eventTime) { eventTime?.let { parseEventTimeMillis(it) } }
-    val eventEndTime = remember(current?.id, current?.entitiesJson) {
-        current?.let { eventEndTimeOf(it.entitiesJson) }
+    val eventEndTime = remember(parsedJson) {
+        parsedJson?.optJSONArray("eventEndTime")?.optString(0)?.takeIf { it.isNotBlank() }
     }
     val eventEndMillis = remember(eventEndTime) {
         eventEndTime?.let { parseEventTimeMillis(it) }
     }
     val eventAllDay = eventTime?.length == 10
+    val dayOnlyFmt = remember { SimpleDateFormat("M月d日", Locale.CHINESE) }
+    val dayTimeFmt = remember { SimpleDateFormat("M月d日 HH:mm", Locale.CHINESE) }
     val eventRangeText = remember(eventTime, eventEndTime) {
         fun formatEventValue(value: String): String? =
             parseEventTimeMillis(value)?.let { millis ->
-                val pattern = if (value.length == 10) "M月d日" else "M月d日 HH:mm"
-                SimpleDateFormat(pattern, Locale.CHINESE).format(Date(millis))
+                val fmt = if (value.length == 10) dayOnlyFmt else dayTimeFmt
+                fmt.format(Date(millis))
             }
         val startText = eventTime?.let { formatEventValue(it) }
         val endText = eventEndTime?.let { formatEventValue(it) }
@@ -1275,22 +1356,24 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            val collapsedFraction = scrollBehavior.state.collapsedFraction
             LargeTopAppBar(
                 scrollBehavior = scrollBehavior,
                 title = {
                     Column {
                         Text(
                             current?.title ?: "",
-                            maxLines = if (collapsedFraction > 0.5f) 1 else 3,
+                            maxLines = if (isCollapsed) 1 else 3,
                             overflow = TextOverflow.Ellipsis
                         )
                         current?.let { cur ->
-                            Text(
+                            val subtitle = remember(cur.id, cur.createdAt, cur.sourceLabel) {
                                 listOf(
                                     displaySourceLabel(context, cur),
                                     formatTime(cur.createdAt)
-                                ).filter { it.isNotBlank() }.joinToString(" · "),
+                                ).filter { it.isNotBlank() }.joinToString(" · ")
+                            }
+                            Text(
+                                subtitle,
                                 style = MaterialTheme.typography.bodySmall,
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1314,7 +1397,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                                 tint = if (cur.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        IconButton(onClick = { shareItem(context, cur) }) {
+                        IconButton(onClick = { shareItem(scope, context, cur) }) {
                             Icon(Icons.Filled.Share, contentDescription = "分享")
                         }
                         Box {
@@ -1442,14 +1525,17 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // 1. Full-aspect screenshot (rounded corners 28.dp, no crop, tap opens fullscreen viewer)
-            if (shot != null && shotExists) {
+            if (shot != null && shotExists && shotImageRequest != null) {
+                val imageSizeModifier = if (shotAspectRatio != null) {
+                    Modifier.fillMaxWidth().aspectRatio(shotAspectRatio)
+                } else {
+                    Modifier.fillMaxWidth().wrapContentHeight()
+                }
                 AsyncImage(
-                    model = File(shot),
+                    model = shotImageRequest,
                     contentDescription = "截圖，點按以查看大圖",
                     contentScale = ContentScale.FillWidth,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .wrapContentHeight()
+                    modifier = imageSizeModifier
                         .clip(RoundedCornerShape(28.dp))
                         .clickable { showFullImage = true }
                 )
@@ -1785,7 +1871,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                         }
                 ) {
                     AsyncImage(
-                        model = File(shot),
+                        model = shotImageRequest,
                         contentDescription = "截圖大圖",
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
@@ -1817,6 +1903,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
         }
 
         if (showCategorySheet) {
+            val usedCategories by vm.categories.collectAsStateWithLifecycle()
             var pickedCategory by remember { mutableStateOf(current.category) }
             val sheetSubs by remember(pickedCategory) { vm.subcategoriesFor(pickedCategory) }
                 .collectAsStateWithLifecycle(initialValue = SubcategoryLoadState())
@@ -1988,34 +2075,39 @@ private fun safeStartActivity(
     }
 }
 
-private fun shareItem(context: Context, item: MemoryItem) {
+private fun shareItem(scope: CoroutineScope, context: Context, item: MemoryItem) {
     val path = item.screenshotPath
     val file = if (path != null) File(path) else null
-    if (file != null && file.exists()) {
-        // 分享截圖本身，唔係 OCR 文字
-        val uri = try {
-            androidx.core.content.FileProvider.getUriForFile(
-                context, context.packageName + ".fileprovider", file
-            )
-        } catch (e: IllegalArgumentException) {
-            android.util.Log.w("PigeonUI", "Cannot create share URI", e)
-            return
+    scope.launch(Dispatchers.IO) {
+        val exists = file?.exists() == true
+        withContext(Dispatchers.Main) {
+            if (file != null && exists) {
+                // 分享截圖本身，唔係 OCR 文字
+                val uri = try {
+                    androidx.core.content.FileProvider.getUriForFile(
+                        context, context.packageName + ".fileprovider", file
+                    )
+                } catch (e: IllegalArgumentException) {
+                    android.util.Log.w("PigeonUI", "Cannot create share URI", e)
+                    return@withContext
+                }
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = if (file.extension.equals("png", ignoreCase = true)) "image/png" else "image/jpeg"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                safeStartActivity(context, Intent.createChooser(intent, "分享截圖"))
+            } else {
+                val text = buildString {
+                    append(item.title).append("\n").append(item.summary)
+                }
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, text)
+                }
+                safeStartActivity(context, Intent.createChooser(intent, "分享記憶"))
+            }
         }
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = if (file.extension.equals("png", ignoreCase = true)) "image/png" else "image/jpeg"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        safeStartActivity(context, Intent.createChooser(intent, "分享截圖"))
-    } else {
-        val text = buildString {
-            append(item.title).append("\n").append(item.summary)
-        }
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, text)
-        }
-        safeStartActivity(context, Intent.createChooser(intent, "分享記憶"))
     }
 }
 

@@ -90,15 +90,16 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
         .map { !it }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
 
-    /** 未經篩選嘅全量清單，用於分類數量。 */
-    val allItems: StateFlow<List<MemoryItem>> =
-        repo.observeFiltered("全部", "全部", "", "全部")
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    /** 各大分類嘅記憶數量。 */
+    val categoryCounts: StateFlow<Map<String, Int>> =
+        repo.observeCategoryCounts()
+            .map { rows -> rows.associate { it.category to it.cnt } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
-    /** 全部大分類→小分類對照（由全量清單即時衍生，篩選面板切換分類唔使等查詢、唔會閃空狀態）。 */
+    /** 全部大分類→小分類對照（篩選面板切換分類唔使等查詢、唔會閃空狀態）。 */
     val subcategoriesByCategory: StateFlow<Map<String, List<String>>> =
-        allItems.map { items ->
-            items.groupBy { it.category }
+        repo.observeCategoryPairs().map { pairs ->
+            pairs.groupBy { it.category }
                 .mapValues { (_, v) -> v.map { it.subcategory }.filter { it.isNotBlank() }.distinct() }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
@@ -151,8 +152,10 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun markCalendarAdded(id: Long) {
-        val prefs = Prefs(getApplication<Application>())
-        prefs.calendarAddedIds = prefs.calendarAddedIds + id
+        viewModelScope.launch(Dispatchers.IO) {
+            val prefs = Prefs(getApplication<Application>())
+            prefs.calendarAddedIds = prefs.calendarAddedIds + id
+        }
     }
 
     fun updateCategory(itemId: Long, newCategory: String, newSubcategory: String) =

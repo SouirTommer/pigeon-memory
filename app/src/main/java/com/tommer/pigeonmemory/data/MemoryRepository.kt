@@ -82,6 +82,8 @@ class MemoryRepository(private val dao: MemoryDao) {
     )
     suspend fun usedCategories(): List<String> = dao.usedCategories()
     fun observeCategories(): Flow<List<String>> = dao.observeCategories()
+    fun observeCategoryCounts(): Flow<List<CategoryCount>> = dao.observeCategoryCounts()
+    fun observeCategoryPairs(): Flow<List<CategoryPair>> = dao.observeCategoryPairs()
     fun observeSourceLabels(): Flow<List<String>> = dao.observeSourceLabels()
     suspend fun doneWithSourceUri(): List<MemoryItem> = dao.getDoneWithSourceUri()
 }

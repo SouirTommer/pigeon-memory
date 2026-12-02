@@ -164,6 +164,12 @@ interface MemoryDao {
     @Query("SELECT DISTINCT category, subcategory FROM memory_items WHERE status != 'pending' AND category != '待分類'")
     suspend fun usedCategoryPairs(): List<CategoryPair>
 
+    @Query("SELECT category, COUNT(*) AS cnt FROM memory_items WHERE status != 'pending' GROUP BY category")
+    fun observeCategoryCounts(): Flow<List<CategoryCount>>
+
+    @Query("SELECT DISTINCT category, subcategory FROM memory_items WHERE status != 'pending' AND category != '待分類'")
+    fun observeCategoryPairs(): Flow<List<CategoryPair>>
+
     /** 已入倉條目用過嘅來源 App（俾「按 App 篩選」chip 用）。 */
     @Query("SELECT DISTINCT sourceLabel FROM memory_items WHERE status != 'pending' AND sourceLabel != '' ORDER BY sourceLabel")
     fun observeSourceLabels(): Flow<List<String>>
@@ -174,3 +180,4 @@ interface MemoryDao {
 }
 
 data class CategoryPair(val category: String, val subcategory: String)
+data class CategoryCount(val category: String, val cnt: Int)
