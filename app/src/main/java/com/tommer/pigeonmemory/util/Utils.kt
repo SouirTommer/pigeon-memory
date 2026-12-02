@@ -110,6 +110,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("pickup_notification_enabled", true)
         set(v) = sp.edit().putBoolean("pickup_notification_enabled", v).apply()
 
+    /** 取餐碼通知所屬記憶 id；-1 表示冇，供 process 重啟後清理孤兒通知。 */
+    var pickupNotificationItemId: Long
+        get() = sp.getLong("pickup_notification_item_id", -1L)
+        set(v) = sp.edit().putLong("pickup_notification_item_id", v).apply()
+
     var autoAnalyze: Boolean
         get() = sp.getBoolean("auto_analyze", false)
         set(v) = sp.edit().putBoolean("auto_analyze", v).apply()

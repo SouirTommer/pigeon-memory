@@ -236,9 +236,23 @@ object MediaPipeAnalyzer {
             return
         }
         try {
-            runCatching { engine?.close() }
+            val closing = engine
+            val poisoned = enginePoisoned
+            // 先清引用，確保背景 close 期間冇人可以重用可能已卡死嘅引擎。
             engine = null
             enginePoisoned = false
+            if (closing != null) {
+                if (poisoned) {
+                    closeAbandonedEngineAsync(closing)
+                    val closer = synchronized(abandonedEngineLock) { abandonedEngineCloser }
+                    closer?.join(2_000L)
+                    if (closer?.isAlive == true) {
+                        Log.w(TAG, "Poisoned engine close timed out; abandoning native instance")
+                    }
+                } else {
+                    runCatching { closing.close() }
+                }
+            }
             Log.d(TAG, "Engine unloaded")
         } catch (t: Throwable) {
             Log.w(TAG, "unloadEngine failed", t)

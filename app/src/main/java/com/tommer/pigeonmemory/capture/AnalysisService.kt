@@ -49,7 +49,7 @@ class AnalysisService : Service() {
         if (itemId <= 0) {
             // 冇嘢做（例如重啟）就即刻收工，但唔好干擾緊跑緊嘅 batch
             val idle = synchronized(queue) { !draining && queue.isEmpty() }
-            if (idle) finishUp(startId)
+            if (idle) finishUp(startId, -1L)
             return START_NOT_STICKY
         }
 
@@ -69,9 +69,11 @@ class AnalysisService : Service() {
     /** 只得一條 worker：每次都將 queue 抽乾為止，避免兩條分析同時搶模型。 */
     private fun drain() {
         scope.launch {
+            var lastItemId = -1L
             try {
                 while (true) {
                     val next: Long = synchronized(queue) { queue.removeFirstOrNull() } ?: break
+                    lastItemId = next
                     try {
                         CaptureCoordinator.analyzePending(this@AnalysisService, next)
                     } catch (t: Throwable) {
@@ -94,17 +96,23 @@ class AnalysisService : Service() {
                         -1
                     }
                 }
-                if (idleStopId >= 0) finishUp(idleStopId) else drain()
+                if (idleStopId >= 0) finishUp(idleStopId, lastItemId) else drain()
             }
         }
     }
 
-    private fun finishUp(startId: Int) {
+    private fun finishUp(startId: Int, itemId: Long) {
         // 若期間有新 start，stopSelfResult 會回 false，舊 worker 唔會殺死新 batch。
         if (!stopSelfResult(startId)) return
         try {
-            // 「已存入」係 3001；只移除前景服務掛住嘅 3000 分析進度
-            stopForeground(STOP_FOREGROUND_REMOVE)
+            // 若 3000 已改屬另一項目（例如新擷取嘅待分析提示），只脫離前景通知，唔好移除佢。
+            val owner = LiveUpdateManager.currentAnalysisItemId()
+            val stopMode = if (owner != null && owner != itemId) {
+                STOP_FOREGROUND_DETACH
+            } else {
+                STOP_FOREGROUND_REMOVE
+            }
+            stopForeground(stopMode)
         } catch (t: Throwable) {
             Log.w(TAG, "stopForeground failed", t)
         }

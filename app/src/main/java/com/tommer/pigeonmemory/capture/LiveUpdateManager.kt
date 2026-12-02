@@ -138,9 +138,12 @@ object LiveUpdateManager {
             subText = if (itemTitle.isBlank()) null else categoryLine, progress = 100,
             shortText = "已存入", ongoing = true, openDetail = true,
             notifId = NOTIF_ID_DONE, promotedOnly = true)
-        // 收起分析中（3000）通知，避免兩張卡同時存在
-        context.getSystemService(NotificationManager::class.java)?.cancel(NOTIF_ID)
-        analysisNotificationItemId = null
+        // 只收起屬於今次完成項目嘅通知，避免舊分析誤刪新擷取嘅待分析提示。
+        val analysisOwner = analysisNotificationItemId
+        if (analysisOwner == null || analysisOwner == itemId) {
+            context.getSystemService(NotificationManager::class.java)?.cancel(NOTIF_ID)
+            analysisNotificationItemId = null
+        }
     }
 
     /**
@@ -157,6 +160,7 @@ object LiveUpdateManager {
         }
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         currentPickupItemId = itemId
+        Prefs(context).pickupNotificationItemId = itemId
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "分析進度", NotificationManager.IMPORTANCE_DEFAULT)
         )
@@ -197,24 +201,34 @@ object LiveUpdateManager {
         } catch (e: Exception) {
             logNotificationFailure(context, "顯示取件碼通知", e)
         }
-        // 收起分析中（3000）通知，避免取餐碼同分析卡同時存在
-        nm.cancel(NOTIF_ID)
-        analysisNotificationItemId = null
+        // 只收起屬於今次完成項目嘅通知，避免舊分析誤刪新擷取嘅待分析提示。
+        val analysisOwner = analysisNotificationItemId
+        if (analysisOwner == null || analysisOwner == itemId) {
+            nm.cancel(NOTIF_ID)
+            analysisNotificationItemId = null
+        }
     }
 
     /** 收起取餐碼常駐通知（刪記錄、撳「已取餐」、劃走通知都會行）。 */
     fun dismissPickupCode(context: Context) {
         currentPickupItemId = null
+        Prefs(context).pickupNotificationItemId = -1L
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.cancel(NOTIF_ID_CODE)
     }
 
     /** 只收起屬於指定項目的取餐碼通知，避免舊流程誤刪新項目的碼卡。 */
     fun dismissPickupCode(context: Context, itemId: Long) {
+        // Process 重啟後記憶體 cache 會清空，先還原持久化擁有者再判斷。
+        val persistedOwner = Prefs(context).pickupNotificationItemId
+        currentPickupItemId = persistedOwner.takeIf { it >= 0L }
         val owner = currentPickupItemId
         if (owner != null && owner != itemId) return
         dismissPickupCode(context)
     }
+
+    /** 目前 id 3000 通知所屬項目；null 表示冇記錄擁有者。 */
+    fun currentAnalysisItemId(): Long? = analysisNotificationItemId
 
     /** 前景服務 startForeground 用嘅通知 id：同分析通知同一個（3000），唔會兩則並存。 */
     const val ANALYZING_NOTIFICATION_ID = NOTIF_ID

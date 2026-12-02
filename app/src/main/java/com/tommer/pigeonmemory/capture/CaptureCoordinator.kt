@@ -37,6 +37,7 @@ object CaptureCoordinator {
     private const val TAG = "Capture"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val captureMutex = Mutex()
+    private val activeAnalysisIds = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
 
     fun captureNow(
         context: Context,
@@ -166,6 +167,7 @@ object CaptureCoordinator {
         if (item.status != "pending") return
         // DB 原子認領，避免通知、服務同手動入口同時分析同一項目。
         if (app.repository.claimPending(itemId) != 1) return
+        activeAnalysisIds.add(itemId)
         var ocrText = item.ocrText
         try {
             AnalysisLog.log(context, TAG, "開始分析 #$itemId（${item.title}，來源：${item.sourceLabel}）")
@@ -266,6 +268,7 @@ object CaptureCoordinator {
                 LiveUpdateManager.finish(context, itemId)
             }
         } finally {
+            activeAnalysisIds.remove(itemId)
             // 任何離場路徑（包括取消）：只要未入庫（status 未變 "done"）就收起進度通知，避免孤兒通知
             withContext(NonCancellable) {
                 // 手動加圖等非 Service 路徑亦要放走引擎；busy 時 unloadEngine 會自行跳過。
@@ -293,7 +296,9 @@ object CaptureCoordinator {
                 app.repository.delete(item)
                 LiveUpdateManager.finish(context, item.id)
             }
-            app.repository.staleAnalyzing(now - 5 * 60 * 1000L).forEach { item ->
+            app.repository.staleAnalyzing(now - 5 * 60 * 1000L)
+                .filterNot { activeAnalysisIds.contains(it.id) }
+                .forEach { item ->
                 val result = bareFallbackResult(item.rawText, item.ocrText, item.sourceLabel)
                 val updated = app.repository.completeIfStillAnalyzing(
                     id = item.id,
