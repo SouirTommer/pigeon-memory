@@ -164,10 +164,6 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
             repo.updateCategory(itemId, newCategory, newSubcategory)
         }
 
-    fun updateNote(item: MemoryItem, note: String) = viewModelScope.launch {
-        repo.updateNote(item.id, note)
-    }
-
     fun reanalyze(item: MemoryItem, silent: Boolean = false) = viewModelScope.launch {
         if (!reanalyzingIds.add(item.id)) return@launch
         val context = getApplication<Application>()

@@ -9,9 +9,6 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface MemoryDao {
-    @Query("SELECT * FROM memory_items ORDER BY createdAt DESC")
-    fun observeAll(): Flow<List<MemoryItem>>
-
     @Query(
         """
         SELECT id, createdAt, sourcePackage, sourceLabel, screenshotPath, title, summary, category, subcategory, tagsCsv, entitiesJson, actionItemsCsv, status, analyzer, pinned, sourceUri, note
@@ -52,9 +49,6 @@ interface MemoryDao {
 
     @Query("UPDATE memory_items SET pinned = :pinned WHERE id = :id")
     suspend fun updatePinned(id: Long, pinned: Boolean)
-
-    @Query("UPDATE memory_items SET note = :note WHERE id = :id")
-    suspend fun updateNote(id: Long, note: String)
 
     @Query("UPDATE memory_items SET category = :category, subcategory = :subcategory WHERE id = :itemId")
     suspend fun updateCategory(itemId: Long, category: String, subcategory: String)
@@ -100,12 +94,6 @@ interface MemoryDao {
 
     @Query("UPDATE memory_items SET pinned = :pinned WHERE id IN (:ids)")
     suspend fun setPinnedByIds(ids: List<Long>, pinned: Boolean)
-
-    @Query("SELECT COUNT(*) FROM memory_items")
-    suspend fun count(): Int
-
-    @Query("SELECT * FROM memory_items WHERE status = 'pending'")
-    suspend fun getAllPending(): List<MemoryItem>
 
     @Query("SELECT * FROM memory_items WHERE status = 'pending' AND sourceLabel = :sourceLabel")
     suspend fun getPendingBySourceLabel(sourceLabel: String): List<MemoryItem>
@@ -175,9 +163,6 @@ interface MemoryDao {
     @Query("SELECT DISTINCT sourceLabel FROM memory_items WHERE status != 'pending' AND sourceLabel != '' ORDER BY sourceLabel")
     fun observeSourceLabels(): Flow<List<String>>
 
-    /** 已分析完成但圖庫原圖仲未刪到嘅條目（等授權 MANAGE_MEDIA 後清）。 */
-    @Query("SELECT * FROM memory_items WHERE status = 'done' AND sourceUri IS NOT NULL AND sourceUri != ''")
-    suspend fun getDoneWithSourceUri(): List<MemoryItem>
 }
 
 data class CategoryPair(val category: String, val subcategory: String)

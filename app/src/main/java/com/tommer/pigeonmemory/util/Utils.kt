@@ -161,16 +161,6 @@ fun parseEventTimeMillis(s: String): Long? {
     } catch (e: Exception) { null }
 }
 
-/** 由 entitiesJson 攞 eventTime 字串（冇就 null）。 */
-fun eventTimeOf(entitiesJson: String): String? = try {
-    JSONObject(entitiesJson).optJSONArray("eventTime")?.optString(0)?.takeIf { it.isNotBlank() }
-} catch (e: Exception) { null }
-
-/** 由 entitiesJson 攞 eventEndTime 字串（冇就 null）。 */
-fun eventEndTimeOf(entitiesJson: String): String? = try {
-    JSONObject(entitiesJson).optJSONArray("eventEndTime")?.optString(0)?.takeIf { it.isNotBlank() }
-} catch (e: Exception) { null }
-
 /** 由 entitiesJson 攞 codes 陣列（取餐號／取件碼等）；冇就回空清單。 */
 fun codesOf(entitiesJson: String): List<String> {
     return try {
