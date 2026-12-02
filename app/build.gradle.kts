@@ -44,6 +44,8 @@ android {
             if (!keystoreFile.isNullOrBlank()) {
                 signingConfig = signingConfigs.getByName("stable")
             }
+            // 出街用嘅就係 debug build：關 debuggable 換取接近 release 嘅執行效能
+            isDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
