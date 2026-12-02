@@ -967,28 +967,20 @@ private fun MemoryCard(
                             color = MaterialTheme.colorScheme.tertiary
                         )
                     }
-                    val cardTags = remember(item.id, item.tagsCsv) { item.tags().take(2) }
-                    if (cardTags.isNotEmpty()) {
-                        Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(12.dp))
+                    FlowRow(modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            cardTags.joinToString("  ") { "#$it" },
+                            if (item.subcategory.isNotBlank()) "${item.category} · ${item.subcategory}" else item.category,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(6.dp))
                     FlowRow(
                         verticalArrangement = Arrangement.Center,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            if (item.subcategory.isNotBlank()) "${item.category} · ${item.subcategory}" else item.category,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1
-                        )
                         Icon(
                             Icons.Filled.Language,
                             contentDescription = null,
@@ -998,15 +990,19 @@ private fun MemoryCard(
                         Text(
                             displaySourceLabel(context, item),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(
+                        verticalArrangement = Arrangement.Center,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Text(
                             formatTime(item.createdAt),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         if (actions.isNotEmpty()) {
                             Icon(
@@ -1018,8 +1014,7 @@ private fun MemoryCard(
                             Text(
                                 "${actions.size} 事項",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
