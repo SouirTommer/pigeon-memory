@@ -186,6 +186,8 @@ object LiveUpdateManager {
         try {
             nm.notify(NOTIF_ID_CODE, builder.build())
         } catch (e: Exception) { /* 未授權通知權限就跳過 */ }
+        // 收起分析中（3000）通知，避免取餐碼同分析卡同時存在
+        nm.cancel(NOTIF_ID)
     }
 
     /** 收起取餐碼常駐通知（刪記錄、撳「已取餐」、劃走通知都會行）。 */
