@@ -8,7 +8,7 @@ class MemoryRepository(private val dao: MemoryDao) {
         subcategory: String,
         query: String,
         sourceLabel: String
-    ): Flow<List<MemoryItem>> =
+    ): Flow<List<MemoryListItem>> =
         dao.observeFiltered(category, subcategory, query, sourceLabel)
 
     fun observeSubcategories(category: String): Flow<List<String>> = dao.observeSubcategories(category)

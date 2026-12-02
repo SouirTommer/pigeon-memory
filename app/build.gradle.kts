@@ -1,3 +1,5 @@
+import org.jetbrains.kotlin.compose.compiler.gradle.ComposeFeatureFlag
+
 plugins {
     id("com.android.application")
     // AGP 9：KSP 唔兼容內置 Kotlin，要用 android.builtInKotlin=false + android.newDsl=false 並手動 apply
@@ -76,6 +78,10 @@ kotlin {
         // litertlm-android is built with Kotlin 2.4 metadata; let the 2.2 compiler read it.
         freeCompilerArgs.add("-Xskip-metadata-version-check")
     }
+}
+
+composeCompiler {
+    featureFlags.add(ComposeFeatureFlag.StrongSkipping)
 }
 
 dependencies {

@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.withContext
 import com.tommer.pigeonmemory.capture.LiveUpdateManager
 import com.tommer.pigeonmemory.data.MemoryItem
+import com.tommer.pigeonmemory.data.MemoryListItem
 import com.tommer.pigeonmemory.util.Prefs
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -65,7 +66,7 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
         homeMessage.value = null
     }
 
-    val items: StateFlow<List<MemoryItem>> =
+    val items: StateFlow<List<MemoryListItem>> =
         combine(category, subcategory, query.debounce(300), appFilter) { c, s, q, a ->
             MemoryFilter(c, s, q, a)
         }

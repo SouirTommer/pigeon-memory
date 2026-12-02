@@ -14,8 +14,9 @@ interface MemoryDao {
 
     @Query(
         """
-        SELECT * FROM memory_items
-        WHERE status != 'pending'
+        SELECT id, createdAt, sourcePackage, sourceLabel, screenshotPath, title, summary, category, subcategory, tagsCsv, entitiesJson, actionItemsCsv, status, analyzer, pinned, sourceUri, note
+        FROM memory_items
+        WHERE status IN ('done', 'analyzing')
         AND (:category = '全部' OR category = :category)
         AND (:subcategory = '全部' OR subcategory = :subcategory)
         AND (:sourceLabel = '全部' OR sourceLabel = :sourceLabel)
@@ -35,7 +36,7 @@ interface MemoryDao {
         subcategory: String,
         query: String,
         sourceLabel: String
-    ): Flow<List<MemoryItem>>
+    ): Flow<List<MemoryListItem>>
 
     @Query("SELECT * FROM memory_items WHERE id = :id")
     suspend fun getById(id: Long): MemoryItem?

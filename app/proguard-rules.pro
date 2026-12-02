@@ -45,8 +45,8 @@
 -keepattributes Signature,*Annotation*,InnerClasses,EnclosingMethod
 -keepattributes MethodParameters
 # Uncomment if you want readable crash reports (slightly larger APK):
-#-keepattributes SourceFile,LineNumberTable
-#-renamesourcefileattribute SourceFile
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
 
 # ---------------------------------------------------------------- dontwarn
 # Classes referenced only when AICore / GMS / optional ML Kit modules are

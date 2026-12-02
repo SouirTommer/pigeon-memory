@@ -192,6 +192,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
 import kotlinx.coroutines.launch
 import coil.compose.AsyncImage
+import coil.memory.MemoryCache
 import coil.request.ImageRequest
 import coil.size.Dimension
 import coil.size.Precision
@@ -199,6 +200,7 @@ import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import com.tommer.pigeonmemory.capture.ForegroundAppResolver
 import com.tommer.pigeonmemory.capture.ScreenshotJobService
 import com.tommer.pigeonmemory.data.MemoryItem
+import com.tommer.pigeonmemory.data.MemoryListItem
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
 import com.tommer.pigeonmemory.util.codesOf
@@ -1010,7 +1012,7 @@ fun HomeScreen(
 )
 @Composable
 private fun MemoryCard(
-    item: MemoryItem,
+    item: MemoryListItem,
     selectionMode: Boolean = false,
     selected: Boolean = false,
     onClick: () -> Unit,
@@ -1162,6 +1164,8 @@ private fun MemoryCard(
                         ImageRequest.Builder(context)
                             .data(shotPath)
                             .size(256)
+                            .memoryCacheKey(MemoryCache.Key("thumb:$shotPath"))
+                            .allowRgb565(true)
                             .build()
                     }
                     AsyncImage(
@@ -1223,7 +1227,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
     val vm: MemoryViewModel = viewModel()
     val context = LocalContext.current
     val initialItemState = remember(itemId) {
-        val cached = vm.items.value.firstOrNull { it.id == itemId }
+        val cached = vm.items.value.firstOrNull { it.id == itemId }?.toPreviewMemoryItem()
         if (cached != null) DetailItemState.Loaded(cached) else DetailItemState.Loading
     }
     val itemState by remember(itemId) {
@@ -1257,6 +1261,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                 .data(File(path))
                 .size(Dimension.Pixels(screenWidthPx), Dimension.Undefined)
                 .precision(Precision.INEXACT)
+                .placeholderMemoryCacheKey(MemoryCache.Key("thumb:$path"))
                 .build()
         }
     }
@@ -2035,6 +2040,12 @@ private fun displaySourceLabel(context: Context, rawLabel: String): String {
 }
 
 private fun displaySourceLabel(context: Context, item: MemoryItem): String {
+    val label = item.sourceLabel
+    if (label.isBlank() || !label.contains(".")) return label
+    return displaySourceLabel(context, item.sourcePackage.ifBlank { label })
+}
+
+private fun displaySourceLabel(context: Context, item: MemoryListItem): String {
     val label = item.sourceLabel
     if (label.isBlank() || !label.contains(".")) return label
     return displaySourceLabel(context, item.sourcePackage.ifBlank { label })
