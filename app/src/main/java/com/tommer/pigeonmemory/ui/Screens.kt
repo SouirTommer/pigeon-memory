@@ -32,11 +32,11 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -142,7 +142,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.ColorPainter
@@ -916,12 +915,16 @@ private fun MemoryCard(
         colors = CardDefaults.cardColors(
             containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
         ),
-        modifier = modifier.fillMaxWidth().combinedClickable(
-            onClickLabel = "開啟記憶",
-            onLongClickLabel = "選取",
-            onClick = onClick,
-            onLongClick = onLongClick
-        ).semantics(mergeDescendants = true) {
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.extraLarge)
+            .combinedClickable(
+                onClickLabel = "開啟記憶",
+                onLongClickLabel = "選取",
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
+            .semantics(mergeDescendants = true) {
             if (selectionMode) {
                 this.selected = selected
                 role = Role.Checkbox
@@ -1327,30 +1330,16 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = 290.dp)
                                 .clip(MaterialTheme.shapes.large)
                                 .clickable { showFullImage = true }
                         ) {
                             AsyncImage(
                                 model = File(shot),
                                 contentDescription = "截圖，點按以查看大圖",
-                                contentScale = ContentScale.Crop,
+                                contentScale = ContentScale.FillWidth,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(max = 290.dp)
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .matchParentSize()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            colorStops = arrayOf(
-                                                0f to MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0f),
-                                                0.65f to MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0f),
-                                                1f to MaterialTheme.colorScheme.surfaceContainer
-                                            )
-                                        )
-                                    )
+                                    .wrapContentHeight()
                             )
                         }
                     }
@@ -1422,59 +1411,57 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         if (eventMillis != null) {
-                            item {
-                                SuggestionChip(
-                                    onClick = {
-                                        val started = safeStartActivity(
-                                            context,
-                                            buildCalendarInsertIntent(
-                                                current.title, eventMillis, firstPlace, current.summary,
-                                                endMillis = eventEndMillis, allDay = eventAllDay
-                                            )
-                                        ) {
-                                            scope.launch { snackbarHostState.showSnackbar("找不到可開啟行事曆的 App") }
-                                        }
-                                        if (started) vm.markCalendarAdded(current.id)
-                                    },
-                                    label = { Text("行事曆活動") },
-                                    icon = { Icon(Icons.Filled.DateRange, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                            SuggestionChip(
+                                onClick = {
+                                    val started = safeStartActivity(
+                                        context,
+                                        buildCalendarInsertIntent(
+                                            current.title, eventMillis, firstPlace, current.summary,
+                                            endMillis = eventEndMillis, allDay = eventAllDay
+                                        )
+                                    ) {
+                                        scope.launch { snackbarHostState.showSnackbar("找不到可開啟行事曆的 App") }
+                                    }
+                                    if (started) vm.markCalendarAdded(current.id)
+                                },
+                                label = { Text("行事曆活動") },
+                                icon = { Icon(Icons.Filled.DateRange, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                            )
+                        }
+                        SuggestionChip(
+                            onClick = { vm.togglePin(current) },
+                            label = { Text(if (current.pinned) "已加入最愛" else "加入最愛") },
+                            icon = {
+                                Icon(
+                                    if (current.pinned) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
-                        }
-                        item {
-                            SuggestionChip(
-                                onClick = { vm.togglePin(current) },
-                                label = { Text(if (current.pinned) "已加入最愛" else "加入最愛") },
-                                icon = {
-                                    Icon(
-                                        if (current.pinned) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            )
-                        }
-                        item {
-                            FilterChip(
-                                selected = false,
-                                onClick = { showCategorySheet = true },
-                                label = {
-                                    Text(
-                                        "分類：${current.category}" +
-                                            if (current.subcategory.isNotBlank()) " / ${current.subcategory}" else ""
-                                    )
-                                },
-                                trailingIcon = {
-                                    Icon(
-                                        Icons.Filled.ArrowDropDown,
-                                        contentDescription = "更改分類",
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            )
-                        }
+                        )
+                        FilterChip(
+                            selected = false,
+                            onClick = { showCategorySheet = true },
+                            label = {
+                                Text(
+                                    "分類：${current.category}" +
+                                        if (current.subcategory.isNotBlank()) " / ${current.subcategory}" else ""
+                                )
+                            },
+                            trailingIcon = {
+                                Icon(
+                                    Icons.Filled.ArrowDropDown,
+                                    contentDescription = "更改分類",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        )
                     }
                     if (current.status == "analyzing") {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1601,7 +1588,6 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                                                                 }
                                                             }
                                                         }
-                                                        .padding(vertical = 8.dp)
                                                 )
                                             }
                                         }
