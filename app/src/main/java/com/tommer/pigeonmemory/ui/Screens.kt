@@ -390,7 +390,13 @@ fun HomeScreen(
             listOf("全部") + sourceApps
         }
 
-        ModalBottomSheet(onDismissRequest = { showFilterSheet = false }) {
+        val filterSheetState = androidx.compose.material3.rememberModalBottomSheetState(
+            skipPartiallyExpanded = true
+        )
+        ModalBottomSheet(
+            onDismissRequest = { showFilterSheet = false },
+            sheetState = filterSheetState
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

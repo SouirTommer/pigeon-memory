@@ -108,8 +108,22 @@ class MainActivity : ComponentActivity() {
                                 animationSpec = tween(300, easing = emphasizedEasing)
                             )
                         },
-                        popEnterTransition = { fadeIn(tween(300)) },
-                        popExitTransition = { fadeOut(tween(300)) }
+                        popEnterTransition = {
+                            fadeIn(
+                                animationSpec = tween(300, easing = emphasizedEasing)
+                            ) + slideInHorizontally(
+                                initialOffsetX = { -it / 4 },
+                                animationSpec = tween(300, easing = emphasizedEasing)
+                            )
+                        },
+                        popExitTransition = {
+                            fadeOut(
+                                animationSpec = tween(350, easing = emphasizedEasing)
+                            ) + slideOutHorizontally(
+                                targetOffsetX = { it / 4 },
+                                animationSpec = tween(350, easing = emphasizedEasing)
+                            )
+                        }
                     ) {
                         composable("onboarding") {
                             OnboardingScreen(onFinish = {
