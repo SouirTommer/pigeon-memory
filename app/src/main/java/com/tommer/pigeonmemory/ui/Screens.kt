@@ -93,6 +93,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
@@ -141,6 +142,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.ColorPainter
@@ -934,6 +936,8 @@ private fun MemoryCard(
                         Text(
                             item.title,
                             style = MaterialTheme.typography.titleMedium,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
@@ -962,8 +966,9 @@ private fun MemoryCard(
                         Text(
                             item.summary.trimStart().removePrefix("•").trimStart(),
                             style = MaterialTheme.typography.bodySmall,
+                            fontSize = 13.sp,
                             fontWeight = androidx.compose.ui.text.font.FontWeight.Normal,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -981,7 +986,7 @@ private fun MemoryCard(
                         if (item.subcategory.isNotBlank()) "${item.category} · ${item.subcategory}" else item.category,
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.9f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -991,7 +996,7 @@ private fun MemoryCard(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         val secondaryInfoColor =
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.52f)
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                         Icon(
                             Icons.Filled.Language,
                             contentDescription = null,
@@ -1012,7 +1017,7 @@ private fun MemoryCard(
                             Spacer(Modifier.width(8.dp))
                             Surface(
                                 shape = MaterialTheme.shapes.extraLarge,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                                color = MaterialTheme.colorScheme.secondaryContainer
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -1021,7 +1026,7 @@ private fun MemoryCard(
                                     Icon(
                                         Icons.Filled.Checklist,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                         modifier = Modifier.size(12.dp)
                                     )
                                     Spacer(Modifier.width(3.dp))
@@ -1029,7 +1034,7 @@ private fun MemoryCard(
                                         "${actions.size} 事項",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f)
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
                                     )
                                 }
                             }
@@ -1048,11 +1053,11 @@ private fun MemoryCard(
                         placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceVariant),
                         error = ColorPainter(MaterialTheme.colorScheme.surfaceVariant),
                         modifier = Modifier
-                            .size(76.dp, 96.dp)
+                            .size(76.dp, 84.dp)
                             .clip(MaterialTheme.shapes.medium)
                             .border(
                                 width = 0.75.dp,
-                                color = Color.White.copy(alpha = 0.08f),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                                 shape = MaterialTheme.shapes.medium
                             )
                     )
@@ -1078,7 +1083,11 @@ private fun MemoryCard(
                     Icon(
                         if (selected) Icons.Filled.Check else Icons.Filled.RadioButtonUnchecked,
                         contentDescription = null,
-                        tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (selected) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                         modifier = Modifier.size(if (selected) 16.dp else 20.dp)
                     )
                 }
@@ -1087,7 +1096,10 @@ private fun MemoryCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(
+    ExperimentalMaterial3Api::class,
+    androidx.compose.foundation.layout.ExperimentalLayoutApi::class
+)
 @Composable
 fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit = {}) {
     val vm: MemoryViewModel = viewModel()
@@ -1142,7 +1154,28 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             LargeTopAppBar(
-                title = { Text(item?.title ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = {
+                    Column {
+                        Text(
+                            item?.title ?: "",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        item?.let { current ->
+                            Text(
+                                listOf(
+                                    displaySourceLabel(context, current),
+                                    formatTime(current.createdAt)
+                                ).filter { it.isNotBlank() }.joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontSize = 12.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                },
                 scrollBehavior = scrollBehavior,
                 colors = TopAppBarDefaults.largeTopAppBarColors(),
                 navigationIcon = {
@@ -1283,18 +1316,43 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                     Surface(
                         shape = MaterialTheme.shapes.large,
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(
+                                width = 0.75.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant,
+                                shape = MaterialTheme.shapes.large
+                            )
                     ) {
-                        AsyncImage(
-                            model = File(shot),
-                            contentDescription = "截圖，點按以查看大圖",
-                            contentScale = ContentScale.Crop,
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = 420.dp)
+                                .heightIn(max = 290.dp)
                                 .clip(MaterialTheme.shapes.large)
                                 .clickable { showFullImage = true }
-                        )
+                        ) {
+                            AsyncImage(
+                                model = File(shot),
+                                contentDescription = "截圖，點按以查看大圖",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 290.dp)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colorStops = arrayOf(
+                                                0f to MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0f),
+                                                0.65f to MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0f),
+                                                1f to MaterialTheme.colorScheme.surfaceContainer
+                                            )
+                                        )
+                                    )
+                            )
+                        }
                     }
                     if (showFullImage) {
                         Dialog(onDismissRequest = { showFullImage = false }) {
@@ -1364,12 +1422,6 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        listOf(displaySourceLabel(context, current), formatTime(current.createdAt))
-                            .filter { it.isNotBlank() }.joinToString("  "),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (eventMillis != null) {
                             item {
@@ -1442,18 +1494,30 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                 SectionCard(title = "摘要", icon = Icons.Filled.AutoAwesome) {
                     val summaryText = current.summary
                     val lines = summaryText.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                    val summaryStyle = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 14.5.sp,
+                        lineHeight = 23.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                     SelectionContainer {
                         if (lines.any { it.startsWith("•") }) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 lines.forEach { line ->
                                     Row {
-                                        Text("•", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(end = 8.dp))
-                                        Text(line.removePrefix("•").trim(), style = MaterialTheme.typography.bodyLarge)
+                                        Text(
+                                            "•",
+                                            style = summaryStyle,
+                                            modifier = Modifier.padding(end = 8.dp)
+                                        )
+                                        Text(
+                                            line.removePrefix("•").trim(),
+                                            style = summaryStyle
+                                        )
                                     }
                                 }
                             }
                         } else {
-                            Text(summaryText, style = MaterialTheme.typography.bodyLarge)
+                            Text(summaryText, style = summaryStyle)
                         }
                     }
                 }
@@ -1485,6 +1549,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                                                     Icon(
                                                         Icons.Filled.ContentCopy,
                                                         contentDescription = "複製代碼",
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                         modifier = Modifier.size(18.dp)
                                                     )
                                                 }
@@ -1492,6 +1557,12 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                                         }
                                     }
                                 }
+                            }
+                            if (codes.isNotEmpty() && otherEntities.isNotEmpty()) {
+                                HorizontalDivider(
+                                    thickness = 0.75.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                )
                             }
                             otherEntities.forEach { (label, values) ->
                                 Row(
@@ -1503,7 +1574,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                                             label,
                                             style = MaterialTheme.typography.labelLarge,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.width(72.dp)
+                                            modifier = Modifier.width(64.dp)
                                         )
                                     }
                                     if (label == "地點" || label == "電話" || label == "連結") {
@@ -1515,7 +1586,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                                                 Text(
                                                     v,
                                                     style = MaterialTheme.typography.bodyMedium,
-                                                    color = MaterialTheme.colorScheme.primary,
+                                                    color = MaterialTheme.colorScheme.onSurface,
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .clickable {
@@ -1540,7 +1611,8 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                                         ) {
                                             Text(
                                                 values.joinToString("、"),
-                                                style = MaterialTheme.typography.bodyMedium
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurface
                                             )
                                         }
                                     }
@@ -1616,8 +1688,12 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(Modifier.height(8.dp))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(detailTags) { tag ->
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            detailTags.forEach { tag ->
                                 SuggestionChip(onClick = { onTagClick(tag) }, label = { Text(tag) })
                             }
                         }
@@ -1631,6 +1707,12 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                         value = noteText.orEmpty(),
                         onValueChange = { noteText = it },
                         label = { Text("為該記憶新增附註") },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                        ),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
