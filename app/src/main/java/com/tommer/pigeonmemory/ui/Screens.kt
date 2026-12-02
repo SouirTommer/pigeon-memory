@@ -162,7 +162,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -380,21 +382,9 @@ fun HomeScreen(
         var stagedCategory by remember { mutableStateOf(category) }
         var stagedSubcategory by remember { mutableStateOf(subcategory) }
         var stagedAppFilter by remember { mutableStateOf(appFilter) }
-        val stagedSubcategoryState by remember(stagedCategory) {
-            vm.subcategoriesFor(stagedCategory)
-        }.collectAsStateWithLifecycle(initialValue = SubcategoryLoadState())
-        // 新分類載入期間保留上一份清單，避免清空後閃出空狀態及令面板跳高。
-        var previousSubcategories by remember { mutableStateOf<List<String>>(emptyList()) }
-        val stagedSubcategories = if (stagedSubcategoryState.loaded) {
-            stagedSubcategoryState.values
-        } else {
-            previousSubcategories
-        }
-        LaunchedEffect(stagedSubcategoryState) {
-            if (stagedSubcategoryState.loaded) {
-                previousSubcategories = stagedSubcategoryState.values
-            }
-        }
+        // 小分類由全量清單即時衍生，切換大分類即時讀取，唔經查詢、唔會閃空狀態。
+        val subcategoriesByCategory by vm.subcategoriesByCategory.collectAsStateWithLifecycle()
+        val stagedSubcategories = subcategoriesByCategory[stagedCategory].orEmpty()
         val sheetCategoryOptions = remember(allCategories) {
             listOf("全部") + allCategories
         }
@@ -472,7 +462,7 @@ fun HomeScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (stagedCategory != "全部" && stagedCategory != "最愛" &&
-                    stagedSubcategoryState.loaded && stagedSubcategories.isEmpty()
+                    subcategoriesByCategory.isNotEmpty() && stagedSubcategories.isEmpty()
                 ) {
                     Text(
                         "此大分類暫無小分類資料。",
@@ -1386,7 +1376,10 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                         }
                     }
                     if (showFullImage) {
-                        Dialog(onDismissRequest = { showFullImage = false }) {
+                        Dialog(
+                            onDismissRequest = { showFullImage = false },
+                            properties = DialogProperties(usePlatformDefaultWidth = false)
+                        ) {
                             var scale by remember { mutableStateOf(1f) }
                             var offsetX by remember { mutableStateOf(0f) }
                             var offsetY by remember { mutableStateOf(0f) }
@@ -1394,7 +1387,8 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                             var containerHeight by remember { mutableStateOf(0) }
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = 0.92f))
                                     .onSizeChanged {
                                         containerWidth = it.width
                                         containerHeight = it.height
@@ -1419,7 +1413,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                                     contentDescription = "截圖大圖",
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier
-                                        .fillMaxWidth()
+                                        .fillMaxSize()
                                         .graphicsLayer {
                                             scaleX = scale
                                             scaleY = scale
@@ -1430,9 +1424,17 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                                 )
                                 IconButton(
                                     onClick = { showFullImage = false },
-                                    modifier = Modifier.align(Alignment.TopEnd)
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .statusBarsPadding()
+                                        .padding(16.dp)
+                                        .background(Color.Black.copy(alpha = 0.55f), CircleShape)
                                 ) {
-                                    Icon(Icons.Filled.Close, contentDescription = "關閉大圖")
+                                    Icon(
+                                        Icons.Filled.Close,
+                                        contentDescription = "關閉大圖",
+                                        tint = Color.White
+                                    )
                                 }
                             }
                         }

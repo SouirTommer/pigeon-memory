@@ -95,6 +95,13 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
         repo.observeFiltered("全部", "全部", "", "全部")
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    /** 全部大分類→小分類對照（由全量清單即時衍生，篩選面板切換分類唔使等查詢、唔會閃空狀態）。 */
+    val subcategoriesByCategory: StateFlow<Map<String, List<String>>> =
+        allItems.map { items ->
+            items.groupBy { it.category }
+                .mapValues { (_, v) -> v.map { it.subcategory }.filter { it.isNotBlank() }.distinct() }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
     /** 跟住大分類嘅細分類清單（大分類係「全部」時為空）。 */
     val subcategories: StateFlow<List<String>> =
         category.flatMapLatest { c ->
