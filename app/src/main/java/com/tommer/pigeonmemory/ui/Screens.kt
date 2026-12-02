@@ -167,11 +167,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.BottomSheetScaffold
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SuggestionChipDefaults
-import androidx.compose.material3.rememberBottomSheetScaffoldState
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.window.Dialog
@@ -1202,41 +1199,9 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showFullImage by remember(itemId) { mutableStateOf(false) }
 
-    // 附註：本地狀態為唯一真實來源，item.note 只在首次載入時同步一次，
-    // 避免「本地改 → DB 改 → item.note 改 → 覆寫本地」的無限循環。
-    var noteText by rememberSaveable(itemId) { mutableStateOf<String?>(null) }
-    var lastSavedNote by remember(itemId) { mutableStateOf<String?>(null) }
-    LaunchedEffect(item?.id, item?.note) {
-        val loaded = (itemState as? DetailItemState.Loaded)?.item
-        if (noteText == null && loaded != null) {
-            noteText = loaded.note
-            lastSavedNote = loaded.note
-        }
-    }
-    // 停止輸入 800ms 後才寫入資料庫
-    LaunchedEffect(noteText) {
-        val text = noteText ?: return@LaunchedEffect
-        if (text == lastSavedNote) return@LaunchedEffect
-        delay(800)
-        val target = (itemState as? DetailItemState.Loaded)?.item ?: return@LaunchedEffect
-        vm.updateNote(target, text)
-        lastSavedNote = text
-    }
-    // 離開頁面即補存未寫入的內容
-    DisposableEffect(itemId) {
-        onDispose {
-            val text = noteText
-            val target = (itemState as? DetailItemState.Loaded)?.item
-            if (text != null && target != null && text != lastSavedNote) {
-                vm.updateNote(target, text)
-            }
-        }
-    }
-
     var showOverflowMenu by remember { mutableStateOf(false) }
-    val scaffoldState = rememberBottomSheetScaffoldState()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     val current = item
-    val peekHeight = if (current != null && current.status != "analyzing") 150.dp else 0.dp
 
     val detailPrefs = remember { Prefs(context) }
     val removeOriginalAfterAnalyze = remember { detailPrefs.removeOriginalAfterAnalyze }
@@ -1288,22 +1253,19 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
         else "活動時間：" + startText + (endText?.let { " – $it" } ?: "")
     }
 
-    BottomSheetScaffold(
-        scaffoldState = scaffoldState,
-        sheetPeekHeight = peekHeight,
-        sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        sheetContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        sheetDragHandle = { BottomSheetDefaults.DragHandle() },
+    Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
+            val collapsedFraction = scrollBehavior.state.collapsedFraction
+            LargeTopAppBar(
+                scrollBehavior = scrollBehavior,
                 title = {
                     Column {
                         Text(
                             current?.title ?: "",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleMedium
+                            maxLines = if (collapsedFraction > 0.5f) 1 else 3,
+                            overflow = TextOverflow.Ellipsis
                         )
                         current?.let { cur ->
                             Text(
@@ -1380,344 +1342,6 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                     }
                 }
             )
-        },
-        sheetContent = {
-            if (current != null && current.status != "analyzing") {
-                val summaryText = current.summary.trim()
-                val summaryLines = remember(summaryText) {
-                    summaryText.lines().map { it.trim() }.filter { it.isNotEmpty() }
-                }
-                val summaryStyle = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = 14.5.sp,
-                    lineHeight = 23.sp,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                val isExpanded = scaffoldState.bottomSheetState.targetValue == SheetValue.Expanded ||
-                    scaffoldState.bottomSheetState.currentValue == SheetValue.Expanded
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp)
-                        .navigationBarsPadding()
-                        .imePadding(),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    // ✨ 摘要 (Collapsed peek shows heading + first 2 lines; Expanded shows full bullets)
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            "✨ 摘要",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        if (summaryLines.isNotEmpty()) {
-                            SelectionContainer {
-                                if (!isExpanded) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        summaryLines.take(2).forEach { line ->
-                                            Text(
-                                                line.removePrefix("•").trim(),
-                                                style = summaryStyle,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                } else if (summaryLines.any { it.startsWith("•") }) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        summaryLines.forEach { line ->
-                                            Row {
-                                                Text(
-                                                    "•",
-                                                    style = summaryStyle,
-                                                    modifier = Modifier.padding(end = 8.dp)
-                                                )
-                                                Text(
-                                                    line.removePrefix("•").trim(),
-                                                    style = summaryStyle
-                                                )
-                                            }
-                                        }
-                                    }
-                                } else {
-                                    Text(summaryText, style = summaryStyle)
-                                }
-                            }
-                        } else {
-                            Text(
-                                "尚無摘要",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    // Extracted-info card (codes / entities / event time / action items + 加入行事曆 primary button)
-                    val hasExtractedCard = codes.isNotEmpty() ||
-                        otherEntities.isNotEmpty() ||
-                        eventMillis != null ||
-                        detailActions.isNotEmpty()
-                    if (hasExtractedCard) {
-                        Surface(
-                            shape = MaterialTheme.shapes.extraLarge,
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Text(
-                                    "提取資訊",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                if (codes.isNotEmpty()) {
-                                    SelectionContainer {
-                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            codes.forEach { code ->
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    modifier = Modifier.fillMaxWidth()
-                                                ) {
-                                                    Text(
-                                                        code,
-                                                        style = MaterialTheme.typography.titleMedium,
-                                                        fontFamily = FontFamily.Monospace,
-                                                        modifier = Modifier.weight(1f)
-                                                    )
-                                                    IconButton(onClick = {
-                                                        clipboard.setText(AnnotatedString(code))
-                                                        Toast.makeText(context, "已複製：$code", Toast.LENGTH_SHORT).show()
-                                                    }) {
-                                                        Icon(
-                                                            Icons.Filled.ContentCopy,
-                                                            contentDescription = "複製代碼",
-                                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                            modifier = Modifier.size(18.dp)
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                                if (codes.isNotEmpty() && otherEntities.isNotEmpty()) {
-                                    HorizontalDivider(
-                                        thickness = 0.75.dp,
-                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                    )
-                                }
-                                otherEntities.forEach { (label, values) ->
-                                    Row(
-                                        verticalAlignment = Alignment.Top,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        SelectionContainer {
-                                            Text(
-                                                label,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.width(64.dp)
-                                            )
-                                        }
-                                        if (label == "地點" || label == "電話" || label == "連結") {
-                                            Column(
-                                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                values.forEach { v ->
-                                                    Text(
-                                                        v,
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        color = MaterialTheme.colorScheme.onSurface,
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .clickable {
-                                                                val intent = when (label) {
-                                                                    "地點" -> buildMapsIntent(v)
-                                                                    "電話" -> Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + v.filter { it.isDigit() || it == '+' }))
-                                                                    else -> Intent(Intent.ACTION_VIEW, Uri.parse(v))
-                                                                }
-                                                                safeStartActivity(context, intent) {
-                                                                    scope.launch {
-                                                                        snackbarHostState.showSnackbar("找不到可處理此操作的 App")
-                                                                    }
-                                                                }
-                                                            }
-                                                    )
-                                                }
-                                            }
-                                        } else {
-                                            SelectionContainer(
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                Text(
-                                                    values.joinToString("、"),
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = MaterialTheme.colorScheme.onSurface
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                                if (detailActions.isNotEmpty()) {
-                                    if (codes.isNotEmpty() || otherEntities.isNotEmpty()) {
-                                        HorizontalDivider(
-                                            thickness = 0.75.dp,
-                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                        )
-                                    }
-                                    SelectionContainer {
-                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            detailActions.forEach { action ->
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Icon(
-                                                        Icons.Outlined.CheckCircle,
-                                                        contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.primary,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                    Spacer(Modifier.width(8.dp))
-                                                    Text(action, style = MaterialTheme.typography.bodyMedium)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                                if (eventMillis != null) {
-                                    val extractedInfoShowsEventTime =
-                                        otherEntities.any { it.first == "活動時間" }
-                                    if (eventRangeText != null && !extractedInfoShowsEventTime) {
-                                        Text(
-                                            eventRangeText,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Button(
-                                        onClick = {
-                                            val started = safeStartActivity(
-                                                context,
-                                                buildCalendarInsertIntent(
-                                                    current.title, eventMillis, firstPlace, current.summary,
-                                                    endMillis = eventEndMillis, allDay = eventAllDay
-                                                )
-                                            ) {
-                                                scope.launch { snackbarHostState.showSnackbar("找不到可開啟行事曆的 App") }
-                                            }
-                                            if (started) vm.markCalendarAdded(current.id)
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Icon(Icons.Filled.DateRange, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(8.dp))
-                                        Text("加入行事曆")
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Save screenshot back to gallery if configured
-                    if (shot != null && shotExists && removeOriginalAfterAnalyze) {
-                        OutlinedButton(
-                            onClick = { saveScreenshotToGallery(scope, context, shot) },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("存回圖庫")
-                        }
-                    }
-
-                    // Category switching row
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = false,
-                            onClick = { showCategorySheet = true },
-                            label = {
-                                Text(
-                                    "分類：${current.category}" +
-                                        if (current.subcategory.isNotBlank()) " / ${current.subcategory}" else ""
-                                )
-                            },
-                            trailingIcon = {
-                                Icon(
-                                    Icons.Filled.ArrowDropDown,
-                                    contentDescription = "更改分類",
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        )
-                    }
-
-                    // Tags FlowRow (borderless tonal chips)
-                    if (detailTags.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                "標籤",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(0.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                detailTags.forEach { tag ->
-                                    SuggestionChip(
-                                        onClick = { onTagClick(tag) },
-                                        label = { Text(tag) },
-                                        border = null,
-                                        colors = SuggestionChipDefaults.suggestionChipColors(
-                                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                            labelColor = MaterialTheme.colorScheme.onSecondaryContainer
-                                        )
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Note (附註) as borderless rounded filled field
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            "附註",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        TextField(
-                            value = noteText.orEmpty(),
-                            onValueChange = { noteText = it },
-                            placeholder = { Text("為該記憶新增附註") },
-                            shape = MaterialTheme.shapes.extraLarge,
-                            colors = TextFieldDefaults.colors(
-                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                focusedIndicatorColor = Color.Transparent,
-                                unfocusedIndicatorColor = Color.Transparent,
-                                disabledIndicatorColor = Color.Transparent
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-
-                    Text(
-                        "由 AI 產生，內容僅供參考 · 分析：${analyzerLabel(current.analyzer)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(24.dp))
-                }
-            }
         }
     ) { padding ->
         if (current == null) {
@@ -1736,7 +1360,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                     }
                 }
             }
-            return@BottomSheetScaffold
+            return@Scaffold
         }
 
         if (showDeleteDialog) {
@@ -1777,16 +1401,29 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                     )
                 }
             }
-            return@BottomSheetScaffold
+            return@Scaffold
         }
 
-        // Main content: full aspect-ratio screenshot (vertically scrollable) or non-image header fallback
+        val summaryText = current.summary.trim()
+        val summaryLines = remember(summaryText) {
+            summaryText.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        }
+        val summaryStyle = MaterialTheme.typography.bodyMedium.copy(
+            fontSize = 14.5.sp,
+            lineHeight = 23.sp,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .padding(top = padding.calculateTopPadding())
                 .verticalScroll(rememberScrollState())
-                .padding(top = padding.calculateTopPadding(), bottom = peekHeight)
+                .padding(horizontal = 20.dp)
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // 1. Full-aspect screenshot (rounded corners 28.dp, no crop, tap opens fullscreen viewer)
             if (shot != null && shotExists) {
                 AsyncImage(
                     model = File(shot),
@@ -1795,30 +1432,298 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                     modifier = Modifier
                         .fillMaxWidth()
                         .wrapContentHeight()
+                        .clip(RoundedCornerShape(28.dp))
                         .clickable { showFullImage = true }
                 )
-            } else {
+            }
+
+            if (shot != null && shotExists && removeOriginalAfterAnalyze) {
+                OutlinedButton(
+                    onClick = { saveScreenshotToGallery(scope, context, shot) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("存回圖庫")
+                }
+            }
+
+            // 2. 「✨ 摘要」card (full summary bullets)
+            Surface(
+                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 32.dp),
+                    modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        current.title,
-                        style = MaterialTheme.typography.headlineSmall,
+                        "✨ 摘要",
+                        style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    Text(
-                        listOf(
-                            displaySourceLabel(context, current),
-                            formatTime(current.createdAt)
-                        ).filter { it.isNotBlank() }.joinToString(" · "),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    if (summaryLines.isNotEmpty()) {
+                        SelectionContainer {
+                            if (summaryLines.any { it.startsWith("•") }) {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    summaryLines.forEach { line ->
+                                        Row {
+                                            Text(
+                                                "•",
+                                                style = summaryStyle,
+                                                modifier = Modifier.padding(end = 8.dp)
+                                            )
+                                            Text(
+                                                line.removePrefix("•").trim(),
+                                                style = summaryStyle
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                Text(summaryText, style = summaryStyle)
+                            }
+                        }
+                    } else {
+                        Text(
+                            "尚無摘要",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
+
+            // 3. 「提取資訊」card (codes / entities / event time / action items + 加入行事曆 primary button)
+            val hasExtractedCard = codes.isNotEmpty() ||
+                otherEntities.isNotEmpty() ||
+                eventMillis != null ||
+                detailActions.isNotEmpty()
+            if (hasExtractedCard) {
+                Surface(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            "提取資訊",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (codes.isNotEmpty()) {
+                            SelectionContainer {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    codes.forEach { code ->
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                code,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontFamily = FontFamily.Monospace,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            IconButton(onClick = {
+                                                clipboard.setText(AnnotatedString(code))
+                                                Toast.makeText(context, "已複製：$code", Toast.LENGTH_SHORT).show()
+                                            }) {
+                                                Icon(
+                                                    Icons.Filled.ContentCopy,
+                                                    contentDescription = "複製代碼",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (codes.isNotEmpty() && otherEntities.isNotEmpty()) {
+                            HorizontalDivider(
+                                thickness = 0.75.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            )
+                        }
+                        otherEntities.forEach { (label, values) ->
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                SelectionContainer {
+                                    Text(
+                                        label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.width(64.dp)
+                                    )
+                                }
+                                if (label == "地點" || label == "電話" || label == "連結") {
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        values.forEach { v ->
+                                            Text(
+                                                v,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable {
+                                                        val intent = when (label) {
+                                                            "地點" -> buildMapsIntent(v)
+                                                            "電話" -> Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + v.filter { it.isDigit() || it == '+' }))
+                                                            else -> Intent(Intent.ACTION_VIEW, Uri.parse(v))
+                                                        }
+                                                        safeStartActivity(context, intent) {
+                                                            scope.launch {
+                                                                snackbarHostState.showSnackbar("找不到可處理此操作的 App")
+                                                            }
+                                                        }
+                                                    }
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    SelectionContainer(
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(
+                                            values.joinToString("、"),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (detailActions.isNotEmpty()) {
+                            if (codes.isNotEmpty() || otherEntities.isNotEmpty()) {
+                                HorizontalDivider(
+                                    thickness = 0.75.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                )
+                            }
+                            SelectionContainer {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    detailActions.forEach { action ->
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                Icons.Outlined.CheckCircle,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(action, style = MaterialTheme.typography.bodyMedium)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (eventMillis != null) {
+                            val extractedInfoShowsEventTime =
+                                otherEntities.any { it.first == "活動時間" }
+                            if (eventRangeText != null && !extractedInfoShowsEventTime) {
+                                Text(
+                                    eventRangeText,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Button(
+                                onClick = {
+                                    val started = safeStartActivity(
+                                        context,
+                                        buildCalendarInsertIntent(
+                                            current.title, eventMillis, firstPlace, current.summary,
+                                            endMillis = eventEndMillis, allDay = eventAllDay
+                                        )
+                                    ) {
+                                        scope.launch { snackbarHostState.showSnackbar("找不到可開啟行事曆的 App") }
+                                    }
+                                    if (started) vm.markCalendarAdded(current.id)
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Filled.DateRange, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("加入行事曆")
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. Category dropdown/switching
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = false,
+                    onClick = { showCategorySheet = true },
+                    label = {
+                        Text(
+                            "分類：${current.category}" +
+                                if (current.subcategory.isNotBlank()) " / ${current.subcategory}" else ""
+                        )
+                    },
+                    trailingIcon = {
+                        Icon(
+                            Icons.Filled.ArrowDropDown,
+                            contentDescription = "更改分類",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                )
+            }
+
+            // 5. Tags (borderless tonal chips)
+            if (detailTags.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "標籤",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(0.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        detailTags.forEach { tag ->
+                            SuggestionChip(
+                                onClick = { onTagClick(tag) },
+                                label = { Text(tag) },
+                                border = null,
+                                colors = SuggestionChipDefaults.suggestionChipColors(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    labelColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 6. Bottom AI hint text
+            Text(
+                "由 AI 產生，內容僅供參考 · 分析：${analyzerLabel(current.analyzer)}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(24.dp))
         }
 
         if (showFullImage && shot != null && shotExists) {
