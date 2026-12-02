@@ -59,16 +59,26 @@ Screenshots are easy to take—and easy to forget. **Pigeon Memory** is a person
       <strong>Memory home</strong>
     </td>
     <td align="center">
-      <img src="docs/screenshots/pending.jpg" width="200" alt="Capture prompt (Live Update)" /><br />
-      <strong>Capture prompt (Live Update)</strong>
+      <img src="docs/screenshots/detail.jpg" width="200" alt="Memory detail" /><br />
+      <strong>Memory detail</strong>
     </td>
     <td align="center">
-      <img src="docs/screenshots/saved.jpg" width="200" alt="Saved Live Update" /><br />
-      <strong>Saved Live Update</strong>
+      <img src="docs/screenshots/pending.jpg" width="200" alt="Capture prompt" /><br />
+      <strong>Capture prompt</strong>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="docs/screenshots/analyzing.jpg" width="200" alt="Analyzing" /><br />
+      <strong>Analyzing</strong>
     </td>
     <td align="center">
-      <img src="docs/screenshots/multiselect.jpg" width="200" alt="Multi-select" /><br />
-      <strong>Multi-select</strong>
+      <img src="docs/screenshots/saved.jpg" width="200" alt="Saved" /><br />
+      <strong>Saved</strong>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/pickup.jpg" width="200" alt="Pickup code" /><br />
+      <strong>Pickup code</strong>
     </td>
   </tr>
 </table>
