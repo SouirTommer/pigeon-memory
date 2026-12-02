@@ -287,23 +287,37 @@ fun HomeScreen(
         }
     }
 
-    // 返回鍵：多選中先退出多選 → 有篩選先清除篩選 → 雙撳先退出 App，避免誤觸返桌面
+    // 返回鍵：只在需要攔截時啟用，讓系統於其他情況正常顯示預測返回手勢動畫。
+    // 攔截時維持：退出多選 → 清除篩選 → 雙撳退出 App。
     var lastBackAt by remember { mutableStateOf(0L) }
-    BackHandler {
+    var backExitWindowOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(lastBackAt) {
+        if (lastBackAt != 0L) {
+            delay(2000)
+            backExitWindowOpen = false
+        }
+    }
+    val filtersActive = query.isNotBlank() || category != "全部" ||
+        subcategory != "全部" || appFilter != "全部"
+    BackHandler(
+        enabled = selectionMode || filtersActive || backExitWindowOpen
+    ) {
         when {
             selectionMode -> exitSelection()
-            query.isNotBlank() || category != "全部" || subcategory != "全部" ||
-                appFilter != "全部" -> {
+            filtersActive -> {
                 vm.query.value = ""
                 vm.category.value = "全部"
                 vm.subcategory.value = "全部"
                 vm.appFilter.value = "全部"
                 scope.launch { snackbarHostState.showSnackbar("已清除篩選") }
             }
-            System.currentTimeMillis() - lastBackAt < 2000 ->
+            System.currentTimeMillis() - lastBackAt < 2000 -> {
+                backExitWindowOpen = false
                 (context as? android.app.Activity)?.finish()
+            }
             else -> {
                 lastBackAt = System.currentTimeMillis()
+                backExitWindowOpen = true
                 Toast.makeText(context, "再按一次返回鍵退出", Toast.LENGTH_SHORT).show()
             }
         }
@@ -1240,47 +1254,55 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
             if (codes.isNotEmpty() || otherEntities.isNotEmpty()) {
                 item {
                     SectionCard(title = "提取資訊") {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            SelectionContainer {
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    // 代碼先行，等寬字體，一撳複製
-                                    codes.forEach { code ->
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Text(
-                                                code,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontFamily = FontFamily.Monospace,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            IconButton(onClick = {
-                                                clipboard.setText(AnnotatedString(code))
-                                                Toast.makeText(context, "已複製：$code", Toast.LENGTH_SHORT).show()
-                                            }) {
-                                                Icon(
-                                                    Icons.Filled.ContentCopy,
-                                                    contentDescription = "複製代碼",
-                                                    modifier = Modifier.size(18.dp)
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            if (codes.isNotEmpty()) {
+                                SelectionContainer {
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        // 代碼先行，等寬字體，一撳複製
+                                        codes.forEach { code ->
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text(
+                                                    code,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    modifier = Modifier.weight(1f)
                                                 )
+                                                IconButton(onClick = {
+                                                    clipboard.setText(AnnotatedString(code))
+                                                    Toast.makeText(context, "已複製：$code", Toast.LENGTH_SHORT).show()
+                                                }) {
+                                                    Icon(
+                                                        Icons.Filled.ContentCopy,
+                                                        contentDescription = "複製代碼",
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
                             otherEntities.forEach { (label, values) ->
-                                Row(modifier = Modifier.padding(vertical = 4.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.Top,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
                                     SelectionContainer {
                                         Text(
                                             label,
                                             style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.padding(end = 12.dp)
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.width(72.dp)
                                         )
                                     }
                                     if (label == "地點" || label == "電話" || label == "連結") {
-                                        Column {
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
                                             values.forEach { v ->
                                                 Text(
                                                     v,
@@ -1288,7 +1310,6 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                                                     color = MaterialTheme.colorScheme.primary,
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .sizeIn(minHeight = 48.dp)
                                                         .clickable {
                                                             val intent = when (label) {
                                                                 "地點" -> buildMapsIntent(v)
@@ -1306,7 +1327,9 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                                             }
                                         }
                                     } else {
-                                        SelectionContainer {
+                                        SelectionContainer(
+                                            modifier = Modifier.weight(1f)
+                                        ) {
                                             Text(
                                                 values.joinToString("、"),
                                                 style = MaterialTheme.typography.bodyMedium

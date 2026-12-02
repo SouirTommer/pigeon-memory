@@ -137,7 +137,10 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(
+                    16.dp,
+                    Alignment.CenterVertically
+                )
             ) {
                 when (step) {
                     STEP_WELCOME -> WelcomeStep()
