@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [MemoryItem::class], version = 4, exportSchema = false)
+@Database(entities = [MemoryItem::class], version = 5, exportSchema = false)
 abstract class MemoryDatabase : RoomDatabase() {
     abstract fun dao(): MemoryDao
 
@@ -33,9 +33,24 @@ abstract class MemoryDatabase : RoomDatabase() {
             }
         }
 
+        /** v5：為常用篩選及排序欄位建立索引。 */
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_memory_items_category ON memory_items(category)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_memory_items_subcategory ON memory_items(subcategory)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_memory_items_createdAt ON memory_items(createdAt)"
+                )
+            }
+        }
+
         fun build(context: Context): MemoryDatabase =
             Room.databaseBuilder(context, MemoryDatabase::class.java, "pigeon_memory.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .fallbackToDestructiveMigration()
                 .build()
     }

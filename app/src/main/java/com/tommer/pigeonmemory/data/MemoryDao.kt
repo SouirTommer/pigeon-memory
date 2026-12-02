@@ -22,7 +22,6 @@ interface MemoryDao {
         AND (:query = '' OR title LIKE '%' || :query || '%'
              OR summary LIKE '%' || :query || '%'
              OR rawText LIKE '%' || :query || '%'
-             OR ocrText LIKE '%' || :query || '%'
              OR tagsCsv LIKE '%' || :query || '%'
              OR sourceLabel LIKE '%' || :query || '%'
              OR category LIKE '%' || :query || '%'

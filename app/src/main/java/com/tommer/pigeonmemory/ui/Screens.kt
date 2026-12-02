@@ -42,9 +42,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Brush
@@ -230,7 +233,6 @@ fun HomeScreen(
     val query by vm.query.collectAsStateWithLifecycle()
     val category by vm.category.collectAsStateWithLifecycle()
     val subcategory by vm.subcategory.collectAsStateWithLifecycle()
-    val subcategories by vm.subcategories.collectAsStateWithLifecycle()
     val appFilter by vm.appFilter.collectAsStateWithLifecycle()
     LaunchedEffect(initialQuery) {
         if (!initialQuery.isNullOrBlank()) {
@@ -365,11 +367,27 @@ fun HomeScreen(
     }
 
     if (showFilterSheet) {
+        // 面板內先保留暫存選項；只有「完成」或「清除篩選」會寫回 ViewModel。
+        var stagedCategory by remember { mutableStateOf(category) }
+        var stagedSubcategory by remember { mutableStateOf(subcategory) }
+        var stagedAppFilter by remember { mutableStateOf(appFilter) }
+        val stagedSubcategories by remember(stagedCategory) {
+            vm.subcategoriesFor(stagedCategory)
+        }.collectAsStateWithLifecycle(initialValue = emptyList())
+        val sheetCategoryOptions = remember(allCategories) {
+            listOf("全部") + allCategories
+        }
+        val sheetSubcategoryOptions = remember(stagedSubcategories) {
+            listOf("全部") + stagedSubcategories
+        }
+        val sheetSourceOptions = remember(sourceApps) {
+            listOf("全部") + sourceApps
+        }
+
         ModalBottomSheet(onDismissRequest = { showFilterSheet = false }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .animateContentSize()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 24.dp),
@@ -387,13 +405,13 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    (listOf("全部") + allCategories).forEach { c ->
-                        val selected = category == c
+                    sheetCategoryOptions.forEach { c ->
+                        val selected = stagedCategory == c
                         FilterChip(
                             selected = selected,
                             onClick = {
-                                vm.category.value = c
-                                vm.subcategory.value = "全部"
+                                stagedCategory = c
+                                stagedSubcategory = "全部"
                             },
                             label = {
                                 Text(
@@ -415,13 +433,20 @@ fun HomeScreen(
                     }
                 }
 
-                // 與 ViewModel 的 subcategories 邏輯一致：全部／最愛時沒有大分類可套用子分類。
-                // 整個區段作為獨立 Column 參與排版，避免高度變更時與相鄰 FlowRow 重疊。
-                if (category != "全部" && category != "最愛") {
+                // 由頂部展開，不再對整個面板使用 animateContentSize，避免由中間撐開及晶片重疊。
+                AnimatedVisibility(
+                    visible = stagedCategory != "全部" && stagedCategory != "最愛",
+                    enter = expandVertically(
+                        expandFrom = Alignment.Top,
+                        animationSpec = tween(durationMillis = 180)
+                    ) + fadeIn(animationSpec = tween(durationMillis = 180)),
+                    exit = shrinkVertically(
+                        shrinkTowards = Alignment.Top,
+                        animationSpec = tween(durationMillis = 180)
+                    ) + fadeOut(animationSpec = tween(durationMillis = 180))
+                ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .animateContentSize(),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
@@ -429,7 +454,7 @@ fun HomeScreen(
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        if (subcategories.isEmpty()) {
+                        if (stagedSubcategories.isEmpty()) {
                             Text(
                                 "此大分類暫無小分類資料。",
                                 style = MaterialTheme.typography.bodyMedium,
@@ -441,11 +466,11 @@ fun HomeScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                (listOf("全部") + subcategories).forEach { s ->
-                                    val selected = subcategory == s
+                                sheetSubcategoryOptions.forEach { s ->
+                                    val selected = stagedSubcategory == s
                                     FilterChip(
                                         selected = selected,
-                                        onClick = { vm.subcategory.value = s },
+                                        onClick = { stagedSubcategory = s },
                                         label = { Text(if (s == "全部") "全部小分類" else s) },
                                         leadingIcon = if (selected) {
                                             { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
@@ -479,11 +504,11 @@ fun HomeScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        (listOf("全部") + sourceApps).forEach { app ->
-                            val selected = appFilter == app
+                        sheetSourceOptions.forEach { app ->
+                            val selected = stagedAppFilter == app
                             FilterChip(
                                 selected = selected,
-                                onClick = { vm.appFilter.value = app },
+                                onClick = { stagedAppFilter = app },
                                 label = {
                                     Text(
                                         if (app == "全部") "全部來源"
@@ -509,14 +534,23 @@ fun HomeScreen(
                 ) {
                     OutlinedButton(
                         onClick = {
+                            stagedCategory = "全部"
+                            stagedSubcategory = "全部"
+                            stagedAppFilter = "全部"
                             vm.category.value = "全部"
                             vm.subcategory.value = "全部"
                             vm.appFilter.value = "全部"
+                            showFilterSheet = false
                         },
                         modifier = Modifier.weight(1f)
                     ) { Text("清除篩選") }
                     Button(
-                        onClick = { showFilterSheet = false },
+                        onClick = {
+                            vm.category.value = stagedCategory
+                            vm.subcategory.value = stagedSubcategory
+                            vm.appFilter.value = stagedAppFilter
+                            showFilterSheet = false
+                        },
                         modifier = Modifier.weight(1f)
                     ) { Text("完成") }
                 }
