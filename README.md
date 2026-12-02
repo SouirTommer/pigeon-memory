@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/screenshots/icon.png" width="120" alt="Pigeon Memory icon" /></p>
+
 <h1 align="center">Pigeon Memory</h1>
 
 <p align="center">
@@ -50,7 +52,26 @@ Screenshots are easy to take—and easy to forget. **Pigeon Memory** is a person
 
 ## 📸 Screenshots
 
-<!-- TODO: Add application screenshots here. -->
+<table align="center">
+  <tr>
+    <td align="center">
+      <img src="docs/screenshots/home.jpg" width="200" alt="Memory home" /><br />
+      <strong>Memory home</strong>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/pending.jpg" width="200" alt="Capture prompt (Live Update)" /><br />
+      <strong>Capture prompt (Live Update)</strong>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/saved.jpg" width="200" alt="Saved Live Update" /><br />
+      <strong>Saved Live Update</strong>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/multiselect.jpg" width="200" alt="Multi-select" /><br />
+      <strong>Multi-select</strong>
+    </td>
+  </tr>
+</table>
 
 ## 🚀 Getting Started
 
