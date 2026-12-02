@@ -447,6 +447,10 @@ fun HomeScreen(
                 ) {
                     sheetCategoryOptions.forEach { c ->
                         val selected = stagedCategory == c
+                        val cornerRadius by animateDpAsState(
+                            targetValue = if (selected) 12.dp else 24.dp,
+                            label = "filterCategoryChipCorner"
+                        )
                         FilterChip(
                             selected = selected,
                             onClick = {
@@ -461,7 +465,11 @@ fun HomeScreen(
                                     }
                                 )
                             },
+                            shape = RoundedCornerShape(cornerRadius),
+                            border = null,
                             colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 selectedContainerColor = MaterialTheme.colorScheme.primary,
                                 selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
                                 selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
@@ -497,14 +505,19 @@ fun HomeScreen(
                     ) {
                         sheetSubcategoryOptions.forEach { s ->
                             val selected = stagedSubcategory == s
+                            val cornerRadius by animateDpAsState(
+                                targetValue = if (selected) 12.dp else 24.dp,
+                                label = "filterSubcategoryChipCorner"
+                            )
                             FilterChip(
                                 selected = selected,
                                 onClick = { stagedSubcategory = s },
                                 label = { Text(if (s == "全部") "全部小分類" else s) },
-                                leadingIcon = if (selected) {
-                                    { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                                } else null,
+                                shape = RoundedCornerShape(cornerRadius),
+                                border = null,
                                 colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     selectedContainerColor = MaterialTheme.colorScheme.primary,
                                     selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
                                     selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
@@ -533,6 +546,10 @@ fun HomeScreen(
                     ) {
                         sheetSourceOptions.forEach { app ->
                             val selected = stagedAppFilter == app
+                            val cornerRadius by animateDpAsState(
+                                targetValue = if (selected) 12.dp else 24.dp,
+                                label = "filterSourceChipCorner"
+                            )
                             FilterChip(
                                 selected = selected,
                                 onClick = { stagedAppFilter = app },
@@ -542,10 +559,11 @@ fun HomeScreen(
                                         else displaySourceLabel(context, app)
                                     )
                                 },
-                                leadingIcon = if (selected) {
-                                    { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                                } else null,
+                                shape = RoundedCornerShape(cornerRadius),
+                                border = null,
                                 colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     selectedContainerColor = MaterialTheme.colorScheme.primary,
                                     selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
                                     selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
@@ -559,7 +577,7 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    OutlinedButton(
+                    FilledTonalButton(
                         onClick = {
                             stagedCategory = "全部"
                             stagedSubcategory = "全部"
@@ -1683,7 +1701,14 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                             contentDescription = "更改分類",
                             modifier = Modifier.size(18.dp)
                         )
-                    }
+                    },
+                    shape = RoundedCornerShape(24.dp),
+                    border = null,
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 )
             }
 
