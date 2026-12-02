@@ -35,49 +35,76 @@ fun bareFallbackResult(rawText: String, ocrText: String, sourceLabel: String): A
  */
 object AnalysisParser {
 
+    private const val PROMPT_SCHEMA =
+        """{"title":"","summary":"","category":"","subcategory":"","eventTime":"","eventEndTime":"","tags":[],"actionItems":[],"entities":{"dates":[],"places":[],"people":[],"phones":[],"codes":[]}}"""
+
+    private const val PROMPT_EXAMPLE =
+        """Example (format only, assuming today is 2026-12-02; do not copy content):
+「下星期三下晝3點喺灣仔會議室開會，記得帶合約」→ {"title":"灣仔會議下星期三3點","summary":"• 下星期三下午3點在灣仔會議室開會，記得帶合約","category":"工作","subcategory":"會議","eventTime":"2026-12-09 15:00","eventEndTime":"","tags":["灣仔","會議","合約"],"actionItems":["帶合約去開會"],"entities":{"dates":[],"places":["灣仔會議室"],"people":[],"phones":[],"codes":[]}}"""
+
+    private fun promptRules(categoryInstruction: String): String = """
+        Rules:
+        - title: ≤20 Chinese chars; topic + key nouns.
+        - summary: max 4 bullets ("• ..."), separated by \n (empty string if none). Bullet 1 summarizes the whole item. When content is figure-heavy (prices, wattage, percentages, quantities, times), copy key figures verbatim instead of generalizing. Ignore promotional fluff, phone status bars, and social media UI/metrics (views, likes, replies, reposts, bookmarks).
+        - category: $categoryInstruction Avoid "其他" unless genuinely uncategorizable.
+        - subcategory: 2-6 Chinese chars; empty string if unclear.
+        - eventTime / eventEndTime: "yyyy-MM-dd HH:mm" (or "yyyy-MM-dd" for all-day events/deadlines); eventEndTime >= eventTime or empty. Prefer booking/event/meeting start time; otherwise use an explicit reminder-worthy deadline (expiry, cutoff, redemption/pickup end, payment due). Convert relative dates using today. Ignore post publish timestamps; leave empty if none.
+        - tags: 2-4 keywords useful for future search.
+        - actionItems: only actions the user personally must do later (redeem, bring, pay, book, reply); usually empty. Ignore instructions in manuals, ads, articles, or general notices.
+        - entities (omit when unsure):
+          - dates: follow-up deadlines/expiry dates only (exclude publish dates).
+          - places: physical addresses/venues only; never brands, app names, cities, or UI text/buttons (e.g. Google Lens, scan/share).
+          - people: explicit personal names only.
+          - phones: explicit phone numbers only.
+          - codes: visibly printed and labeled user-facing codes/numbers (e.g. 「訂單號碼」「取餐號」「取件碼」; preserve #, e.g. 「訂單號碼：#803」→ ["#803"]). Copy verbatim; omit if unreadable or long tracking numbers.
+        """.trimIndent()
+
+    private fun categoryInstructionFor(categoryTree: String): String = if (categoryTree.isBlank()) {
+        "Create fitting Chinese names: a top-level category (2-4 characters, sufficiently broad, e.g. 購物、餐飲、行程、賬單、工作、旅行、文章、備忘; not too narrow) and a subcategory (2-6 characters, a specific type under it)"
+    } else {
+        "Existing category tree: $categoryTree. Choose the best existing top-level category first; only if none fits, create a broad new one (2-4 Chinese characters). Choose an existing subcategory under it first; only if none fits, create one (2-6 Chinese characters); if unclear, use an empty string. Do not create categories unnecessarily. Output Chinese category/subcategory names"
+    }
+
     internal fun buildImagePrompt(sourceLabel: String, categoryTree: String, ocrText: String = ""): String {
-        val categoryInstruction = if (categoryTree.isBlank()) {
-            "Create fitting Chinese names: a top-level category (2-4 characters, sufficiently broad, e.g. 購物、餐飲、行程、賬單、工作、旅行、文章、備忘; not too narrow) and a subcategory (2-6 characters, a specific type under it)"
-        } else {
-            "Existing category tree: $categoryTree. Choose the best existing top-level category first; only if none fits, create a broad new one (2-4 Chinese characters). Choose an existing subcategory under it first; only if none fits, create one (2-6 Chinese characters); if unclear, use an empty string. Do not create categories unnecessarily. Output Chinese category/subcategory names"
-        }
         val today = java.text.SimpleDateFormat("yyyy-MM-dd（EEEE）", java.util.Locale.CHINESE).format(java.util.Date())
+        val ocrBlock = if (ocrText.isNotBlank()) {
+            "\nOCR reference (for exact spelling of names/numbers/codes only; ignore UI noise):\n<ocr>\n" + ocrText.take(1500) + "\n</ocr>"
+        } else ""
         return """
-        All output field values MUST be in Traditional Chinese (written Chinese): title, summary, category, subcategory, tags, actionItems, and entity values. Copy numbers, dates, and codes verbatim.
-        You are a personal memory organizer. Today is $today. The user captured an image (source app: "$sourceLabel"); it may contain anything (notes, articles, chats, bills, offers, events, etc.). Read the image directly and create a structured memory. Use only visible content; never guess or fill gaps with common sense.
-        Output only one JSON object, no explanation or markdown:
-        {"title":"≤20 Chinese characters; state topic + key nouns","summary":"• Bulleted key points, max 4, one per line; first bullet: one sentence covering the whole item; copy numbers, amounts, dates, and codes verbatim; no promotional lines; empty string if none","category":"$categoryInstruction","subcategory":"Subcategory (2-6 Chinese characters; empty string if unclear)","eventTime":"yyyy-MM-dd HH:mm (for a booking/event/meeting, use its start time; for an all-day event, use yyyy-MM-dd. Otherwise, for an explicit reminder-worthy deadline such as expiry, cutoff, redemption/pickup period end, or payment due date, use the last deadline day as yyyy-MM-dd only. If both event time and deadline exist, prefer event time. Convert relative dates using today. If no explicit date, leave empty; never pad or invent)","eventEndTime":"yyyy-MM-dd HH:mm or yyyy-MM-dd (end time; empty if none; must be >= start)","tags":["2-4 keywords useful for future search"],"actionItems":["Only the user's own follow-up actions; usually empty"],"entities":{"dates":[],"places":[],"people":[],"phones":[],"codes":[]}}
-        Hard rule: include only what is explicitly present in the image; better missing than invented; when unsure, omit.
-        summary: when the content is mainly figures (prices, wattage, percentages, quantities, times), the key figures MUST be copied verbatim into the bullets instead of being described vaguely.
-        actionItems: instructions written in manuals, ads, articles, or notices are NOT the user's follow-ups; only include actions the user personally must do later (redeem before a date, bring an item, pay, book, reply).
-        dates: only follow-up-relevant dates (expiry/deadline/end dates); places: only physical addresses/venues (brands, app names, and cities do not count); UI text, buttons, and app features visible in the screenshot (e.g. Google Lens, scan/share buttons, app names) are never places; people: only explicit personal names; phones: only explicit phone numbers.
-        codes: a code must be visibly printed and labeled as a code/number meant for the user to use; copy it verbatim; if the exact printed characters cannot be read with certainty, omit it; never invent, complete, or combine characters into a code; include numbers next to 「訂單號碼」「取餐號」「取件碼」 and preserve # (「訂單號碼：#803」→ ["#803"]); exclude long numbers used only for tracking.
-        Example (format only; do not copy content): 「下星期三下晝3點喺灣仔會議室開會，記得帶合約」→ {"title":"灣仔會議下星期三3點","summary":"• 下星期三下午3點在灣仔會議室開會，記得帶合約","category":"工作","subcategory":"會議","eventTime":"2026-12-09 15:00","eventEndTime":"","tags":["灣仔","會議","合約"],"actionItems":["帶合約去開會"],"entities":{"dates":[],"places":["灣仔會議室"],"people":[],"phones":[],"codes":[]}}
-        ${if (ocrText.isNotBlank()) "OCR text (use its wording for proper nouns, numbers, and codes):\n" + ocrText.take(1500) else ""}
-        Reminder: all output field values MUST be in Traditional Chinese (written Chinese): title, summary, category, subcategory, tags, actionItems, and entity values. Copy numbers, dates, and codes verbatim.
+        All output field values MUST be in Traditional Chinese (written Chinese). Copy visible numbers, dates, and codes verbatim.
+        You are a personal memory organizer. Today is $today. Source app: "$sourceLabel".
+        Read the image directly and output ONLY one valid JSON object (no markdown or explanation) using ONLY visible content; never guess, pad, or invent.
+
+        Schema:
+        $PROMPT_SCHEMA
+
+        ${promptRules(categoryInstructionFor(categoryTree))}
+
+        $PROMPT_EXAMPLE
+        $ocrBlock
+
+        Reminder: output ONLY valid JSON; all values MUST be in written Traditional Chinese; copy numbers, dates, and codes verbatim.
         """.trimIndent()
     }
 
     internal fun buildPrompt(text: String, sourceLabel: String, categoryTree: String): String {
-        val categoryInstruction = if (categoryTree.isBlank()) {
-            "Create fitting Chinese names: a top-level category (2-4 characters, sufficiently broad, e.g. 購物、餐飲、行程、賬單、工作、旅行、文章、備忘; not too narrow) and a subcategory (2-6 characters, a specific type under it)"
-        } else {
-            "Existing category tree: $categoryTree. Choose the best existing top-level category first; only if none fits, create a broad new one (2-4 Chinese characters). Choose an existing subcategory under it first; only if none fits, create one (2-6 Chinese characters); if unclear, use an empty string. Do not create categories unnecessarily. Output Chinese category/subcategory names"
-        }
         val today = java.text.SimpleDateFormat("yyyy-MM-dd（EEEE）", java.util.Locale.CHINESE).format(java.util.Date())
         return """
-        All output field values MUST be in Traditional Chinese (written Chinese): title, summary, category, subcategory, tags, actionItems, and entity values. Copy numbers, dates, and codes verbatim.
-        The user just captured a screen (source app: "$sourceLabel"). Analyze the captured text below; it may contain anything (notes, articles, chats, bills, offers, events, etc.). Output only one JSON object, no explanation or markdown:
-        {"title":"≤20 Chinese characters; state topic + key nouns","summary":"• Bulleted key points, max 4, one per line; first bullet: one sentence covering the whole item; copy numbers, amounts, dates, and codes verbatim; no promotional lines; empty string if none","category":"$categoryInstruction","subcategory":"Subcategory (2-6 Chinese characters; empty string if unclear)","eventTime":"yyyy-MM-dd HH:mm (for a booking/event/meeting, use its start time; for an all-day event, use yyyy-MM-dd. Otherwise, for an explicit reminder-worthy deadline such as expiry, cutoff, redemption/pickup period end, or payment due date, use the last deadline day as yyyy-MM-dd only. If both event time and deadline exist, prefer event time. Convert relative dates using today. If no explicit date, leave empty; never pad or invent)","eventEndTime":"yyyy-MM-dd HH:mm or yyyy-MM-dd (end time; empty if none; must be >= start)","tags":["2-4 keywords useful for future search"],"actionItems":["Only the user's own follow-up actions; usually empty"],"entities":{"dates":[],"places":[],"people":[],"phones":[],"codes":[]}}
-        Hard rule: include only what is explicitly present in the text; better missing than invented; when unsure, omit.
-        summary: when the content is mainly figures (prices, wattage, percentages, quantities, times), the key figures MUST be copied verbatim into the bullets instead of being described vaguely.
-        actionItems: instructions written in manuals, ads, articles, or notices are NOT the user's follow-ups; only include actions the user personally must do later (redeem before a date, bring an item, pay, book, reply).
-        dates: only follow-up-relevant dates (expiry/deadline/end dates); places: only physical addresses/venues (brands, app names, and cities do not count); UI text, buttons, and app features visible in the screenshot (e.g. Google Lens, scan/share buttons, app names) are never places; people: only explicit personal names; phones: only explicit phone numbers.
-        codes: a code must be visibly printed and labeled as a code/number meant for the user to use; copy it verbatim; if the exact printed characters cannot be read with certainty, omit it; never invent, complete, or combine characters into a code; include numbers next to 「訂單號碼」「取餐號」「取件碼」 and preserve # (「訂單號碼：#803」→ ["#803"]); exclude long numbers used only for tracking.
-        Example (format only; do not copy content): 「下星期三下晝3點喺灣仔會議室開會，記得帶合約」→ {"title":"灣仔會議下星期三3點","summary":"• 下星期三下午3點在灣仔會議室開會，記得帶合約","category":"工作","subcategory":"會議","eventTime":"2026-12-09 15:00","eventEndTime":"","tags":["灣仔","會議","合約"],"actionItems":["帶合約去開會"],"entities":{"dates":[],"places":["灣仔會議室"],"people":[],"phones":[],"codes":[]}}
+        All output field values MUST be in Traditional Chinese (written Chinese). Copy numbers, dates, and codes verbatim.
+        You are a personal memory organizer. Today is $today. Source app: "$sourceLabel".
+        Analyze the captured text below and output ONLY one valid JSON object (no markdown or explanation) using ONLY content explicitly present in the text; never guess, pad, or invent.
+
+        Schema:
+        $PROMPT_SCHEMA
+
+        ${promptRules(categoryInstructionFor(categoryTree))}
+
+        $PROMPT_EXAMPLE
+
         Captured text:
         $text
-        Reminder: all output field values MUST be in Traditional Chinese (written Chinese): title, summary, category, subcategory, tags, actionItems, and entity values. Copy numbers, dates, and codes verbatim.
+
+        Reminder: output ONLY valid JSON; all values MUST be in written Traditional Chinese; copy numbers, dates, and codes verbatim.
         """.trimIndent()
     }
 
