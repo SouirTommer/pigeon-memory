@@ -9,9 +9,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
-import androidx.activity.BackEventCompat
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -45,7 +43,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -57,7 +54,6 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
@@ -1060,57 +1056,6 @@ private fun MemoryCard(
     }
 }
 
-/**
- * 詳情頁與設定頁的手動預測返回預覽。
- * 手勢進度直接驅動縮放、方向性平移與圓角；取消時彈回原位。
- */
-@Composable
-private fun PredictiveBackContent(
-    onBack: () -> Unit,
-    enabled: Boolean = true,
-    content: @Composable () -> Unit
-) {
-    val backProgress = remember { Animatable(0f) }
-    var swipeEdge by remember { mutableStateOf(BackEventCompat.EDGE_LEFT) }
-
-    PredictiveBackHandler(enabled = enabled) { events ->
-        try {
-            events.collect { event ->
-                swipeEdge = event.swipeEdge
-                backProgress.snapTo(event.progress)
-            }
-            // 不再額外播放完成動畫，由 NavHost 的短淡出負責收尾。
-            onBack()
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            backProgress.animateTo(0f, animationSpec = tween(180))
-        }
-    }
-
-    // 外層不參與縮放，手勢預覽露出的區域一律使用主題背景而非黑色視窗背景。
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    val progress = backProgress.value
-                    val direction =
-                        if (swipeEdge == BackEventCompat.EDGE_LEFT) 1f else -1f
-                    scaleX = 1f - 0.08f * progress
-                    scaleY = 1f - 0.08f * progress
-                    translationX = size.width * 0.16f * progress * direction
-                    shape = RoundedCornerShape(28.dp * progress)
-                    clip = progress > 0.001f
-                }
-        ) {
-            content()
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit = {}) {
@@ -1161,10 +1106,6 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
-    PredictiveBackContent(
-        onBack = onBack,
-        enabled = !showDeleteDialog && !showCategorySheet && !showFullImage
-    ) {
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -1747,7 +1688,6 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
             }
         }
     }
-    }
 }
 
 @Composable
@@ -2159,10 +2099,6 @@ fun SettingsScreen(
         )
     }
 
-    PredictiveBackContent(
-        onBack = onBack,
-        enabled = !showAnalysisLog && !showAccentDialog && !themeMenuExpanded
-    ) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -2638,7 +2574,6 @@ fun SettingsScreen(
 
             item { Spacer(Modifier.height(24.dp)) }
         }
-    }
     }
 }
 
