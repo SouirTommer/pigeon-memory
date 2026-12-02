@@ -1,71 +1,133 @@
-# Pigeon Memory
+<h1 align="center">Pigeon Memory</h1>
 
-A personal screenshot memory hub for Android, built with Material Design 3 Expressive.
+<p align="center">
+  <strong>Turn forgotten screenshots into structured, searchable memories.</strong>
+</p>
 
-Screenshots become structured, searchable memories with a title, summary bullets, a dynamic two-level category（大分類／細分類）, tags, follow-up items, and extracted facts such as dates, places, people, phone numbers, and codes. Content can be anything: news, notes, offers, bills, manuals, and more.
+<p align="center">
+  <a href="https://github.com/SouirTommer/pigeon-memory/actions/workflows/build.yml">
+    <img src="https://github.com/SouirTommer/pigeon-memory/actions/workflows/build.yml/badge.svg" alt="Build status" />
+  </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/license-GPL--3.0-blue.svg" alt="License: GPL-3.0" />
+  </a>
+  <img src="https://img.shields.io/badge/platform-Android%2011%2B-3DDC84?logo=android&logoColor=white" alt="Platform: Android 11+" />
+  <img src="https://img.shields.io/badge/language-Kotlin-7F52FF?logo=kotlin&logoColor=white" alt="Language: Kotlin" />
+</p>
 
-## Capture
+Screenshots are easy to take—and easy to forget. **Pigeon Memory** is a personal screenshot memory hub for Android that turns each capture into a structured, searchable memory. Built with Material 3 Expressive, it works with anything you screenshot: news, notes, offers, bills, manuals, appointments, pickup codes, and more.
 
-### Screenshot watch
+## ✨ Features
 
-Pigeon Memory watches MediaStore for new screenshots using a JobScheduler content trigger—no persistent notification and no foreground service. Each screenshot becomes a pending memory with a private copy stored by the app.
+### Capture
 
-### Quick Capture（鴿子擷取）
+- 👀 **Automatic screenshot watch** — detects new screenshots through MediaStore using a JobScheduler content trigger, without a foreground service or persistent notification.
+- ⚡ **Quick Capture（鴿子擷取）** — capture from a second launcher icon, a Quick Settings tile, or the 快速擷取 launcher shortcut.
+- ✅ **Consent on every capture** — Quick Capture uses MediaProjection with system consent each time, plus a configurable capture delay.
+- 🗃️ **Your gallery stays yours** — original screenshots are kept by default, with optional deletion after analysis and save-back from the detail page.
 
-Quick Capture is available through:
+### AI Analysis
+
+- 🧠 **Structured memories** — generates a title, summary bullets, tags, follow-ups, and a dynamic two-level category（大分類／細分類）.
+- 🔎 **Useful facts, conservatively extracted** — finds dates, places, people, phone numbers, and codes without inventing missing details.
+- 📴 **Fully offline option** — Gemma 4 E2B runs locally through LiteRT-LM, including during background analysis.
+- ☁️ **Optional Cloud AI** — disabled by default and enabled only with your own API key.
+- 🀄 **Chinese OCR** — bundled ML Kit Chinese text recognition powers search indexing and anchors proper nouns and numbers for AI analysis.
+
+### Organization
+
+- 🏷️ **Dynamic categories** — existing categories and subcategories are reused before new ones are created.
+- 🔍 **Fast discovery** — search titles, summaries, OCR text, tags, sources, and categories; refine results with category chips, filters, and favorites.
+- ☑️ **Efficient management** — long-press to multi-select memories, with overlay selection badges and favorite/delete actions.
+- 🖼️ **Rich detail view** — pinch-zoom screenshots, copy codes, open places in Google Maps, add validated events with 加入行事曆, write notes, and share.
+- 🔔 **Useful Live Updates** — follow captures from pending to analyzed, and keep pickup codes available until 已取餐.
+
+### Privacy
+
+- 📍 **On-device first** — storage and analysis remain local unless Cloud AI is explicitly enabled.
+- 🚫 **No invasive capture mechanisms** — no AccessibilityService, log access, overlays, or always-on screen capture.
+- 🔐 **Restricted data handling** — HTTPS-only networking and disabled backups.
+
+## 📸 Screenshots
+
+<!-- TODO: Add application screenshots here. -->
+
+## 🚀 Getting Started
+
+1. **Download and install** the latest APK from [Releases](https://github.com/SouirTommer/pigeon-memory/releases) on a device running Android 11 or later.
+2. **Open Pigeon Memory** and complete the first-run onboarding wizard.
+3. **Grant the permissions you need:**
+   - Photo access for automatic screenshot watch.
+   - Notification access for capture progress and Live Updates.
+4. **Keep background work reliable** by setting battery usage to unrestricted. Optionally grant usage access to label memories with their source app.
+5. **Choose an analysis setup in Settings:**
+   - Download the approximately **2.6 GB local model** for offline analysis; or
+   - Enter your own OpenAI-compatible API key and explicitly enable Cloud AI.
+   
+   Neither is required to save captures—the bare fallback can create a basic memory for later re-analysis.
+
+## 🧠 How It Works
+
+### Capture paths
+
+**Screenshot watch** monitors MediaStore for new screenshots. Each screenshot becomes a pending memory with a private copy stored by the app.
+
+**Quick Capture（鴿子擷取）** is available through:
 
 - A second launcher icon in the same APK
 - A Quick Settings tile
 - Launcher shortcuts for 快速擷取 and 開啟記憶倉
 
-It uses MediaProjection with system consent for each capture; there is no always-on screen capture. A capture delay can be configured in Settings.
+A pending Live Update offers **分析** and **取消**. It does not auto-dismiss, although pending captures older than 24 hours are cleaned up. Optional auto-analyze can start analysis without manual confirmation.
 
-### Pending captures and gallery originals
+### Analysis engines
 
-A pending Live Update offers **分析** and **取消**. It does not auto-dismiss, although pending captures older than 24 hours are cleaned up. An optional setting analyzes captures automatically.
+Analysis runs in this order: **Cloud AI → local model → bare fallback**.
 
-Original gallery screenshots are kept by default. An optional setting deletes the gallery original after analysis, and the detail page can save a screenshot back to the gallery.
+| Engine | Availability | Behavior |
+|---|---|---|
+| **Cloud AI** | Optional; off by default | Sends the full screenshot and OCR text to an OpenAI-compatible endpoint—OpenCode Go with Kimi K3.1 Pro. The image is primary, while OCR anchors nouns and numbers. Your API key is stored only on-device. |
+| **Local Gemma 4 E2B** | After the on-demand model download in Settings | Reads the image directly through LiteRT-LM and runs fully offline, including in the background. CPU is the default; GPU is opt-in. |
+| **Bare fallback** | When structured AI analysis is unavailable | Uses the first OCR line as the title, assigns 待分類, and leaves the summary empty. Re-analysis can complete the memory later. |
 
-## Analysis pipeline
+Cloud AI is the **only path where screenshot data leaves the device**, and only when you explicitly enable it.
 
-Analysis uses these stages in order:
+### Conservative extraction
 
-1. **Cloud AI — optional and off by default.** Sends the full screenshot image and OCR text to an OpenAI-compatible endpoint (OpenCode Go, model Kimi K3.1 Pro). The image is primary; OCR anchors nouns and numbers. The user enters their own API key in Settings, and the key is stored only on-device. This is the only path where data leaves the device, and only when the user enables it.
-2. **Local model.** Gemma 4 E2B via LiteRT-LM reads the image directly and runs fully offline, including in the background. The approximately 2.6 GB model is downloaded on demand in Settings. CPU is the default; GPU is an opt-in Settings toggle.
-3. **Bare fallback.** Uses the first OCR line as the title, assigns 待分類， and leaves the summary empty. Re-analysis can fill in the structured memory later.
+Pigeon Memory prefers omissions over hallucinated details:
 
-ML Kit Chinese text recognition supplies OCR for search indexing and as the AI’s proper-noun and number anchor.
-
-Extraction is deliberately conservative:
-
-- Numbers, dates, and codes are copied verbatim or omitted.
+- Numbers, dates, and codes are copied **verbatim** or omitted.
 - `eventTime` covers appointments and deadlines, including expiry/end dates and date-only values.
 - Places must be real venues or addresses.
-- `actionItems` contain only the user’s own follow-ups.
+- `actionItems` contain only your own follow-ups.
 - Codes are verified against the OCR text.
-- Amounts are not extracted.
+- **Amounts are not extracted.**
 
-Categories are fully dynamic and two-level. The AI reuses existing categories and subcategories first, creating new ones only when nothing fits.
+Categories are fully dynamic and two-level. Existing categories and subcategories are reused first; new ones are created only when nothing fits.
 
-## Notifications and Live Updates
+### Notifications and Live Updates
 
-The capture lifecycle is shown as:
+The capture lifecycle is:
 
-**Pending（分析／取消） → analyzing (indeterminate progress, no fake percentage) → saved**
+**Pending（分析／取消） → Analyzing → Saved**
 
-The saved state uses an ongoing capsule with **查看** and **關閉**. Pickup-code memories also receive a persistent card showing the code and a single **已取餐** button; optional auto-delete removes the memory on pickup.
+Analyzing uses indeterminate progress—no fabricated percentage. The saved state appears as an ongoing capsule with **查看** and **關閉**.
 
-Re-analysis started from the detail page is silent and posts no notifications.
+Pickup-code memories also receive a persistent card showing the code and a single **已取餐** action. Optional auto-delete removes the memory after pickup. Re-analysis started from the detail page is silent and posts no notifications.
 
-## Interface
+## 🎨 Customization
 
-- Material 3 Expressive with dynamic color; all UI text uses written Traditional Chinese.
-- Theme settings include eight accent-color presets, a Material You toggle, and 跟跟隨系統／淺色／深色 theme modes. Selecting an accent preset disables Material You.
-- **Home:** search across title, summary, OCR, tags, source, and category; category chips; a filter sheet for subcategory and source app; a favorites filter; long-press multi-select for favorite/delete with overlay selection badges; and manual add via the FAB.
-- **Detail:** pinch-zoom fullscreen screenshot, summary, extracted information, tap-to-copy codes, places that open in Google Maps, **加入行事曆** when a validated event time exists, personal notes, and screenshot sharing.
-- A first-run onboarding wizard covers permissions and local model download.
+Pigeon Memory uses Material 3 Expressive with dynamic color and a written Traditional Chinese interface.
 
-## Privacy and safety
+Theme settings include:
+
+- 🎨 **Eight accent-color presets** — selecting one disables Material You.
+- 🌈 **Material You toggle** — use system-derived dynamic colors.
+- 🌗 **Theme modes** — 跟隨系統／淺色／深色.
+
+The home screen also provides configurable filtering, favorites, and manual memory creation through the FAB. Quick Capture delay, automatic analysis, gallery-original handling, and local-model acceleration can be adjusted in Settings.
+
+## 🔒 Privacy & Safety
 
 Bank-safe by design:
 
@@ -74,42 +136,20 @@ Bank-safe by design:
 - No overlay windows
 - No always-on screen capture
 - HTTPS-only network configuration
-- Backups disabled
+- Android backups disabled
 
-Analysis and storage remain on-device unless the user explicitly enables Cloud AI.
+Analysis and storage stay on-device by default. If you explicitly enable Cloud AI, the full screenshot image and OCR text are sent to the configured endpoint for analysis. Your API key is stored only on-device.
 
-## Tech stack
+## 🛠️ Tech Stack
 
-- Kotlin + Jetpack Compose
-- Material 3 1.5.0, Material 3 Expressive, dynamic color
-- Room 2.8.5 (database v4)
-- LiteRT-LM 0.17.1
-- ML Kit Chinese OCR (bundled)
-- AGP 9.1.0
-- `compileSdk 37`, `minSdk 30`, `targetSdk 35`
+| Layer | Technology |
+|---|---|
+| **Language** | Kotlin |
+| **UI** | Jetpack Compose, Material 3 1.5.0, Material 3 Expressive, dynamic color |
+| **Storage** | Room 2.8.5, database v4 |
+| **AI** | Gemma 4 E2B via LiteRT-LM 0.17.1; optional OpenAI-compatible Cloud AI |
+| **OCR** | ML Kit Chinese text recognition, bundled |
+| **Build** | AGP 9.1.0, `compileSdk 37`, `minSdk 30`, `targetSdk 35` |
 
-## Build
+## 🏗️ Building from Source
 
-GitHub Actions builds the debug APK on every push to `main`. Stable signing uses a GitHub secret, allowing successive builds to overlay-install.
-
-Download the `pigeon-memory-debug-apk` artifact from the Actions run.
-
-## Testing
-
-- **JVM unit tests:** analysis parser coverage. Run with `./gradlew :app:testDebugUnitTest`.
-- **Emulator smoke test in CI:** installs and launches the APK, grants permissions, pushes a test screenshot, verifies the watcher notification, and fails on fatal crashes.
-- **Real-device-only checks:** local model inference quality and speed, Live Update rendering, and OEM background restrictions.
-
-## Device setup
-
-1. Install the APK and complete the first-run onboarding wizard.
-2. Grant photo access for screenshot watch and notification permission for Live Updates.
-3. Set battery usage to unrestricted so background capture and analysis are not killed.
-4. Optionally grant usage access to label memories with their source app.
-5. Optionally download the local model and/or enter a cloud API key in Settings. Cloud AI remains off unless explicitly enabled.
-
-## Roadmap
-
-- Scheduled reminders for event times
-- Memory collections and bill aggregation
-- Semantic Q&A over saved memories
