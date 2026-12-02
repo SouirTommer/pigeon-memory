@@ -164,6 +164,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -861,6 +862,7 @@ fun HomeScreen(
                 LazyColumn(
                     state = listState,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 80.dp),
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
                     items(visibleItems, key = { it.id }) { item ->
@@ -958,9 +960,10 @@ private fun MemoryCard(
                     } else if (item.summary.isNotBlank()) {
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            item.summary,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            item.summary.trimStart().removePrefix("•").trimStart(),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Normal,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -973,55 +976,63 @@ private fun MemoryCard(
                             color = MaterialTheme.colorScheme.tertiary
                         )
                     }
-                    Spacer(Modifier.height(12.dp))
-                    FlowRow(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            if (item.subcategory.isNotBlank()) "${item.category} · ${item.subcategory}" else item.category,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    FlowRow(
-                        verticalArrangement = Arrangement.Center,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        if (item.subcategory.isNotBlank()) "${item.category} · ${item.subcategory}" else item.category,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.9f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(5.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                     ) {
+                        val secondaryInfoColor =
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.52f)
                         Icon(
                             Icons.Filled.Language,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = secondaryInfoColor,
                             modifier = Modifier.size(14.dp)
                         )
+                        Spacer(Modifier.width(6.dp))
                         Text(
-                            displaySourceLabel(context, item),
+                            "${displaySourceLabel(context, item)} · ${formatTime(item.createdAt)}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    FlowRow(
-                        verticalArrangement = Arrangement.Center,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            formatTime(item.createdAt),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            fontSize = 11.sp,
+                            color = secondaryInfoColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
                         if (actions.isNotEmpty()) {
-                            Icon(
-                                Icons.Filled.Checklist,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                "${actions.size} 事項",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Spacer(Modifier.width(8.dp))
+                            Surface(
+                                shape = MaterialTheme.shapes.extraLarge,
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Checklist,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Spacer(Modifier.width(3.dp))
+                                    Text(
+                                        "${actions.size} 事項",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1037,8 +1048,13 @@ private fun MemoryCard(
                         placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceVariant),
                         error = ColorPainter(MaterialTheme.colorScheme.surfaceVariant),
                         modifier = Modifier
-                            .size(76.dp, 108.dp)
+                            .size(76.dp, 96.dp)
                             .clip(MaterialTheme.shapes.medium)
+                            .border(
+                                width = 0.75.dp,
+                                color = Color.White.copy(alpha = 0.08f),
+                                shape = MaterialTheme.shapes.medium
+                            )
                     )
                 }
             }
