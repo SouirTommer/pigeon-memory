@@ -644,37 +644,12 @@ fun HomeScreen(
                     .fillMaxWidth()
                     .padding(vertical = 4.dp)
             ) {
-                item(key = "category_all") {
-                    val selected = category == "全部"
-                    FilterChip(
-                        selected = selected,
-                        onClick = {
-                            vm.category.value = "全部"
-                            vm.subcategory.value = "全部"
-                        },
-                        label = { Text("全部") },
-                        leadingIcon = if (selected) {
-                            {
-                                Icon(
-                                    Icons.Filled.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        } else null,
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
-                        )
-                    )
-                }
                 items(homeCategories, key = { "home_category_$it" }) { c ->
                     val selected = category == c
                     FilterChip(
                         selected = selected,
                         onClick = {
-                            vm.category.value = c
+                            vm.category.value = if (category == c) "全部" else c
                             vm.subcategory.value = "全部"
                         },
                         label = { Text("$c ${counts[c] ?: 0}") },
