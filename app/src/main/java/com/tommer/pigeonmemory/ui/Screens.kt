@@ -44,6 +44,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -272,6 +273,19 @@ fun HomeScreen(
 
     // 分類數量：一律由未篩選清單計算，揀咗分類都唔會令其他數字變 0
     val counts = remember(allItems) { allItems.groupingBy { it.category }.eachCount() }
+    val topCategories = remember(allCategories, counts) {
+        allCategories
+            .filter { it != "全部" && it != "最愛" }
+            .sortedByDescending { counts[it] ?: 0 }
+            .take(5)
+    }
+    val homeCategories = remember(topCategories, category) {
+        if (category != "全部" && category != "最愛" && category !in topCategories) {
+            topCategories + category
+        } else {
+            topCategories
+        }
+    }
 
     // 「篩選」面板
     var showFilterSheet by remember { mutableStateOf(false) }
@@ -359,6 +373,7 @@ fun HomeScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .animateContentSize()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 24.dp),
@@ -405,39 +420,47 @@ fun HomeScreen(
                 }
 
                 // 與 ViewModel 的 subcategories 邏輯一致：全部／最愛時沒有大分類可套用子分類。
+                // 整個區段作為獨立 Column 參與排版，避免高度變更時與相鄰 FlowRow 重疊。
                 if (category != "全部" && category != "最愛") {
-                    Text(
-                        "小分類",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (subcategories.isEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateContentSize(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         Text(
-                            "此大分類暫無小分類資料。",
-                            style = MaterialTheme.typography.bodyMedium,
+                            "小分類",
+                            style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    } else {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            (listOf("全部") + subcategories).forEach { s ->
-                                val selected = subcategory == s
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = { vm.subcategory.value = s },
-                                    label = { Text(if (s == "全部") "全部小分類" else s) },
-                                    leadingIcon = if (selected) {
-                                        { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                                    } else null,
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                                        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+                        if (subcategories.isEmpty()) {
+                            Text(
+                                "此大分類暫無小分類資料。",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                (listOf("全部") + subcategories).forEach { s ->
+                                    val selected = subcategory == s
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { vm.subcategory.value = s },
+                                        label = { Text(if (s == "全部") "全部小分類" else s) },
+                                        leadingIcon = if (selected) {
+                                            { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                                        } else null,
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+                                        )
                                     )
-                                )
+                                }
                             }
                         }
                     }
@@ -617,96 +640,150 @@ fun HomeScreen(
                 }
             }
 
-            // 最愛切換保持常駐；其餘只顯示目前生效、可個別移除的篩選條件。
-            FlowRow(
+            // 常用大分類維持單行橫向捲動；目前選取但不在前五名者亦會顯示。
+            LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .padding(vertical = 4.dp)
             ) {
-                FilterChip(
-                    selected = category == "最愛",
-                    onClick = {
-                        vm.category.value = if (category == "最愛") "全部" else "最愛"
-                        vm.subcategory.value = "全部"
-                    },
-                    label = { Text("最愛") },
-                    leadingIcon = {
-                        Icon(
-                            if (category == "最愛") Icons.Filled.Star else Icons.Outlined.StarBorder,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
-                    )
-                )
-
-                if (category != "全部" && category != "最愛") {
+                item(key = "category_all") {
+                    val selected = category == "全部"
                     FilterChip(
-                        selected = true,
+                        selected = selected,
                         onClick = {
                             vm.category.value = "全部"
                             vm.subcategory.value = "全部"
                         },
-                        label = { Text("大分類：$category") },
-                        trailingIcon = {
-                            Icon(
-                                Icons.Filled.Close,
-                                contentDescription = "清除大分類篩選",
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
+                        label = { Text("全部") },
+                        leadingIcon = if (selected) {
+                            {
+                                Icon(
+                                    Icons.Filled.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        } else null,
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
                             selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                            selectedTrailingIconColor = MaterialTheme.colorScheme.onPrimary
+                            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
                         )
                     )
                 }
-
-                if (subcategory != "全部") {
+                items(homeCategories, key = { "home_category_$it" }) { c ->
+                    val selected = category == c
                     FilterChip(
-                        selected = true,
-                        onClick = { vm.subcategory.value = "全部" },
-                        label = { Text("小分類：$subcategory") },
-                        trailingIcon = {
-                            Icon(
-                                Icons.Filled.Close,
-                                contentDescription = "清除小分類篩選",
-                                modifier = Modifier.size(18.dp)
-                            )
+                        selected = selected,
+                        onClick = {
+                            vm.category.value = c
+                            vm.subcategory.value = "全部"
                         },
+                        label = { Text("$c ${counts[c] ?: 0}") },
+                        leadingIcon = if (selected) {
+                            {
+                                Icon(
+                                    Icons.Filled.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        } else null,
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
                             selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                            selectedTrailingIconColor = MaterialTheme.colorScheme.onPrimary
+                            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
                         )
                     )
                 }
-
-                if (appFilter != "全部") {
+                item(key = "category_more") {
                     FilterChip(
-                        selected = true,
-                        onClick = { vm.appFilter.value = "全部" },
-                        label = { Text("來源：${displaySourceLabel(context, appFilter)}") },
+                        selected = false,
+                        onClick = { showFilterSheet = true },
+                        label = { Text("更多") },
                         trailingIcon = {
                             Icon(
-                                Icons.Filled.Close,
-                                contentDescription = "清除來源篩選",
+                                Icons.Filled.ExpandMore,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    )
+                }
+                item(key = "category_favorites") {
+                    FilterChip(
+                        selected = category == "最愛",
+                        onClick = {
+                            vm.category.value = if (category == "最愛") "全部" else "最愛"
+                            vm.subcategory.value = "全部"
+                        },
+                        label = { Text("最愛") },
+                        leadingIcon = {
+                            Icon(
+                                if (category == "最愛") Icons.Filled.Star else Icons.Outlined.StarBorder,
+                                contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
                             selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                            selectedTrailingIconColor = MaterialTheme.colorScheme.onPrimary
+                            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
                         )
                     )
+                }
+            }
+
+            // 大分類已由上方列顯示；這裡只保留可個別移除的小分類與來源篩選。
+            if (subcategory != "全部" || appFilter != "全部") {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                ) {
+                    if (subcategory != "全部") {
+                        FilterChip(
+                            selected = true,
+                            onClick = { vm.subcategory.value = "全部" },
+                            label = { Text("小分類：$subcategory") },
+                            trailingIcon = {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = "清除小分類篩選",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                selectedTrailingIconColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                        )
+                    }
+
+                    if (appFilter != "全部") {
+                        FilterChip(
+                            selected = true,
+                            onClick = { vm.appFilter.value = "全部" },
+                            label = { Text("來源：${displaySourceLabel(context, appFilter)}") },
+                            trailingIcon = {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = "清除來源篩選",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                selectedTrailingIconColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                        )
+                    }
                 }
             }
 
@@ -990,39 +1067,47 @@ private fun MemoryCard(
 @Composable
 private fun PredictiveBackContent(
     onBack: () -> Unit,
+    enabled: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val backProgress = remember { Animatable(0f) }
     var swipeEdge by remember { mutableStateOf(BackEventCompat.EDGE_LEFT) }
 
-    PredictiveBackHandler(enabled = true) { events ->
+    PredictiveBackHandler(enabled = enabled) { events ->
         try {
             events.collect { event ->
                 swipeEdge = event.swipeEdge
                 backProgress.snapTo(event.progress)
             }
-            backProgress.animateTo(1f, animationSpec = tween(100))
+            // 不再額外播放完成動畫，由 NavHost 的短淡出負責收尾。
             onBack()
         } catch (e: kotlinx.coroutines.CancellationException) {
             backProgress.animateTo(0f, animationSpec = tween(180))
         }
     }
 
+    // 外層不參與縮放，手勢預覽露出的區域一律使用主題背景而非黑色視窗背景。
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .graphicsLayer {
-                val progress = backProgress.value
-                val direction =
-                    if (swipeEdge == BackEventCompat.EDGE_LEFT) 1f else -1f
-                scaleX = 1f - 0.08f * progress
-                scaleY = 1f - 0.08f * progress
-                translationX = size.width * 0.16f * progress * direction
-                shape = RoundedCornerShape(28.dp * progress)
-                clip = progress > 0.001f
-            }
+            .background(MaterialTheme.colorScheme.background)
     ) {
-        content()
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val progress = backProgress.value
+                    val direction =
+                        if (swipeEdge == BackEventCompat.EDGE_LEFT) 1f else -1f
+                    scaleX = 1f - 0.08f * progress
+                    scaleY = 1f - 0.08f * progress
+                    translationX = size.width * 0.16f * progress * direction
+                    shape = RoundedCornerShape(28.dp * progress)
+                    clip = progress > 0.001f
+                }
+        ) {
+            content()
+        }
     }
 }
 
@@ -1041,6 +1126,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
     val scope = rememberCoroutineScope()
     var showCategorySheet by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showFullImage by remember(itemId) { mutableStateOf(false) }
 
     // 附註：本地狀態為唯一真實來源，item.note 只在首次載入時同步一次，
     // 避免「本地改 → DB 改 → item.note 改 → 覆寫本地」的無限循環。
@@ -1075,7 +1161,10 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
-    PredictiveBackContent(onBack = onBack) {
+    PredictiveBackContent(
+        onBack = onBack,
+        enabled = !showDeleteDialog && !showCategorySheet && !showFullImage
+    ) {
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -1219,7 +1308,6 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
 
             if (shot != null && shotExists) {
                 item {
-                    var showFullImage by remember { mutableStateOf(false) }
                     Surface(
                         shape = MaterialTheme.shapes.large,
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -2071,7 +2159,10 @@ fun SettingsScreen(
         )
     }
 
-    PredictiveBackContent(onBack = onBack) {
+    PredictiveBackContent(
+        onBack = onBack,
+        enabled = !showAnalysisLog && !showAccentDialog && !themeMenuExpanded
+    ) {
     Scaffold(
         topBar = {
             TopAppBar(

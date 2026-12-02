@@ -108,21 +108,12 @@ class MainActivity : ComponentActivity() {
                                 animationSpec = tween(300, easing = emphasizedEasing)
                             )
                         },
+                        // 手動預測返回完成後會立即 pop；此處只保留短淡出作收尾。
                         popEnterTransition = {
-                            fadeIn(
-                                animationSpec = tween(350, easing = emphasizedEasing)
-                            ) + slideInHorizontally(
-                                initialOffsetX = { -it / 4 },
-                                animationSpec = tween(350, easing = emphasizedEasing)
-                            )
+                            fadeIn(animationSpec = tween(150, easing = emphasizedEasing))
                         },
                         popExitTransition = {
-                            fadeOut(
-                                animationSpec = tween(300, easing = emphasizedEasing)
-                            ) + slideOutHorizontally(
-                                targetOffsetX = { it / 4 },
-                                animationSpec = tween(300, easing = emphasizedEasing)
-                            )
+                            fadeOut(animationSpec = tween(150, easing = emphasizedEasing))
                         }
                     ) {
                         composable("onboarding") {
