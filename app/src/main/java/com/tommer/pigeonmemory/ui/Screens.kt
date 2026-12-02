@@ -273,7 +273,7 @@ fun HomeScreen(
         allCategories
             .filter { it != "全部" && it != "最愛" }
             .sortedByDescending { counts[it] ?: 0 }
-            .take(5)
+            .take(4)
     }
     val homeCategories = remember(topCategories, category) {
         if (category != "全部" && category != "最愛" && category !in topCategories) {
