@@ -379,8 +379,12 @@ fun HomeScreen(
         val sheetCategoryOptions = remember(allCategories) {
             listOf("全部") + allCategories
         }
-        val sheetSubcategoryOptions = remember(stagedSubcategories) {
-            listOf("全部") + stagedSubcategories
+        val sheetSubcategoryOptions = remember(stagedCategory, stagedSubcategories) {
+            if (stagedCategory != "全部" && stagedCategory != "最愛") {
+                listOf("全部") + stagedSubcategories
+            } else {
+                listOf("全部")
+            }
         }
         val sheetSourceOptions = remember(sourceApps) {
             listOf("全部") + sourceApps
@@ -435,56 +439,41 @@ fun HomeScreen(
                     }
                 }
 
-                // 由頂部展開，不再對整個面板使用 animateContentSize，避免由中間撐開及晶片重疊。
-                AnimatedVisibility(
-                    visible = stagedCategory != "全部" && stagedCategory != "最愛",
-                    enter = expandVertically(
-                        expandFrom = Alignment.Top,
-                        animationSpec = tween(durationMillis = 180)
-                    ) + fadeIn(animationSpec = tween(durationMillis = 180)),
-                    exit = shrinkVertically(
-                        shrinkTowards = Alignment.Top,
-                        animationSpec = tween(durationMillis = 180)
-                    ) + fadeOut(animationSpec = tween(durationMillis = 180))
+                // 小分類區塊固定顯示；選定大分類後才加入該分類的小分類晶片。
+                Text(
+                    "小分類",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (stagedCategory != "全部" && stagedCategory != "最愛" &&
+                    stagedSubcategories.isEmpty()
                 ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            "小分類",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (stagedSubcategories.isEmpty()) {
-                            Text(
-                                "此大分類暫無小分類資料。",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                    Text(
+                        "此大分類暫無小分類資料。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    sheetSubcategoryOptions.forEach { s ->
+                        val selected = stagedSubcategory == s
+                        FilterChip(
+                            selected = selected,
+                            onClick = { stagedSubcategory = s },
+                            label = { Text(if (s == "全部") "全部小分類" else s) },
+                            leadingIcon = if (selected) {
+                                { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                            } else null,
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
                             )
-                        }
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            sheetSubcategoryOptions.forEach { s ->
-                                val selected = stagedSubcategory == s
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = { stagedSubcategory = s },
-                                    label = { Text(if (s == "全部") "全部小分類" else s) },
-                                    leadingIcon = if (selected) {
-                                        { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                                    } else null,
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                                        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
-                                    )
-                                )
-                            }
-                        }
+                        )
                     }
                 }
 
