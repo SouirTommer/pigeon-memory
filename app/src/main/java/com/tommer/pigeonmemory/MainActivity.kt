@@ -8,6 +8,12 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
@@ -32,6 +38,8 @@ import com.tommer.pigeonmemory.ui.HomeScreen
 import com.tommer.pigeonmemory.ui.OnboardingScreen
 import com.tommer.pigeonmemory.ui.PigeonTheme
 import com.tommer.pigeonmemory.ui.SettingsScreen
+
+private val emphasizedEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
 class MainActivity : ComponentActivity() {
 
@@ -81,7 +89,42 @@ class MainActivity : ComponentActivity() {
                     val startDestination = remember {
                         if (prefs.onboardingDone) "home" else "onboarding"
                     }
-                    NavHost(navController = nav, startDestination = startDestination) {
+                    NavHost(
+                        navController = nav,
+                        startDestination = startDestination,
+                        enterTransition = {
+                            fadeIn(
+                                animationSpec = tween(350, easing = emphasizedEasing)
+                            ) + slideInHorizontally(
+                                initialOffsetX = { it / 4 },
+                                animationSpec = tween(350, easing = emphasizedEasing)
+                            )
+                        },
+                        exitTransition = {
+                            fadeOut(
+                                animationSpec = tween(300, easing = emphasizedEasing)
+                            ) + slideOutHorizontally(
+                                targetOffsetX = { -it / 4 },
+                                animationSpec = tween(300, easing = emphasizedEasing)
+                            )
+                        },
+                        popEnterTransition = {
+                            fadeIn(
+                                animationSpec = tween(350, easing = emphasizedEasing)
+                            ) + slideInHorizontally(
+                                initialOffsetX = { -it / 4 },
+                                animationSpec = tween(350, easing = emphasizedEasing)
+                            )
+                        },
+                        popExitTransition = {
+                            fadeOut(
+                                animationSpec = tween(300, easing = emphasizedEasing)
+                            ) + slideOutHorizontally(
+                                targetOffsetX = { it / 4 },
+                                animationSpec = tween(300, easing = emphasizedEasing)
+                            )
+                        }
+                    ) {
                         composable("onboarding") {
                             OnboardingScreen(onFinish = {
                                 prefs.onboardingDone = true

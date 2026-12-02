@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.tommer.pigeonmemory.ui
 
 import android.Manifest
@@ -38,7 +40,7 @@ import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -508,7 +510,7 @@ private fun ModelDownloadStep(
                 "下載中 ${downloading.percent}%（${downloading.downloadedMb}/${downloading.totalMb} MB）",
                 style = MaterialTheme.typography.bodyMedium
             )
-            LinearProgressIndicator(
+            LinearWavyProgressIndicator(
                 progress = { downloading.percent / 100f },
                 modifier = Modifier.fillMaxWidth()
             )

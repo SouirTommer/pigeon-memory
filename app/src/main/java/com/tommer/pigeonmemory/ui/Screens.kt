@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.tommer.pigeonmemory.ui
 
 import android.Manifest
@@ -80,7 +82,7 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -96,7 +98,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LargeTopAppBar
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -436,7 +438,7 @@ fun HomeScreen(
             }
         },
         topBar = {
-            if (selectionMode) {
+            AnimatedVisibility(visible = selectionMode) {
                 TopAppBar(
                     title = { Text("已選 ${selectedIds.size} 項") },
                     navigationIcon = {
@@ -476,7 +478,8 @@ fun HomeScreen(
                         }
                     }
                 )
-            } else {
+            }
+            AnimatedVisibility(visible = !selectionMode) {
                 TopAppBar(
                     title = { Text("鴿子記憶倉") },
                     actions = {
@@ -592,7 +595,7 @@ fun HomeScreen(
 
             if (isLoading && items.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
+                    CircularWavyProgressIndicator()
                 }
             } else if (items.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
@@ -733,7 +736,7 @@ private fun MemoryCard(
 
                     if (item.status == "analyzing") {
                         Spacer(Modifier.height(8.dp))
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
                         Spacer(Modifier.height(4.dp))
                         Text(
                             "AI 分析中…",
@@ -1201,7 +1204,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                     }
                     if (current.status == "analyzing") {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
                             Text(
                                 "AI 分析中…",
                                 style = MaterialTheme.typography.labelMedium,
@@ -2083,7 +2086,7 @@ fun SettingsScreen(
                     )
                     val downloading = mpState as? MediaPipeAnalyzer.DownloadState.Downloading
                     if (downloading != null) {
-                        LinearProgressIndicator(
+                        LinearWavyProgressIndicator(
                             progress = { downloading.percent / 100f },
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
                         )
