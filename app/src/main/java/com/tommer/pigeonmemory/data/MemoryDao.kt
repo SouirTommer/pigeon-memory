@@ -11,9 +11,10 @@ import kotlinx.coroutines.flow.Flow
 interface MemoryDao {
     @Query(
         """
-        SELECT id, createdAt, sourcePackage, sourceLabel, screenshotPath, title, summary, category, subcategory, tagsCsv, entitiesJson, actionItemsCsv, status, analyzer, pinned, sourceUri
+        SELECT id, createdAt, sourcePackage, sourceLabel, screenshotPath, title, summary, category, subcategory, tagsCsv, entitiesJson, actionItemsCsv, status, analyzer, pinned, sourceUri, archived
         FROM memory_items
         WHERE status IN ('done', 'analyzing')
+        AND (archived = 0 OR :query != '')
         AND (:category = '全部' OR category = :category)
         AND (:subcategory = '全部' OR subcategory = :subcategory)
         AND (:sourceLabel = '全部' OR sourceLabel = :sourceLabel)
@@ -152,22 +153,38 @@ interface MemoryDao {
         analyzer: String
     ): Int
 
-    @Query("SELECT DISTINCT category FROM memory_items WHERE status != 'pending' AND category != '待分類'")
+    @Query("SELECT DISTINCT category FROM memory_items WHERE status != 'pending' AND category != '待分類' AND archived = 0")
     fun observeCategories(): Flow<List<String>>
 
     /** 分類樹（大分類＋各自細分類）：俾分析 prompt 用，AI 先揀現有、冇先開新。 */
     @Query("SELECT DISTINCT category, subcategory FROM memory_items WHERE status != 'pending' AND category != '待分類'")
     suspend fun usedCategoryPairs(): List<CategoryPair>
 
-    @Query("SELECT category, COUNT(*) AS cnt FROM memory_items WHERE status != 'pending' GROUP BY category")
+    @Query("SELECT category, COUNT(*) AS cnt FROM memory_items WHERE status != 'pending' AND archived = 0 GROUP BY category")
     fun observeCategoryCounts(): Flow<List<CategoryCount>>
 
-    @Query("SELECT DISTINCT category, subcategory FROM memory_items WHERE status != 'pending' AND category != '待分類'")
+    @Query("SELECT DISTINCT category, subcategory FROM memory_items WHERE status != 'pending' AND category != '待分類' AND archived = 0")
     fun observeCategoryPairs(): Flow<List<CategoryPair>>
 
     /** 已入倉條目用過嘅來源 App（俾「按 App 篩選」chip 用）。 */
-    @Query("SELECT DISTINCT sourceLabel FROM memory_items WHERE status != 'pending' AND sourceLabel != '' ORDER BY sourceLabel")
+    @Query("SELECT DISTINCT sourceLabel FROM memory_items WHERE status != 'pending' AND sourceLabel != '' AND archived = 0 ORDER BY sourceLabel")
     fun observeSourceLabels(): Flow<List<String>>
+
+    @Query("UPDATE memory_items SET archived = :archived WHERE id = :id")
+    suspend fun setArchived(id: Long, archived: Boolean)
+
+    @Query("UPDATE memory_items SET archived = :archived WHERE id IN (:ids)")
+    suspend fun setArchivedByIds(ids: List<Long>, archived: Boolean)
+
+    @Query(
+        """
+        SELECT id, createdAt, sourcePackage, sourceLabel, screenshotPath, title, summary, category, subcategory, tagsCsv, entitiesJson, actionItemsCsv, status, analyzer, pinned, sourceUri, archived
+        FROM memory_items
+        WHERE archived = 1 AND status IN ('done', 'analyzing')
+        ORDER BY createdAt DESC
+        """
+    )
+    fun observeArchived(): Flow<List<MemoryListItem>>
 
 }
 

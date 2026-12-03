@@ -70,7 +70,7 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
                 repo.observeFiltered(
                     if (f.category == "最愛") "全部" else f.category,
                     f.subcategory,
-                    f.query,
+                    f.query.trim(),
                     f.appFilter
                 ).map { list ->
                     var result = list
@@ -107,6 +107,10 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
         repo.observeSourceLabels()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val archivedItems: StateFlow<List<MemoryListItem>> =
+        repo.observeArchived()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     fun observeItem(id: Long): Flow<MemoryItem?> = repo.observeById(id)
 
     fun delete(item: MemoryItem) = deleteAll(listOf(item.id))
@@ -130,6 +134,14 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setPinnedAll(ids: List<Long>, pinned: Boolean) = viewModelScope.launch {
         repo.setPinnedByIds(ids, pinned)
+    }
+
+    fun setArchived(id: Long, archived: Boolean) = viewModelScope.launch {
+        repo.setArchived(id, archived)
+    }
+
+    fun setArchivedAll(ids: List<Long>, archived: Boolean) = viewModelScope.launch {
+        if (ids.isNotEmpty()) repo.setArchivedByIds(ids, archived)
     }
 
     fun togglePin(item: MemoryItem) = viewModelScope.launch {

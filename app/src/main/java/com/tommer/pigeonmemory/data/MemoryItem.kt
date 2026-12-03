@@ -1,5 +1,6 @@
 package com.tommer.pigeonmemory.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -36,7 +37,9 @@ data class MemoryItem(
     /** 圖庫原圖嘅 MediaStore URI（分享入倉等冇原圖嘅情況係 null）。 */
     val sourceUri: String? = null,
     /** 用戶附註。 */
-    val note: String = ""
+    val note: String = "",
+    @ColumnInfo(defaultValue = "0")
+    val archived: Boolean = false
 ) {
     fun tags(): List<String> = tagsCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
     fun actionItems(): List<String> =
@@ -59,7 +62,8 @@ data class MemoryListItem(
     val status: String = "done",
     val analyzer: String = "none",
     val pinned: Boolean = false,
-    val sourceUri: String? = null
+    val sourceUri: String? = null,
+    val archived: Boolean = false
 ) {
     fun actionItems(): List<String> =
         actionItemsCsv.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
@@ -82,6 +86,7 @@ data class MemoryListItem(
         status = status,
         analyzer = analyzer,
         pinned = pinned,
-        sourceUri = sourceUri
+        sourceUri = sourceUri,
+        archived = archived
     )
 }

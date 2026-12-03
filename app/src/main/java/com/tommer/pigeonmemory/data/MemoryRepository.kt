@@ -84,4 +84,7 @@ class MemoryRepository(private val dao: MemoryDao) {
     fun observeCategoryCounts(): Flow<List<CategoryCount>> = dao.observeCategoryCounts()
     fun observeCategoryPairs(): Flow<List<CategoryPair>> = dao.observeCategoryPairs()
     fun observeSourceLabels(): Flow<List<String>> = dao.observeSourceLabels()
+    suspend fun setArchived(id: Long, archived: Boolean) = dao.setArchived(id, archived)
+    suspend fun setArchivedByIds(ids: List<Long>, archived: Boolean) = dao.setArchivedByIds(ids, archived)
+    fun observeArchived(): Flow<List<MemoryListItem>> = dao.observeArchived()
 }

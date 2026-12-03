@@ -38,6 +38,7 @@ import kotlinx.coroutines.launch
 import com.tommer.pigeonmemory.capture.ScreenshotJobService
 import com.tommer.pigeonmemory.capture.ScreenshotWatcher
 import com.tommer.pigeonmemory.util.Prefs
+import com.tommer.pigeonmemory.ui.ArchiveScreen
 import com.tommer.pigeonmemory.ui.DetailScreen
 import com.tommer.pigeonmemory.ui.HomeScreen
 import com.tommer.pigeonmemory.ui.OnboardingScreen
@@ -147,8 +148,15 @@ class MainActivity : ComponentActivity() {
                             HomeScreen(
                                 onOpenItem = { nav.navigate("detail/$it") },
                                 onOpenSettings = { nav.navigate("settings") },
+                                onOpenArchive = { nav.navigate("archive") },
                                 initialQuery = pendingTagQuery,
                                 onQueryConsumed = { pendingTagQuery = null }
+                            )
+                        }
+                        composable("archive") {
+                            ArchiveScreen(
+                                onBack = { nav.popBackStack() },
+                                onOpenItem = { nav.navigate("detail/$it") }
                             )
                         }
                         composable("detail/{id}") { entry ->

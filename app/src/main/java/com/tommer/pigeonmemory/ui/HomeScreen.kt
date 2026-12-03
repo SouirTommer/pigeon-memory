@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
@@ -72,8 +73,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -130,6 +133,7 @@ import kotlinx.coroutines.delay
 fun HomeScreen(
     onOpenItem: (Long) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenArchive: () -> Unit,
     initialQuery: String? = null,
     onQueryConsumed: () -> Unit = {}
 ) {
@@ -502,6 +506,30 @@ fun HomeScreen(
                                 )
                             }
                             IconButton(
+                                onClick = {
+                                    val ids = selectedIds.toList()
+                                    vm.setArchivedAll(ids, true)
+                                    exitSelection()
+                                    scope.launch {
+                                        snackbarHostState.currentSnackbarData?.dismiss()
+                                        val result = snackbarHostState.showSnackbar(
+                                            message = "已封存 ${ids.size} 則記憶",
+                                            actionLabel = "復原",
+                                            duration = SnackbarDuration.Short
+                                        )
+                                        if (result == SnackbarResult.ActionPerformed) {
+                                            vm.setArchivedAll(ids, false)
+                                        }
+                                    }
+                                },
+                                enabled = selectedIds.isNotEmpty()
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Archive,
+                                    contentDescription = "封存所選"
+                                )
+                            }
+                            IconButton(
                                 onClick = { showDeleteSelectedDialog = true },
                                 enabled = selectedIds.isNotEmpty()
                             ) {
@@ -517,6 +545,9 @@ fun HomeScreen(
                     TopAppBar(
                         title = { Text("鴿子記憶倉") },
                         actions = {
+                            IconButton(onClick = onOpenArchive) {
+                                Icon(Icons.Outlined.Archive, contentDescription = "已封存")
+                            }
                             IconButton(onClick = onOpenSettings) {
                                 Icon(Icons.Filled.Settings, contentDescription = "設定")
                             }
@@ -802,12 +833,14 @@ fun HomeScreen(
     androidx.compose.foundation.layout.ExperimentalLayoutApi::class
 )
 @Composable
-private fun MemoryCard(
+internal fun MemoryCard(
     item: MemoryListItem,
     selectionMode: Boolean = false,
     selected: Boolean = false,
     onClick: () -> Unit,
     onLongClick: () -> Unit = {},
+    onLongClickLabel: String = "選取",
+    showArchivedBadge: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -824,7 +857,7 @@ private fun MemoryCard(
             .clip(MaterialTheme.shapes.extraLarge)
             .combinedClickable(
                 onClickLabel = "開啟記憶",
-                onLongClickLabel = "選取",
+                onLongClickLabel = onLongClickLabel,
                 onClick = onClick,
                 onLongClick = onLongClick
             )
@@ -889,14 +922,36 @@ private fun MemoryCard(
                         )
                     }
                     Spacer(Modifier.height(10.dp))
-                    Text(
-                        if (item.subcategory.isNotBlank()) "${item.category} · ${item.subcategory}" else item.category,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            if (item.subcategory.isNotBlank()) "${item.category} · ${item.subcategory}" else item.category,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (item.archived && showArchivedBadge) {
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                "已封存",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                                modifier = Modifier
+                                    .border(
+                                        width = 0.75.dp,
+                                        color = MaterialTheme.colorScheme.outlineVariant,
+                                        shape = RoundedCornerShape(6.dp)
+                                    )
+                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(5.dp))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

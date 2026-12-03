@@ -42,8 +42,10 @@ import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularWavyProgressIndicator
@@ -149,7 +151,9 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
     val vm: MemoryViewModel = viewModel()
     val context = LocalContext.current
     val initialItemState = remember(itemId) {
-        val cached = vm.items.value.firstOrNull { it.id == itemId }?.toPreviewMemoryItem()
+        val cached = (vm.items.value.firstOrNull { it.id == itemId }
+            ?: vm.archivedItems.value.firstOrNull { it.id == itemId })
+            ?.toPreviewMemoryItem()
         if (cached != null) DetailItemState.Loaded(cached) else DetailItemState.Loading
     }
     val itemState by remember(itemId) {
@@ -363,6 +367,31 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                                     onClick = {
                                         showOverflowMenu = false
                                         vm.reanalyze(cur, silent = true)
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(if (cur.archived) "取消封存" else "封存") },
+                                    leadingIcon = {
+                                        Icon(
+                                            if (cur.archived) Icons.Outlined.Unarchive else Icons.Outlined.Archive,
+                                            contentDescription = null
+                                        )
+                                    },
+                                    onClick = {
+                                        val targetArchived = !cur.archived
+                                        showOverflowMenu = false
+                                        vm.setArchived(cur.id, targetArchived)
+                                        scope.launch {
+                                            snackbarHostState.currentSnackbarData?.dismiss()
+                                            val result = snackbarHostState.showSnackbar(
+                                                message = if (targetArchived) "已封存記憶" else "已取消封存",
+                                                actionLabel = "復原",
+                                                duration = SnackbarDuration.Short
+                                            )
+                                            if (result == SnackbarResult.ActionPerformed) {
+                                                vm.setArchived(cur.id, !targetArchived)
+                                            }
+                                        }
                                     }
                                 )
                                 DropdownMenuItem(
