@@ -569,7 +569,7 @@ object MediaPipeAnalyzer {
             if (t is kotlinx.coroutines.CancellationException && generationStarted.get()) {
                 enginePoisoned = true
                 Log.w(TAG, "Analysis coroutine cancelled during generation; poisoning engine", t)
-                AnalysisLog.log(context, TAG, "分析協程喺生成期間被取消，標記引擎為卡死")
+                AnalysisLog.log(context, TAG, "分析協程在生成期間被取消，標記引擎為卡死")
             }
             Log.e(TAG, "LiteRT-LM analyze failed", t)
             AnalysisLog.log(context, TAG, "本機模型分析失敗：${t.message ?: t.javaClass.simpleName}")
