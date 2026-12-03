@@ -7,21 +7,31 @@ import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import com.tommer.pigeonmemory.util.AnalysisLog
 
 class QuickCaptureActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        @Suppress("DEPRECATION")
-        val captureIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
-        } else {
-            manager.createScreenCaptureIntent()
+        try {
+            val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            @Suppress("DEPRECATION")
+            val captureIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+            } else {
+                manager.createScreenCaptureIntent()
+            }
+            @Suppress("DEPRECATION")
+            startActivityForResult(captureIntent, REQUEST_CAPTURE)
+        } catch (e: Exception) {
+            AnalysisLog.log(
+                applicationContext, TAG,
+                "快速擷取啟動失敗：${e.message ?: e.javaClass.simpleName}"
+            )
+            Toast.makeText(applicationContext, "無法啟動擷取，請稍後再試", Toast.LENGTH_SHORT).show()
+            finish()
         }
-        @Suppress("DEPRECATION")
-        startActivityForResult(captureIntent, REQUEST_CAPTURE)
     }
 
     @Suppress("DEPRECATION")
@@ -37,9 +47,10 @@ class QuickCaptureActivity : Activity() {
                 ContextCompat.startForegroundService(this, service)
             } catch (e: Exception) {
                 AnalysisLog.log(
-                    this, TAG,
+                    applicationContext, TAG,
                     "快速擷取服務啟動失敗：${e.message ?: e.javaClass.simpleName}"
                 )
+                Toast.makeText(applicationContext, "無法啟動擷取，請稍後再試", Toast.LENGTH_SHORT).show()
             }
         }
         finish()

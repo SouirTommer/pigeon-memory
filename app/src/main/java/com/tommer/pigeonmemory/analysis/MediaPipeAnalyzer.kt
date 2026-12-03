@@ -12,8 +12,11 @@ import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.SamplerConfig
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.timeout
@@ -123,88 +126,99 @@ object MediaPipeAnalyzer {
         return if (f.exists()) f.length() / (1024L * 1024L) else 0L
     }
 
-    suspend fun download(context: Context): Boolean = withContext(Dispatchers.IO) {
-        downloadMutex.withLock {
-            if (downloadState.value is DownloadState.Downloading) return@withLock false
-            // 第二個呼叫會等鎖；首個下載成功後直接沿用成品。
-            if (downloadState.value is DownloadState.Done && isReady(context)) {
-                return@withLock true
-            }
-
-            val target = modelFile(context)
-            val tmp = File(target.absolutePath + ".tmp")
-            var conn: HttpURLConnection? = null
-            try {
-                target.parentFile?.mkdirs()
-                val requiredBytes = MIN_MODEL_SIZE_BYTES + 512L * 1024L * 1024L
-                if (context.filesDir.usableSpace < requiredBytes) {
-                    throw IOException("儲存空間不足，至少需要 ${requiredBytes / (1024L * 1024L)} MB")
+    suspend fun download(context: Context): Boolean {
+        val appCtx = context.applicationContext
+        return withContext(Dispatchers.IO) {
+            downloadMutex.withLock {
+                if (downloadState.value is DownloadState.Downloading) return@withLock false
+                // 第二個呼叫會等鎖；首個下載成功後直接沿用成品。
+                if (downloadState.value is DownloadState.Done && isReady(appCtx)) {
+                    return@withLock true
                 }
-                downloadState.value = DownloadState.Downloading(0, 0, 0)
 
-            conn = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = true
-                connectTimeout = 30_000
-                readTimeout = 60_000
-                requestMethod = "GET"
-            }
-            conn.connect()
+                val target = modelFile(appCtx)
+                val tmp = File(target.absolutePath + ".tmp")
+                var conn: HttpURLConnection? = null
+                try {
+                    target.parentFile?.mkdirs()
+                    val requiredBytes = MIN_MODEL_SIZE_BYTES + 512L * 1024L * 1024L
+                    if (appCtx.filesDir.usableSpace < requiredBytes) {
+                        throw IOException("儲存空間不足，至少需要 ${requiredBytes / (1024L * 1024L)} MB")
+                    }
+                    downloadState.value = DownloadState.Downloading(0, 0, 0)
 
-            val code = conn.responseCode
-            if (code !in 200..299) throw IOException("HTTP $code")
+                    conn = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
+                        instanceFollowRedirects = true
+                        connectTimeout = 30_000
+                        readTimeout = 60_000
+                        requestMethod = "GET"
+                    }
+                    currentCoroutineContext().ensureActive()
+                    conn.connect()
+                    currentCoroutineContext().ensureActive()
 
-            val total = conn.contentLengthLong
-            val totalMb = if (total > 0) total / (1024L * 1024L) else 0L
+                    val code = conn.responseCode
+                    if (code !in 200..299) throw IOException("HTTP $code")
 
-            conn.inputStream.use { input ->
-                FileOutputStream(tmp).use { output ->
-                    val buffer = ByteArray(8 * 1024)
-                    var downloaded = 0L
-                    var lastReported = 0L
-                    var read: Int
-                    while (input.read(buffer).also { read = it } != -1) {
-                        output.write(buffer, 0, read)
-                        downloaded += read
-                        if (downloaded - lastReported >= 2L * 1024L * 1024L) {
-                            lastReported = downloaded
-                            val percent = if (total > 0) ((downloaded * 100L) / total).toInt() else 0
-                            downloadState.value = DownloadState.Downloading(
-                                percent = percent,
-                                downloadedMb = downloaded / (1024L * 1024L),
-                                totalMb = totalMb
-                            )
+                    val total = conn.contentLengthLong
+                    val totalMb = if (total > 0) total / (1024L * 1024L) else 0L
+
+                    conn.inputStream.use { input ->
+                        FileOutputStream(tmp).use { output ->
+                            val buffer = ByteArray(8 * 1024)
+                            var downloaded = 0L
+                            var lastReported = 0L
+                            var read: Int
+                            while (input.read(buffer).also { read = it } != -1) {
+                                currentCoroutineContext().ensureActive()
+                                output.write(buffer, 0, read)
+                                downloaded += read
+                                if (downloaded - lastReported >= 2L * 1024L * 1024L) {
+                                    lastReported = downloaded
+                                    val percent = if (total > 0) ((downloaded * 100L) / total).toInt() else 0
+                                    downloadState.value = DownloadState.Downloading(
+                                        percent = percent,
+                                        downloadedMb = downloaded / (1024L * 1024L),
+                                        totalMb = totalMb
+                                    )
+                                }
+                            }
+                            output.flush()
                         }
                     }
-                    output.flush()
+
+                    val expected = if (total > 0) total else MIN_MODEL_SIZE_BYTES
+                    if (tmp.length() < expected) {
+                        throw IOException("模型檔案大小不符：${tmp.length()} / $expected")
+                    }
+                    if (target.exists()) target.delete()
+                    if (!tmp.renameTo(target)) {
+                        tmp.copyTo(target, overwrite = true)
+                        tmp.delete()
+                    }
+
+                    // Clean up the previous (Qwen) model file if it is still around.
+                    runCatching { oldModelFile(appCtx).let { if (it.exists()) it.delete() } }
+                    runCatching { File(File(appCtx.filesDir, "models"), OLD_E4B_FILE_NAME).let { if (it.exists()) it.delete() } }
+
+                    // New model downloaded => stale compiled caches from the old E4B model are useless.
+                    clearEngineCache(appCtx)
+
+                    downloadState.value = DownloadState.Done
+                    true
+                } catch (e: CancellationException) {
+                    runCatching { conn?.disconnect() }
+                    runCatching { if (tmp.exists()) tmp.delete() }
+                    downloadState.value = DownloadState.Idle
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "Model download failed", e)
+                    downloadState.value = DownloadState.Error(e.message ?: "下載失敗")
+                    runCatching { if (tmp.exists()) tmp.delete() }
+                    false
+                } finally {
+                    runCatching { conn?.disconnect() }
                 }
-            }
-
-            val expected = if (total > 0) total else MIN_MODEL_SIZE_BYTES
-            if (tmp.length() < expected) {
-                throw IOException("模型檔案大小不符：${tmp.length()} / $expected")
-            }
-            if (target.exists()) target.delete()
-            if (!tmp.renameTo(target)) {
-                tmp.copyTo(target, overwrite = true)
-                tmp.delete()
-            }
-
-            // Clean up the previous (Qwen) model file if it is still around.
-            runCatching { oldModelFile(context).let { if (it.exists()) it.delete() } }
-            runCatching { File(File(context.filesDir, "models"), OLD_E4B_FILE_NAME).let { if (it.exists()) it.delete() } }
-
-            // New model downloaded => stale compiled caches from the old E4B model are useless.
-            clearEngineCache(context)
-
-            downloadState.value = DownloadState.Done
-            true
-        } catch (e: Exception) {
-            Log.e(TAG, "Model download failed", e)
-            downloadState.value = DownloadState.Error(e.message ?: "下載失敗")
-            runCatching { if (tmp.exists()) tmp.delete() }
-            false
-            } finally {
-                conn?.disconnect()
             }
         }
     }

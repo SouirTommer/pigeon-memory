@@ -69,7 +69,12 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     val items: StateFlow<List<MemoryListItem>> =
-        combine(category, subcategory, query.debounce(300), appFilter) { c, s, q, a ->
+        combine(
+            category,
+            subcategory,
+            query.debounce { if (it.isBlank()) 0L else 300L },
+            appFilter
+        ) { c, s, q, a ->
             MemoryFilter(c, s, q, a)
         }
             .flatMapLatest { f ->

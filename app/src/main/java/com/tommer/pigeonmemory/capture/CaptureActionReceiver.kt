@@ -34,8 +34,11 @@ class CaptureActionReceiver : BroadcastReceiver() {
                         val app = context.applicationContext as PigeonApp
                         val item = app.repository.getById(itemId)
                         if (item != null && item.status == "pending") {
-                            item.screenshotPath?.let { File(it).delete() }
+                            val path = item.screenshotPath
                             app.repository.delete(item)
+                            if (!path.isNullOrBlank() && app.repository.countByScreenshotPath(path) == 0) {
+                                runCatching { File(path).delete() }
+                            }
                         }
                         LiveUpdateManager.finish(context, itemId)
                     } catch (e: Exception) {
@@ -57,8 +60,11 @@ class CaptureActionReceiver : BroadcastReceiver() {
                             val app = context.applicationContext as PigeonApp
                             val item = app.repository.getById(itemId)
                             if (item != null) {
-                                item.screenshotPath?.let { File(it).delete() }
+                                val path = item.screenshotPath
                                 app.repository.delete(item)
+                                if (!path.isNullOrBlank() && app.repository.countByScreenshotPath(path) == 0) {
+                                    runCatching { File(path).delete() }
+                                }
                             }
                         } catch (e: Exception) {
                             /* 刪唔到都唔好 crash，通知照樣收起 */

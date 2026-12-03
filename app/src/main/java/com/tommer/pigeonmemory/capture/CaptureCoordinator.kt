@@ -69,11 +69,12 @@ object CaptureCoordinator {
         sourcePackage: String,
         sourceUri: String? = null
     ) {
-        val app = context.applicationContext as PigeonApp
+        val appContext = context.applicationContext
+        val app = appContext as PigeonApp
         scope.launch {
             try {
                 val label = try {
-                    val pm = context.packageManager
+                    val pm = appContext.packageManager
                     pm.getApplicationLabel(pm.getApplicationInfo(sourcePackage, 0)).toString()
                 } catch (e: Exception) {
                     sourcePackage
@@ -85,7 +86,7 @@ object CaptureCoordinator {
                     try {
                         if (bitmap != null) {
                             shotFile = try {
-                                writeCaptureBitmap(context, bitmap)
+                                writeCaptureBitmap(appContext, bitmap)
                             } finally {
                                 if (!bitmap.isRecycled) bitmap.recycle()
                             }
@@ -114,34 +115,34 @@ object CaptureCoordinator {
                     }
                 }
                 // 自動分析：設定開咗，或者偵測到係一鍵閃記（前景 App 係 aimemory）就直接分析，唔出待分析提示
-                val auto = Prefs(context).autoAnalyze || sourcePackage == "com.oplus.aimemory"
+                val auto = Prefs(appContext).autoAnalyze || sourcePackage == "com.oplus.aimemory"
                 if (auto) {
                     try {
-                        AnalysisService.start(context, itemId)
+                        AnalysisService.start(appContext, itemId)
                     } catch (e: Exception) {
                         // 擷取已經成功寫入；前景服務被背景限制擋下時，保留可手動分析嘅入口。
                         AnalysisLog.log(
-                            context, TAG,
+                            appContext, TAG,
                             "自動分析服務啟動失敗 #$itemId：${e.message ?: e.javaClass.simpleName}，改用待分析通知"
                         )
                         try {
-                            LiveUpdateManager.showPending(context, itemId, label, imagePath = shotPath)
+                            LiveUpdateManager.showPending(appContext, itemId, label, imagePath = shotPath)
                         } catch (fallbackError: Exception) {
                             AnalysisLog.log(
-                                context, TAG,
+                                appContext, TAG,
                                 "待分析通知失敗 #$itemId：${fallbackError.message ?: fallbackError.javaClass.simpleName}"
                             )
                         }
                     }
                 } else {
-                    LiveUpdateManager.showPending(context, itemId, label, imagePath = shotPath)
+                    LiveUpdateManager.showPending(appContext, itemId, label, imagePath = shotPath)
                 }
-                vibrate(context)
+                vibrate(appContext)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "擷取失敗：${e.message}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(appContext, "擷取失敗：${e.message}", Toast.LENGTH_SHORT).show()
                 }
             } finally {
                 if (bitmap?.isRecycled == false) bitmap.recycle()
@@ -151,14 +152,15 @@ object CaptureCoordinator {
 
     /** 手動加圖：由相片選擇器揀圖，直接分析，唔出任何通知。 */
     fun captureManualImage(context: Context, uri: android.net.Uri) {
-        val app = context.applicationContext as PigeonApp
+        val appContext = context.applicationContext
+        val app = appContext as PigeonApp
         scope.launch {
             try {
                 val bitmap = com.tommer.pigeonmemory.util.decodeBitmapDownsampled(
-                    context, uri, 2048
+                    appContext, uri, 2048, applyExif = true
                 ) ?: return@launch
                 val file = try {
-                    writeCaptureBitmap(context, bitmap)
+                    writeCaptureBitmap(appContext, bitmap)
                 } finally {
                     bitmap.recycle()
                 }
@@ -179,15 +181,16 @@ object CaptureCoordinator {
                     file.delete()
                     throw e
                 }
-                analyzePending(context, itemId, notify = false)
+                analyzePending(appContext, itemId, notify = false)
             } catch (e: Exception) {
-                AnalysisLog.log(context, TAG, "手動加圖失敗：${e.message ?: e.javaClass.simpleName}")
+                AnalysisLog.log(appContext, TAG, "手動加圖失敗：${e.message ?: e.javaClass.simpleName}")
             }
         }
     }
 
     fun startAnalyzePending(context: Context, itemId: Long, notify: Boolean = true) {
-        scope.launch { analyzePending(context, itemId, notify) }
+        val appContext = context.applicationContext
+        scope.launch { analyzePending(appContext, itemId, notify) }
     }
 
     /** 用戶撳咗「分析」：OCR（需要時）-> 本機 AI -> 唔得就只留基本記錄。 */
@@ -197,7 +200,8 @@ object CaptureCoordinator {
         notify: Boolean = true,
         unloadAfter: Boolean = true
     ) {
-        val app = context.applicationContext as PigeonApp
+        val appContext = context.applicationContext
+        val app = appContext as PigeonApp
         val item = app.repository.getById(itemId) ?: return
         if (item.status != "pending") return
         // DB 原子認領，避免通知、服務同手動入口同時分析同一項目。
@@ -210,28 +214,28 @@ object CaptureCoordinator {
         var ocrText = item.ocrText
         var bmp: Bitmap? = null
         try {
-            AnalysisLog.log(context, TAG, "開始分析 #$itemId（${item.title}，來源：${item.sourceLabel}）")
+            AnalysisLog.log(appContext, TAG, "開始分析 #$itemId（${item.title}，來源：${item.sourceLabel}）")
 
             if (item.screenshotPath != null) {
                 bmp = com.tommer.pigeonmemory.util.decodeBitmapDownsampled(item.screenshotPath, 2048)
             }
             if (ocrText.isBlank() && item.rawText.length < 40 && bmp != null) {
                 if (notify) {
-                    LiveUpdateManager.showProgress(context, itemId, "辨識文字中", 35, "分析中")
+                    LiveUpdateManager.showProgress(appContext, itemId, "辨識文字中", 35, "分析中")
                 }
                 ocrText = OcrUtil.recognize(bmp)
             }
 
             // 分類完全動態：餵實際用過嘅分類樹；一個都冇就交俾 AI 自己作
             val categoryTree = app.repository.categoryTree()
-            val cloudReady = CloudAnalyzer.isReady(context)
+            val cloudReady = CloudAnalyzer.isReady(appContext)
             val cloudResult = if (cloudReady) {
                 if (notify) {
-                    LiveUpdateManager.showProgress(context, itemId, "雲端 AI 分析中", 75, "分析中")
+                    LiveUpdateManager.showProgress(appContext, itemId, "雲端 AI 分析中", 75, "分析中")
                 }
-                AnalysisLog.log(context, TAG, "使用雲端 AI 分析 #$itemId")
+                AnalysisLog.log(appContext, TAG, "使用雲端 AI 分析 #$itemId")
                 CloudAnalyzer.analyze(
-                    context, item.rawText, ocrText, item.sourceLabel, categoryTree, bmp
+                    appContext, item.rawText, ocrText, item.sourceLabel, categoryTree, bmp
                 )
             } else {
                 null
@@ -239,48 +243,48 @@ object CaptureCoordinator {
             if (cloudResult != null) {
                 applyResult(app, itemId, ocrText, cloudResult, "cloud")
                 AnalysisLog.log(
-                    context, TAG,
+                    appContext, TAG,
                     "分析完成 #$itemId（${cloudResult.title}，分類：${cloudResult.category}，分析器：cloud）"
                 )
                 if (notify) {
-                    showCompletionNotification(context, app, itemId, cloudResult.category)
+                    showCompletionNotification(appContext, app, itemId, cloudResult.category)
                 }
             } else {
                 if (cloudReady) {
-                    AnalysisLog.log(context, TAG, "雲端 AI 無結果，改用本機模型 #$itemId")
+                    AnalysisLog.log(appContext, TAG, "雲端 AI 無結果，改用本機模型 #$itemId")
                 }
                 if (notify) {
-                    LiveUpdateManager.showProgress(context, itemId, "本機 AI 分析中", 75, "分析中")
+                    LiveUpdateManager.showProgress(appContext, itemId, "本機 AI 分析中", 75, "分析中")
                 }
                 // 只用本地模型（LiteRT-LM，可直接讀圖）；模型未下載／失敗就只留基本記錄
-                val mpResult = if (MediaPipeAnalyzer.isReady(context)) {
-                    AnalysisLog.log(context, TAG, "使用本機模型分析 #$itemId")
+                val mpResult = if (MediaPipeAnalyzer.isReady(appContext)) {
+                    AnalysisLog.log(appContext, TAG, "使用本機模型分析 #$itemId")
                     MediaPipeAnalyzer.analyze(
-                        context, item.rawText, ocrText, item.sourceLabel, categoryTree, bmp
+                        appContext, item.rawText, ocrText, item.sourceLabel, categoryTree, bmp
                     )
                 } else {
-                    AnalysisLog.log(context, TAG, "本機模型未就緒，直接建立基本記錄 #$itemId")
+                    AnalysisLog.log(appContext, TAG, "本機模型未就緒，直接建立基本記錄 #$itemId")
                     null
                 }
                 if (mpResult != null) {
                     applyResult(app, itemId, ocrText, mpResult, "mediapipe")
                     AnalysisLog.log(
-                        context, TAG,
+                        appContext, TAG,
                         "分析完成 #$itemId（${mpResult.title}，分類：${mpResult.category}，分析器：mediapipe）"
                     )
                     if (notify) {
-                        showCompletionNotification(context, app, itemId, mpResult.category)
+                        showCompletionNotification(appContext, app, itemId, mpResult.category)
                     }
                 } else {
-                    AnalysisLog.log(context, TAG, "本機模型無結果，改用基本記錄 #$itemId")
+                    AnalysisLog.log(appContext, TAG, "本機模型無結果，改用基本記錄 #$itemId")
                     val result = bareFallbackResult(item.rawText, ocrText, item.sourceLabel)
                     applyResult(app, itemId, ocrText, result, "none")
                     AnalysisLog.log(
-                        context, TAG,
+                        appContext, TAG,
                         "分析完成 #$itemId（${result.title}，分類：${result.category}，分析器：none）"
                     )
                     if (notify) {
-                        showCompletionNotification(context, app, itemId, result.category)
+                        showCompletionNotification(appContext, app, itemId, result.category)
                     }
                 }
             }
@@ -290,21 +294,21 @@ object CaptureCoordinator {
         } catch (e: Exception) {
             // 分析出錯就只留基本記錄，唔好卡住 analyzing
             AnalysisLog.log(
-                context, TAG,
+                appContext, TAG,
                 "分析出錯 #$itemId：${e.message ?: e.javaClass.simpleName}，改用基本記錄"
             )
             try {
                 val result = bareFallbackResult(item.rawText, ocrText, item.sourceLabel)
                 applyResult(app, itemId, ocrText, result, "none")
                 AnalysisLog.log(
-                    context, TAG,
+                    appContext, TAG,
                     "分析完成 #$itemId（${result.title}，分類：${result.category}，分析器：none）"
                 )
                 if (notify) {
-                    showCompletionNotification(context, app, itemId, result.category)
+                    showCompletionNotification(appContext, app, itemId, result.category)
                 }
             } catch (_: Exception) {
-                LiveUpdateManager.finish(context, itemId)
+                LiveUpdateManager.finish(appContext, itemId)
             }
         } finally {
             if (bmp?.isRecycled == false) bmp.recycle()
@@ -316,12 +320,12 @@ object CaptureCoordinator {
                     try {
                         MediaPipeAnalyzer.unloadEngine()
                     } catch (t: Throwable) {
-                        AnalysisLog.log(context, TAG, "釋放本機引擎失敗：${t.message ?: t.javaClass.simpleName}")
+                        AnalysisLog.log(appContext, TAG, "釋放本機引擎失敗：${t.message ?: t.javaClass.simpleName}")
                     }
                 }
                 try {
                     if (app.repository.getById(itemId)?.status != "done") {
-                        LiveUpdateManager.finish(context, itemId)
+                        LiveUpdateManager.finish(appContext, itemId)
                     }
                 } catch (_: Exception) { /* 收通知失敗唔影響分析流程 */ }
             }
@@ -330,13 +334,14 @@ object CaptureCoordinator {
 
     /** 清理：超過 24 小時未撳分析嘅 pending 刪走；唔喺本進程運行中嘅 analyzing 即時恢復。 */
     suspend fun cleanupStale(context: Context) {
+        val appContext = context.applicationContext
+        val app = appContext as PigeonApp
         try {
-            val app = context.applicationContext as PigeonApp
             val now = System.currentTimeMillis()
             app.repository.stalePending(now - 24 * 3600 * 1000L).forEach { item ->
                 item.screenshotPath?.let { File(it).delete() }
                 app.repository.delete(item)
-                LiveUpdateManager.finish(context, item.id)
+                LiveUpdateManager.finish(appContext, item.id)
             }
             app.repository.analyzing()
                 .filterNot { isAnalysisActive(it.id) }
@@ -346,15 +351,15 @@ object CaptureCoordinator {
                         (item.summary.isNotBlank() || item.category != "待分類")
                     if (hasExistingAnalysis) {
                         app.repository.updateStatus(item.id, "done")
-                        LiveUpdateManager.finish(context, item.id)
-                        AnalysisLog.log(context, TAG, "恢復中斷分析 #${item.id}：保留原有內容並還原 done")
+                        LiveUpdateManager.finish(appContext, item.id)
+                        AnalysisLog.log(appContext, TAG, "恢復中斷分析 #${item.id}：保留原有內容並還原 done")
                     } else {
                         val shotFile = item.screenshotPath?.let { File(it) }
                         if (shotFile != null && shotFile.isFile) {
                             app.repository.updateStatus(item.id, "pending")
                             try {
-                                AnalysisService.start(context, item.id)
-                                AnalysisLog.log(context, TAG, "恢復中斷分析 #${item.id}：重新排入分析服務")
+                                AnalysisService.start(appContext, item.id)
+                                AnalysisLog.log(appContext, TAG, "恢復中斷分析 #${item.id}：重新排入分析服務")
                             } catch (e: Exception) {
                                 val result = bareFallbackResult(item.rawText, item.ocrText, item.sourceLabel)
                                 app.repository.updateAnalysisResult(
@@ -370,9 +375,9 @@ object CaptureCoordinator {
                                     analyzer = "none",
                                     status = "done"
                                 )
-                                LiveUpdateManager.finish(context, item.id)
+                                LiveUpdateManager.finish(appContext, item.id)
                                 AnalysisLog.log(
-                                    context, TAG,
+                                    appContext, TAG,
                                     "恢復中斷分析 #${item.id}：服務啟動失敗（${e.message ?: e.javaClass.simpleName}），已補基本記錄"
                                 )
                             }
@@ -392,8 +397,8 @@ object CaptureCoordinator {
                             )
                             // 只有原子補完成功先收通知；正常分析已完成的項目唔再覆寫。
                             if (updated == 1) {
-                                LiveUpdateManager.finish(context, item.id)
-                                AnalysisLog.log(context, TAG, "恢復中斷分析 #${item.id}：截圖已遺失，已補基本記錄")
+                                LiveUpdateManager.finish(appContext, item.id)
+                                AnalysisLog.log(appContext, TAG, "恢復中斷分析 #${item.id}：截圖已遺失，已補基本記錄")
                             }
                         }
                     }
@@ -402,23 +407,24 @@ object CaptureCoordinator {
             throw e
         } catch (e: Exception) {
             // 清理失敗（DB／分析器）唔可以經 lifecycleScope 無 handler 嘅 launch 拋出去 crash
-            AnalysisLog.log(context, TAG, "cleanupStale 失敗：${e.message ?: e.javaClass.simpleName}")
+            AnalysisLog.log(appContext, TAG, "cleanupStale 失敗：${e.message ?: e.javaClass.simpleName}")
         }
         if (!orphanCleanupDone) {
             orphanCleanupDone = true
-            cleanupOrphanFiles(context)
+            cleanupOrphanFiles(appContext)
         }
     }
 
     /** 清理孤兒截圖檔同過期分享暫存檔（每個進程只跑一次，失敗唔拋出）。 */
     suspend fun cleanupOrphanFiles(context: Context) {
+        val appContext = context.applicationContext
+        val app = appContext as PigeonApp
         try {
-            val app = context.applicationContext as PigeonApp
             val now = System.currentTimeMillis()
             var deletedShots = 0
             var deletedCache = 0
 
-            val shotsDir = File(context.filesDir, "screenshots")
+            val shotsDir = File(appContext.filesDir, "screenshots")
             if (shotsDir.isDirectory) {
                 val knownPaths = app.repository.allScreenshotPaths().toHashSet()
                 val shotCutoff = now - 5 * 60 * 1000L
@@ -435,7 +441,7 @@ object CaptureCoordinator {
                 }
             }
 
-            val cacheDir = context.cacheDir
+            val cacheDir = appContext.cacheDir
             if (cacheDir.isDirectory) {
                 val cacheCutoff = now - 3600 * 1000L
                 cacheDir.listFiles()?.forEach { file ->
@@ -453,14 +459,14 @@ object CaptureCoordinator {
 
             if (deletedShots > 0 || deletedCache > 0) {
                 AnalysisLog.log(
-                    context, TAG,
+                    appContext, TAG,
                     "清理孤兒檔完成：截圖 $deletedShots 個、暫存 $deletedCache 個"
                 )
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            AnalysisLog.log(context, TAG, "cleanupOrphanFiles 失敗：${e.message ?: e.javaClass.simpleName}")
+            AnalysisLog.log(appContext, TAG, "cleanupOrphanFiles 失敗：${e.message ?: e.javaClass.simpleName}")
         }
     }
 
@@ -471,6 +477,7 @@ object CaptureCoordinator {
 
     /** 回傳 true = 已出取餐／取件碼卡。 */
     internal suspend fun maybeShowPickupCode(context: Context, app: PigeonApp, itemId: Long): Boolean {
+        val appContext = context.applicationContext
         return try {
             val item = app.repository.getById(itemId) ?: return false
             val codes = try {
@@ -500,7 +507,7 @@ object CaptureCoordinator {
                 mealLabel || counterHint || text.contains("取餐") -> "取餐號"
                 else -> "取件碼"
             }
-            LiveUpdateManager.showPickupCode(context, itemId, candidate, kind, item.sourceLabel)
+            LiveUpdateManager.showPickupCode(appContext, itemId, candidate, kind, item.sourceLabel)
             true
         } catch (e: Exception) { false /* 出通知失敗唔影響分析流程 */ }
     }
@@ -551,7 +558,8 @@ object CaptureCoordinator {
     }
 
     fun saveText(context: Context, text: String, sourceLabel: String) {
-        val app = context.applicationContext as PigeonApp
+        val appContext = context.applicationContext
+        val app = appContext as PigeonApp
         scope.launch {
             try {
                 val result = bareFallbackResult(text, "", sourceLabel)
@@ -569,11 +577,11 @@ object CaptureCoordinator {
                     )
                 )
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "已存入鴿子記憶倉", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(appContext, "已存入鴿子記憶倉", Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
                 // 分析／入庫失敗都唔可以俾佢傳到 uncaught-exception handler 度 crash
-                AnalysisLog.log(context, TAG, "saveText 失敗：${e.message ?: e.javaClass.simpleName}")
+                AnalysisLog.log(appContext, TAG, "saveText 失敗：${e.message ?: e.javaClass.simpleName}")
             }
         }
     }

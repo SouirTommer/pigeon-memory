@@ -68,6 +68,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
 import com.tommer.pigeonmemory.capture.ForegroundAppResolver
 import com.tommer.pigeonmemory.capture.QuickCaptureTileService
+import com.tommer.pigeonmemory.capture.ScreenshotJobService
 import com.tommer.pigeonmemory.util.Prefs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -227,7 +228,15 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                     }
                     Spacer(Modifier.width(8.dp))
                     Button(onClick = {
-                        if (step == STEP_DONE) onFinish() else step += 1
+                        if (step == STEP_DONE) {
+                            if (hasPhotoPermission(context)) {
+                                Prefs(context).screenshotWatch = true
+                                ScreenshotJobService.schedule(context)
+                            }
+                            onFinish()
+                        } else {
+                            step += 1
+                        }
                     }) {
                         Text(if (step == STEP_DONE) "開始使用" else "下一步")
                     }

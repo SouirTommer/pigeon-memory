@@ -3,11 +3,15 @@
 package com.tommer.pigeonmemory.ui
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
+import androidx.core.app.ActivityCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -113,8 +117,19 @@ private fun isPermissionGranted(context: Context, permission: String): Boolean =
         android.content.pm.PackageManager.PERMISSION_GRANTED
 
 private fun isNotificationPermissionGranted(context: Context): Boolean =
-    android.os.Build.VERSION.SDK_INT < 33 ||
+    Build.VERSION.SDK_INT < 33 ||
         isPermissionGranted(context, Manifest.permission.POST_NOTIFICATIONS)
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+private fun hasPartialPhotoPermission(context: Context): Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+        !hasPhotoPermission(context) &&
+        isPermissionGranted(context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -160,19 +175,57 @@ fun SettingsScreen(
         label = "guideRotation"
     )
 
+    val activity = remember(context) { context.findActivity() }
     var photoGranted by remember {
         mutableStateOf(hasPhotoPermission(context))
+    }
+    var partialPhotoGranted by remember {
+        mutableStateOf(hasPartialPhotoPermission(context))
     }
     var notifGranted by remember {
         mutableStateOf(isNotificationPermissionGranted(context))
     }
+    var photoHadRationale by remember { mutableStateOf(false) }
+    var photoRequested by remember { mutableStateOf(false) }
+    var notifHadRationale by remember { mutableStateOf(false) }
+    var notifRequested by remember { mutableStateOf(false) }
+    val openAppSettings: () -> Unit = {
+        safeStartActivity(
+            context,
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:${context.packageName}")
+            )
+        )
+    }
 
     val notifLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { granted -> notifGranted = granted }
+    ) { granted ->
+        notifRequested = true
+        notifGranted = granted || isNotificationPermissionGranted(context)
+        if (!notifGranted && !notifHadRationale && activity != null &&
+            !ActivityCompat.shouldShowRequestPermissionRationale(
+                activity, Manifest.permission.POST_NOTIFICATIONS
+            )
+        ) {
+            openAppSettings()
+        }
+    }
     val photoLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { granted -> photoGranted = granted }
+    ) { _ ->
+        photoRequested = true
+        photoGranted = hasPhotoPermission(context)
+        partialPhotoGranted = hasPartialPhotoPermission(context)
+        if (!photoGranted && !partialPhotoGranted && !photoHadRationale && activity != null &&
+            !ActivityCompat.shouldShowRequestPermissionRationale(
+                activity, photoPermissionName()
+            )
+        ) {
+            openAppSettings()
+        }
+    }
 
     // 使用情況存取權狀態：每次返到前景（ON_RESUME）重新檢查
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -182,6 +235,7 @@ fun SettingsScreen(
             if (event == Lifecycle.Event.ON_RESUME) {
                 usageAccess = ForegroundAppResolver.hasUsageAccess(context)
                 photoGranted = hasPhotoPermission(context)
+                partialPhotoGranted = hasPartialPhotoPermission(context)
                 notifGranted = isNotificationPermissionGranted(context)
             }
         }
@@ -321,7 +375,26 @@ fun SettingsScreen(
                             val v = !watch
                             watch = v
                             prefs.screenshotWatch = v
-                            if (v) ScreenshotJobService.schedule(context) else ScreenshotJobService.cancel(context)
+                            if (v) {
+                                ScreenshotJobService.schedule(context)
+                                val hasPhoto = hasPhotoPermission(context)
+                                val hasNotif = isNotificationPermissionGranted(context)
+                                val missing = buildList {
+                                    if (!hasPhoto) {
+                                        add(if (hasPartialPhotoPermission(context)) "讀取全部相片" else "讀取相片")
+                                    }
+                                    if (!hasNotif) add("通知")
+                                }
+                                if (missing.isNotEmpty()) {
+                                    Toast.makeText(
+                                        context,
+                                        "已開啟，但尚未授予${missing.joinToString("與")}權限，監聽暫不會生效",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            } else {
+                                ScreenshotJobService.cancel(context)
+                            }
                         }.semantics(mergeDescendants = true) { }
                     )
                     ListItem(
@@ -436,16 +509,19 @@ fun SettingsScreen(
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     val mpState by MediaPipeAnalyzer.downloadState.collectAsStateWithLifecycle()
                     var mpReady by remember { mutableStateOf(MediaPipeAnalyzer.isReady(context)) }
+                    var modelSizeMb by remember { mutableStateOf(MediaPipeAnalyzer.modelSizeMb(context)) }
+                    var deletingModel by remember { mutableStateOf(false) }
                     val scope = rememberCoroutineScope()
                     LaunchedEffect(mpState) {
                         mpReady = MediaPipeAnalyzer.isReady(context)
+                        modelSizeMb = MediaPipeAnalyzer.modelSizeMb(context)
                     }
                     val mpStatus = when (val st = mpState) {
                         is MediaPipeAnalyzer.DownloadState.Downloading ->
                             "下載中 ${st.percent}%（${st.downloadedMb}/${st.totalMb} MB）"
                         is MediaPipeAnalyzer.DownloadState.Error -> "下載失敗：${st.message}"
                         else -> if (mpReady) "已就緒（Gemma 4 E2B，可直接讀取截圖）"
-                                else if (MediaPipeAnalyzer.modelSizeMb(context) > 0) "模型檔案不完整（${MediaPipeAnalyzer.modelSizeMb(context)} MB），請刪除後重新下載"
+                                else if (modelSizeMb > 0) "模型檔案不完整（${modelSizeMb} MB），請刪除後重新下載"
                                 else "未下載（約 2.6GB，下載後背景分析無需等待開啟 App）"
                     }
                     ListItem(
@@ -465,10 +541,26 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.End
                     ) {
                         if (mpReady) {
-                            OutlinedButton(onClick = {
-                                MediaPipeAnalyzer.deleteModel(context)
-                                mpReady = false
-                            }) { Text("刪除模型") }
+                            OutlinedButton(
+                                onClick = {
+                                    deletingModel = true
+                                    val appContext = context.applicationContext
+                                    scope.launch(Dispatchers.IO) {
+                                        try {
+                                            MediaPipeAnalyzer.deleteModel(appContext)
+                                        } finally {
+                                            val ready = MediaPipeAnalyzer.isReady(appContext)
+                                            val sizeMb = MediaPipeAnalyzer.modelSizeMb(appContext)
+                                            withContext(Dispatchers.Main) {
+                                                mpReady = ready
+                                                modelSizeMb = sizeMb
+                                                deletingModel = false
+                                            }
+                                        }
+                                    }
+                                },
+                                enabled = !deletingModel
+                            ) { Text(if (deletingModel) "刪除中…" else "刪除模型") }
                         } else {
                             FilledTonalButton(
                                 onClick = { scope.launch { MediaPipeAnalyzer.download(context) } },
@@ -623,18 +715,20 @@ fun SettingsScreen(
                     SettingsRow(
                         icon = Icons.Filled.PhotoLibrary,
                         title = "允許讀取相片",
-                        supporting = if (photoGranted) "已授權" else "未授權（監聽新截圖所需）",
+                        supporting = when {
+                            photoGranted -> "已授權"
+                            partialPhotoGranted -> "僅部分授權（請改選「一律全部允許」才能監聽新截圖）"
+                            else -> "未授權（監聽新截圖所需）"
+                        },
                         onClick = {
-                            if (photoGranted) {
-                                safeStartActivity(
-                                    context,
-                                    Intent(
-                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                        Uri.parse("package:${context.packageName}")
-                                    )
-                                )
+                            val perm = photoPermissionName()
+                            val showRationale = activity != null &&
+                                ActivityCompat.shouldShowRequestPermissionRationale(activity, perm)
+                            if (photoGranted || partialPhotoGranted || (photoRequested && !showRationale)) {
+                                openAppSettings()
                             } else {
-                                photoLauncher.launch(photoPermissionName())
+                                photoHadRationale = showRationale
+                                photoLauncher.launch(perm)
                             }
                         }
                     )
@@ -643,15 +737,14 @@ fun SettingsScreen(
                         title = "允許通知",
                         supporting = if (notifGranted) "已授權" else "未授權（監聽服務所需）",
                         onClick = {
-                            if (notifGranted) {
-                                context.startActivity(
-                                    Intent(
-                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                        Uri.parse("package:${context.packageName}")
-                                    )
-                                )
+                            val perm = Manifest.permission.POST_NOTIFICATIONS
+                            val showRationale = activity != null &&
+                                ActivityCompat.shouldShowRequestPermissionRationale(activity, perm)
+                            if (notifGranted || (notifRequested && !showRationale)) {
+                                openAppSettings()
                             } else {
-                                notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                notifHadRationale = showRationale
+                                notifLauncher.launch(perm)
                             }
                         }
                     )
