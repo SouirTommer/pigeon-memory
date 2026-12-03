@@ -509,12 +509,12 @@ private fun ModelDownloadStep(
                 Text("啟用雲端 AI（稍後設定 Key）")
             }
             Text(
-                "此選項只會啟用雲端 AI，不代表設定已完成。截圖會上傳至 OpenCode Go 分析；請在「設定 → 分析」填入 API Key 後才能使用。",
+                "此選項只會啟用雲端 AI，不代表設定已完成。截圖會上傳至你選擇的雲端供應商分析；請在「設定 → 分析」選擇供應商並填入 API Key 後才能使用。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                "可以先按「稍後再說」，之後在設定頁下載。未下載模型時只會提供基本整理。",
+                "可以先按「稍後再說」，之後在設定頁下載。未下載模型且未設定雲端 AI 時，只會先存入標題，之後可重新分析。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

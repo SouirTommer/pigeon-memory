@@ -33,14 +33,15 @@ Screenshots are easy to take—and easy to forget. **Pigeon Memory** is a person
 - 🧠 **Structured memories** — generates a title, summary bullets, tags, follow-ups, and a dynamic two-level category（大分類／細分類）.
 - 🔎 **Useful facts, conservatively extracted** — finds dates, places, people, phone numbers, and codes without inventing missing details.
 - 📴 **Fully offline option** — Gemma 4 E2B runs locally through LiteRT-LM, including during background analysis.
-- ☁️ **Optional Cloud AI** — disabled by default and enabled only with your own API key.
-- 🀄 **Chinese OCR** — bundled ML Kit Chinese text recognition powers search indexing and anchors proper nouns and numbers for AI analysis.
+- ☁️ **Optional Cloud AI (BYOK)** — disabled by default; choose OpenCode Go, Gemini, OpenAI, or OpenRouter, each with your own API key and model.
+- 🀄 **Chinese OCR** — ML Kit Chinese text recognition (Play services) powers search indexing and anchors proper nouns and numbers for AI analysis.
 
 ### Organization
 
 - 🏷️ **Dynamic categories** — existing categories and subcategories are reused before new ones are created.
 - 🔍 **Fast discovery** — search titles, summaries, OCR text, tags, sources, and categories; refine results with category chips, filters, and favorites.
-- ☑️ **Efficient management** — long-press to multi-select memories, with overlay selection badges and favorite/delete actions.
+- ☑️ **Efficient management** — long-press to multi-select memories, with overlay selection badges and favorite/archive/delete actions.
+- 🗄️ **Archive** — archive memories to hide them from home while keeping them searchable, with a dedicated archive view and undo.
 - 🖼️ **Rich detail view** — pinch-zoom screenshots, copy codes, open places in Google Maps, add validated events with 加入行事曆, write notes, and share.
 - 🔔 **Useful Live Updates** — follow captures from pending to analyzed, and keep pickup codes available until 已取餐.
 
@@ -93,7 +94,7 @@ Screenshots are easy to take—and easy to forget. **Pigeon Memory** is a person
 4. **Keep background work reliable** by setting battery usage to unrestricted. Optionally grant usage access to label memories with their source app.
 5. **Choose an analysis setup in Settings:**
    - Download the approximately **2.6 GB local model** for offline analysis; or
-   - Enter your own OpenAI-compatible API key and explicitly enable Cloud AI.
+   - Choose a cloud provider (OpenCode Go, Gemini, OpenAI, or OpenRouter), enter your own API key, and explicitly enable Cloud AI.
    
    Neither is required to save captures—the bare fallback can create a basic memory for later re-analysis.
 
@@ -109,7 +110,7 @@ Screenshots are easy to take—and easy to forget. **Pigeon Memory** is a person
 - A Quick Settings tile
 - Launcher shortcuts for 快速擷取 and 開啟記憶倉
 
-A pending Live Update offers **分析** and **取消**. It does not auto-dismiss, although pending captures older than 24 hours are cleaned up. Optional auto-analyze can start analysis without manual confirmation.
+A pending Live Update offers **分析** and **取消** (promoted ongoing, without a progress bar). It does not auto-dismiss, although pending captures older than 24 hours are cleaned up. Optional auto-analyze can start analysis without manual confirmation.
 
 ### Analysis engines
 
@@ -117,7 +118,7 @@ Analysis runs in this order: **Cloud AI → local model → bare fallback**.
 
 | Engine | Availability | Behavior |
 |---|---|---|
-| **Cloud AI** | Optional; off by default | Sends the full screenshot and OCR text to an OpenAI-compatible endpoint—OpenCode Go with Kimi K3.1 Pro. The image is primary, while OCR anchors nouns and numbers. Your API key is stored only on-device. |
+| **Cloud AI** | Optional; off by default | Sends the full screenshot and OCR text to the cloud provider you selected (OpenCode Go, Gemini, OpenAI, or OpenRouter), each with its own API key and model. The image is primary, while OCR anchors nouns and numbers. Your API keys are stored only on-device. |
 | **Local Gemma 4 E2B** | After the on-demand model download in Settings | Reads the image directly through LiteRT-LM and runs fully offline, including in the background. CPU is the default; GPU is opt-in. |
 | **Bare fallback** | When structured AI analysis is unavailable | Uses the first OCR line as the title, assigns 待分類, and leaves the summary empty. Re-analysis can complete the memory later. |
 
@@ -144,7 +145,7 @@ The capture lifecycle is:
 
 Analyzing uses indeterminate progress—no fabricated percentage. The saved state appears as an ongoing capsule with **查看** and **關閉**.
 
-Pickup-code memories also receive a persistent card showing the code and a single **已取餐** action. Optional auto-delete removes the memory after pickup. Re-analysis started from the detail page is silent and posts no notifications.
+Pickup-code memories also receive a persistent card showing the code and a single **已取餐** action. Optional auto-delete removes the memory after pickup. Re-analysis started from the detail page runs in a background service with an analyzing notification; if it fails, the previous content is kept.
 
 ## 🎨 Customization
 
@@ -156,7 +157,7 @@ Theme settings include:
 - 🌈 **Material You toggle** — use system-derived dynamic colors.
 - 🌗 **Theme modes** — 跟隨系統／淺色／深色.
 
-The home screen also provides configurable filtering, favorites, and manual memory creation through the FAB. Quick Capture delay, automatic analysis, gallery-original handling, and local-model acceleration can be adjusted in Settings.
+The home screen also provides configurable filtering, favorites, and adding images from the gallery through the FAB. Quick Capture delay, automatic analysis, gallery-original handling, and local-model acceleration can be adjusted in Settings.
 
 ## 🔒 Privacy & Safety
 
@@ -177,9 +178,9 @@ Analysis and storage stay on-device by default. If you explicitly enable Cloud A
 |---|---|
 | **Language** | Kotlin |
 | **UI** | Jetpack Compose, Material 3 1.5.0, Material 3 Expressive, dynamic color |
-| **Storage** | Room 2.8.5, database v4 |
+| **Storage** | Room 2.8.5, database v7 |
 | **AI** | Gemma 4 E2B via LiteRT-LM 0.17.1; optional OpenAI-compatible Cloud AI |
-| **OCR** | ML Kit Chinese text recognition, bundled |
+| **OCR** | ML Kit Chinese text recognition (Play services) |
 | **Build** | AGP 9.1.0, `compileSdk 37`, `minSdk 30`, `targetSdk 35` |
 
 ## 🏗️ Building from Source
