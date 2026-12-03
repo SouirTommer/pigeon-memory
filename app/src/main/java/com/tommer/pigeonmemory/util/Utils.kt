@@ -44,23 +44,60 @@ fun decodeBitmapDownsampled(
     maxDim: Int = 2048,
     applyExif: Boolean = false
 ): Bitmap? {
+    val size = runCatching {
+        context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1L
+    }.getOrDefault(-1L)
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     val decoded = try {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(uri)?.use {
-            BitmapFactory.decodeStream(it, null, bounds)
-        } ?: return null
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val boundsStream = context.contentResolver.openInputStream(uri)
+        if (boundsStream == null) {
+            AnalysisLog.log(context, "Decode", "解碼失敗：無法開啟串流，uri=$uri，size=$size")
+            return null
+        }
+        boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            AnalysisLog.log(
+                context,
+                "Decode",
+                "解碼失敗：bounds 無效，uri=$uri，size=$size，bounds=${bounds.outWidth}x${bounds.outHeight}，mime=${bounds.outMimeType}"
+            )
+            return null
+        }
         var sample = 1
         while (bounds.outWidth / (sample * 2) >= maxDim || bounds.outHeight / (sample * 2) >= maxDim) {
             sample *= 2
         }
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-        context.contentResolver.openInputStream(uri)?.use {
-            BitmapFactory.decodeStream(it, null, opts)
+        val decodeStream = context.contentResolver.openInputStream(uri)
+        if (decodeStream == null) {
+            AnalysisLog.log(context, "Decode", "解碼失敗：無法開啟串流，uri=$uri，size=$size")
+            return null
         }
-    } catch (_: OutOfMemoryError) {
+        val result = decodeStream.use { BitmapFactory.decodeStream(it, null, opts) }
+        if (result == null) {
+            AnalysisLog.log(
+                context,
+                "Decode",
+                "解碼失敗：decodeStream 回傳 null，uri=$uri，size=$size，bounds=${bounds.outWidth}x${bounds.outHeight}，mime=${bounds.outMimeType}，sample=$sample"
+            )
+            return null
+        }
+        result
+    } catch (e: OutOfMemoryError) {
+        AnalysisLog.log(
+            context,
+            "Decode",
+            "解碼失敗：${e.javaClass.name}：${e.message}，uri=$uri，size=$size，bounds=${bounds.outWidth}x${bounds.outHeight}，mime=${bounds.outMimeType}"
+        )
         return null
-    } ?: return null
+    } catch (e: Exception) {
+        AnalysisLog.log(
+            context,
+            "Decode",
+            "解碼失敗：${e.javaClass.name}：${e.message}，uri=$uri，size=$size，bounds=${bounds.outWidth}x${bounds.outHeight}，mime=${bounds.outMimeType}"
+        )
+        return null
+    }
 
     return if (applyExif) applyExifOrientation(context, uri, decoded) else decoded
 }
@@ -127,6 +164,11 @@ class Prefs(context: Context) {
     var failedScreenshotAttempts: Int
         get() = sp.getInt("failed_screenshot_attempts", 0)
         set(v) = sp.edit().putInt("failed_screenshot_attempts", v).apply()
+
+    /** 上次截圖解碼失敗計次時間（毫秒），重試冷卻用。 */
+    var lastFailedAtMs: Long
+        get() = sp.getLong("last_failed_at_ms", 0L)
+        set(v) = sp.edit().putLong("last_failed_at_ms", v).apply()
 
     /** 快速擷取前嘅延遲（毫秒）。 */
     var captureDelayMs: Int

@@ -64,7 +64,8 @@ class ScreenshotWatcher(private val context: Context) {
                 val projection = arrayOf(
                     MediaStore.Images.Media._ID,
                     MediaStore.Images.Media.RELATIVE_PATH,
-                    MediaStore.Images.Media.DATE_ADDED
+                    MediaStore.Images.Media.DATE_ADDED,
+                    MediaStore.Images.Media.SIZE
                 )
                 val cutoffSec = System.currentTimeMillis() / 1000 - 600L
                 context.contentResolver.query(
@@ -79,6 +80,7 @@ class ScreenshotWatcher(private val context: Context) {
                         val id = c.getLong(0)
                         val path = c.getString(1) ?: ""
                         val dateAddedSec = c.getLong(2)
+                        val sizeBytes = c.getLong(3)
                         if (!path.contains("Screenshots", ignoreCase = true)) {
                             // 唔係截圖：屬確定略過，可以推前水位。
                             prefs.lastScreenshotId = id
@@ -91,26 +93,41 @@ class ScreenshotWatcher(private val context: Context) {
                         )
                         val bitmap = try {
                             com.tommer.pigeonmemory.util.decodeBitmapDownsampled(context, uri, 2048)
-                        } catch (_: Exception) {
+                        } catch (e: Exception) {
+                            AnalysisLog.log(
+                                context,
+                                "ScreenshotWatch",
+                                "截圖解碼例外 #$id：${e.javaClass.name}：${e.message}，size=$sizeBytes"
+                            )
                             null
                         }
                         if (bitmap == null) {
-                            val attempts = if (prefs.failedScreenshotId == id) {
-                                prefs.failedScreenshotAttempts + 1
-                            } else {
-                                1
+                            val nowMs = System.currentTimeMillis()
+                            if (sizeBytes <= 0L && (nowMs / 1000L - dateAddedSec) <= 30L) {
+                                AnalysisLog.log(context, "ScreenshotWatch", "截圖檔案未就緒（size=0），稍後重試 #$id")
+                                return
                             }
+                            val isNewId = prefs.failedScreenshotId != id
+                            if (isNewId) {
+                                prefs.lastFailedAtMs = 0L
+                            } else if (nowMs - prefs.lastFailedAtMs < 5_000L) {
+                                AnalysisLog.log(context, "ScreenshotWatch", "截圖解碼失敗，冷卻中不計次 #$id")
+                                return
+                            }
+                            val attempts = if (isNewId) 1 else prefs.failedScreenshotAttempts + 1
                             prefs.failedScreenshotId = id
                             prefs.failedScreenshotAttempts = attempts
-                            if (attempts >= 3) {
-                                // 永久壞檔唔可以永遠卡住之後嘅截圖。
+                            prefs.lastFailedAtMs = nowMs
+                            if (attempts >= 5) {
+                                // 永久壞檔不可永遠卡住後續截圖。
                                 prefs.lastScreenshotId = id
                                 prefs.failedScreenshotId = 0L
                                 prefs.failedScreenshotAttempts = 0
-                                AnalysisLog.log(context, "ScreenshotWatch", "截圖解碼失敗 3 次，放棄 #$id")
+                                prefs.lastFailedAtMs = 0L
+                                AnalysisLog.log(context, "ScreenshotWatch", "截圖解碼失敗 5 次，放棄 #$id")
                                 continue
                             }
-                            AnalysisLog.log(context, "ScreenshotWatch", "截圖解碼失敗，稍後重試 #$id（$attempts/3）")
+                            AnalysisLog.log(context, "ScreenshotWatch", "截圖解碼失敗，稍後重試 #$id（$attempts/5）")
                             return
                         }
 
@@ -121,6 +138,7 @@ class ScreenshotWatcher(private val context: Context) {
                         if (prefs.failedScreenshotId == id) {
                             prefs.failedScreenshotId = 0L
                             prefs.failedScreenshotAttempts = 0
+                            prefs.lastFailedAtMs = 0L
                         }
                         AnalysisLog.log(context, "ScreenshotWatch", "新截圖入倉 #$id")
                     }
