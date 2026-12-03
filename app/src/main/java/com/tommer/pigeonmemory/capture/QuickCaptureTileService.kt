@@ -29,7 +29,8 @@ class QuickCaptureTileService : TileService() {
     override fun onStartListening() {
         super.onStartListening()
         qsTile?.apply {
-            state = Tile.STATE_ACTIVE
+            // 動作型磁貼（點擊即擷取），非開關：保持未選中狀態，避免永遠呈選中色。
+            state = Tile.STATE_INACTIVE
             updateTile()
         }
     }

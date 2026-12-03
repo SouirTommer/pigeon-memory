@@ -104,7 +104,7 @@
         <service
             android:name=".capture.QuickCaptureTileService"
             android:exported="true"
-            android:icon="@drawable/ic_tile_camera"
+            android:icon="@drawable/ic_tile_dove"
             android:label="鴿子擷取"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
