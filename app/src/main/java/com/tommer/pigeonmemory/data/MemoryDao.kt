@@ -20,6 +20,7 @@ interface MemoryDao {
         AND (:query = '' OR title LIKE '%' || :query || '%'
              OR summary LIKE '%' || :query || '%'
              OR rawText LIKE '%' || :query || '%'
+             OR ocrText LIKE '%' || :query || '%'
              OR tagsCsv LIKE '%' || :query || '%'
              OR sourceLabel LIKE '%' || :query || '%'
              OR category LIKE '%' || :query || '%'
@@ -107,9 +108,13 @@ interface MemoryDao {
     @Query("SELECT * FROM memory_items WHERE status = 'pending' AND sourceLabel = :sourceLabel")
     suspend fun getPendingBySourceLabel(sourceLabel: String): List<MemoryItem>
 
-    /** 原子認領：只有仍然 pending 嘅項目可以先進入 analyzing。 */
-    @Query("UPDATE memory_items SET status = 'analyzing' WHERE id = :id AND status = 'pending'")
-    suspend fun claimPending(id: Long): Int
+    /** 原子認領：pending（首次分析）或 done（重新分析）嘅項目可進入 analyzing。 */
+    @Query("UPDATE memory_items SET status = 'analyzing' WHERE id = :id AND status IN ('pending', 'done')")
+    suspend fun claimAnyForAnalysis(id: Long): Int
+
+    /** 原子重設：將仍處於 analyzing 嘅卡住項目退回 pending 以便重新排隊。 */
+    @Query("UPDATE memory_items SET status = 'pending' WHERE id = :id AND status = 'analyzing'")
+    suspend fun resetToPendingIfAnalyzing(id: Long): Int
 
     @Query("SELECT * FROM memory_items WHERE status = 'pending' AND createdAt < :cutoff")
     suspend fun getStalePending(cutoff: Long): List<MemoryItem>

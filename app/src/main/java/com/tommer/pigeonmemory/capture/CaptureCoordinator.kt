@@ -59,7 +59,7 @@ object CaptureCoordinator {
         }
     }
 
-    private fun isAnalysisActive(id: Long): Boolean = (analysisRefCounts[id]?.get() ?: 0) > 0
+    fun isAnalysisActive(id: Long): Boolean = (analysisRefCounts[id]?.get() ?: 0) > 0
 
     fun captureNow(
         context: Context,
@@ -192,7 +192,24 @@ object CaptureCoordinator {
         scope.launch { analyzePending(appContext, itemId, notify) }
     }
 
-    /** 用戶撳咗「分析」：OCR（需要時）-> 本機 AI -> 唔得就只留基本記錄。 */
+    /** 排入前景分析服務（用於手動重新分析及分享文字分析）；服務啟動受阻時退回進程內協程分析。 */
+    fun enqueueReanalysis(context: Context, itemId: Long, notify: Boolean = true) {
+        val appContext = context.applicationContext
+        try {
+            AnalysisService.start(appContext, itemId, notify)
+        } catch (e: Exception) {
+            AnalysisLog.log(
+                appContext, TAG,
+                "分析服務啟動失敗 #$itemId：${e.message ?: e.javaClass.simpleName}，改用背景協程分析"
+            )
+            startAnalyzePending(appContext, itemId, notify)
+        }
+    }
+
+    /**
+     * 執行單筆分析（pending＝首次分析，done＝重新分析）：
+     * OCR（需要時）-> 雲端／本機 AI -> 唔得就只留基本記錄。
+     */
     suspend fun analyzePending(
         context: Context,
         itemId: Long,
@@ -202,23 +219,38 @@ object CaptureCoordinator {
         val appContext = context.applicationContext
         val app = appContext as PigeonApp
         val item = app.repository.getById(itemId) ?: return
-        if (item.status != "pending") return
-        // DB 原子認領，避免通知、服務同手動入口同時分析同一項目。
+        if (item.status == "analyzing") return
+        val wasDone = item.status == "done"
+        // DB 原子認領（pending 首次分析／done 重新分析），避免通知、服務同手動入口同時分析同一項目。
         // 先標記再認領：避免認領成功到標記之間嘅空窗被 cleanupStale 誤判為中斷。
         markAnalysisStarted(itemId)
-        if (app.repository.claimPending(itemId) != 1) {
+        if (app.repository.claimAnyForAnalysis(itemId) != 1) {
             markAnalysisFinished(itemId)
             return
         }
         var ocrText = item.ocrText
         var bmp: Bitmap? = null
+        // 兜底完成：首次分析用基本記錄；重新分析（原本 done）失敗時保留舊內容，唔好蓋走。
+        suspend fun completeBareFallback() {
+            if (wasDone) {
+                app.repository.updateStatus(itemId, "done")
+                AnalysisLog.log(appContext, TAG, "重新分析無結果 #$itemId，保留原有內容")
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(appContext, "重新分析失敗，已保留原內容", Toast.LENGTH_SHORT).show()
+                }
+                if (notify) LiveUpdateManager.finish(appContext, itemId)
+            } else {
+                val result = bareFallbackResult(item.rawText, ocrText, item.sourceLabel)
+                completeAnalysis(appContext, app, itemId, ocrText, result, "none", notify)
+            }
+        }
         try {
             AnalysisLog.log(appContext, TAG, "開始分析 #$itemId（${item.title}，來源：${item.sourceLabel}）")
 
             if (item.screenshotPath != null) {
                 bmp = com.tommer.pigeonmemory.util.decodeBitmapDownsampled(item.screenshotPath, 2048)
             }
-            if (ocrText.isBlank() && item.rawText.length < 40 && bmp != null) {
+            if (ocrText.isBlank() && bmp != null) {
                 if (notify) {
                     LiveUpdateManager.showProgress(appContext, itemId, "辨識文字中", 35, "分析中")
                 }
@@ -262,8 +294,7 @@ object CaptureCoordinator {
                     completeAnalysis(appContext, app, itemId, ocrText, mpResult, "mediapipe", notify)
                 } else {
                     AnalysisLog.log(appContext, TAG, "本機模型無結果，改用基本記錄 #$itemId")
-                    val result = bareFallbackResult(item.rawText, ocrText, item.sourceLabel)
-                    completeAnalysis(appContext, app, itemId, ocrText, result, "none", notify)
+                    completeBareFallback()
                 }
             }
         } catch (e: CancellationException) {
@@ -276,8 +307,7 @@ object CaptureCoordinator {
                 "分析出錯 #$itemId：${e.message ?: e.javaClass.simpleName}，改用基本記錄"
             )
             try {
-                val result = bareFallbackResult(item.rawText, ocrText, item.sourceLabel)
-                completeAnalysis(appContext, app, itemId, ocrText, result, "none", notify)
+                completeBareFallback()
             } catch (_: Exception) {
                 LiveUpdateManager.finish(appContext, itemId)
             }
@@ -314,66 +344,7 @@ object CaptureCoordinator {
                 app.repository.delete(item)
                 LiveUpdateManager.finish(appContext, item.id)
             }
-            app.repository.analyzing()
-                .filterNot { isAnalysisActive(it.id) }
-                .forEach { item ->
-                    // 首次分析未完成前嘅預設 category 係 "其他"，所以要先確認已有分析痕跡先直接還原 done。
-                    val hasExistingAnalysis = (item.title != "待分析" || item.analyzer != "none") &&
-                        (item.summary.isNotBlank() || item.category != "待分類")
-                    if (hasExistingAnalysis) {
-                        app.repository.updateStatus(item.id, "done")
-                        LiveUpdateManager.finish(appContext, item.id)
-                        AnalysisLog.log(appContext, TAG, "恢復中斷分析 #${item.id}：保留原有內容並還原 done")
-                    } else {
-                        val shotFile = item.screenshotPath?.let { File(it) }
-                        if (shotFile != null && shotFile.isFile) {
-                            app.repository.updateStatus(item.id, "pending")
-                            try {
-                                AnalysisService.start(appContext, item.id)
-                                AnalysisLog.log(appContext, TAG, "恢復中斷分析 #${item.id}：重新排入分析服務")
-                            } catch (e: Exception) {
-                                val result = bareFallbackResult(item.rawText, item.ocrText, item.sourceLabel)
-                                app.repository.updateAnalysisResult(
-                                    id = item.id,
-                                    title = result.title,
-                                    summary = result.summary,
-                                    category = result.category,
-                                    subcategory = result.subcategory,
-                                    tagsCsv = result.tags.joinToString(","),
-                                    entitiesJson = JSONObject(result.entities).toString(),
-                                    actionItemsCsv = result.actionItems.joinToString("\n"),
-                                    ocrText = item.ocrText,
-                                    analyzer = "none",
-                                    status = "done"
-                                )
-                                LiveUpdateManager.finish(appContext, item.id)
-                                AnalysisLog.log(
-                                    appContext, TAG,
-                                    "恢復中斷分析 #${item.id}：服務啟動失敗（${e.message ?: e.javaClass.simpleName}），已補基本記錄"
-                                )
-                            }
-                        } else {
-                            val result = bareFallbackResult(item.rawText, item.ocrText, item.sourceLabel)
-                            val updated = app.repository.completeIfStillAnalyzing(
-                                id = item.id,
-                                title = result.title,
-                                summary = result.summary,
-                                category = result.category,
-                                subcategory = result.subcategory,
-                                tagsCsv = result.tags.joinToString(","),
-                                entitiesJson = JSONObject(result.entities).toString(),
-                                actionItemsCsv = result.actionItems.joinToString("\n"),
-                                ocrText = item.ocrText,
-                                analyzer = "none"
-                            )
-                            // 只有原子補完成功先收通知；正常分析已完成的項目唔再覆寫。
-                            if (updated == 1) {
-                                LiveUpdateManager.finish(appContext, item.id)
-                                AnalysisLog.log(appContext, TAG, "恢復中斷分析 #${item.id}：截圖已遺失，已補基本記錄")
-                            }
-                        }
-                    }
-                }
+            recoverStuckAnalyzing(appContext)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -384,6 +355,77 @@ object CaptureCoordinator {
             orphanCleanupDone = true
             cleanupOrphanFiles(appContext)
         }
+    }
+
+    /**
+     * 統一恢復入口：處理卡住嘅 analyzing 項目（cleanupStale 同 AnalysisService 共用，
+     * 避免兩邊各行各路互相打架）。只處理唔喺本進程運行中嘅項目；
+     * 有分析痕跡就保留內容還原 done，截圖仲喺度就重新排隊，截圖冇咗就補基本記錄。
+     */
+    suspend fun recoverStuckAnalyzing(context: Context) {
+        val appContext = context.applicationContext
+        val app = appContext as PigeonApp
+        app.repository.analyzing()
+            .filterNot { isAnalysisActive(it.id) }
+            .forEach { item ->
+                // 首次分析未完成前嘅預設 category 係 "其他"，所以要先確認已有分析痕跡先直接還原 done。
+                val hasExistingAnalysis = (item.title != "待分析" || item.analyzer != "none") &&
+                    (item.summary.isNotBlank() || item.category != "待分類")
+                if (hasExistingAnalysis) {
+                    app.repository.updateStatus(item.id, "done")
+                    LiveUpdateManager.finish(appContext, item.id)
+                    AnalysisLog.log(appContext, TAG, "恢復中斷分析 #${item.id}：保留原有內容並還原 done")
+                } else {
+                    val shotFile = item.screenshotPath?.let { File(it) }
+                    if (shotFile != null && shotFile.isFile) {
+                        // 原子退回 pending：若期間已被其他入口處理（狀態已變），就唔好重複排隊
+                        if (app.repository.resetToPendingIfAnalyzing(item.id) != 1) return@forEach
+                        try {
+                            AnalysisService.start(appContext, item.id)
+                            AnalysisLog.log(appContext, TAG, "恢復中斷分析 #${item.id}：重新排入分析服務")
+                        } catch (e: Exception) {
+                            val result = bareFallbackResult(item.rawText, item.ocrText, item.sourceLabel)
+                            app.repository.updateAnalysisResult(
+                                id = item.id,
+                                title = result.title,
+                                summary = result.summary,
+                                category = result.category,
+                                subcategory = result.subcategory,
+                                tagsCsv = result.tags.joinToString(","),
+                                entitiesJson = JSONObject(result.entities).toString(),
+                                actionItemsCsv = result.actionItems.joinToString("\n"),
+                                ocrText = item.ocrText,
+                                analyzer = "none",
+                                status = "done"
+                            )
+                            LiveUpdateManager.finish(appContext, item.id)
+                            AnalysisLog.log(
+                                appContext, TAG,
+                                "恢復中斷分析 #${item.id}：服務啟動失敗（${e.message ?: e.javaClass.simpleName}），已補基本記錄"
+                            )
+                        }
+                    } else {
+                        val result = bareFallbackResult(item.rawText, item.ocrText, item.sourceLabel)
+                        val updated = app.repository.completeIfStillAnalyzing(
+                            id = item.id,
+                            title = result.title,
+                            summary = result.summary,
+                            category = result.category,
+                            subcategory = result.subcategory,
+                            tagsCsv = result.tags.joinToString(","),
+                            entitiesJson = JSONObject(result.entities).toString(),
+                            actionItemsCsv = result.actionItems.joinToString("\n"),
+                            ocrText = item.ocrText,
+                            analyzer = "none"
+                        )
+                        // 只有原子補完成功先收通知；正常分析已完成的項目唔再覆寫。
+                        if (updated == 1) {
+                            LiveUpdateManager.finish(appContext, item.id)
+                            AnalysisLog.log(appContext, TAG, "恢復中斷分析 #${item.id}：截圖已遺失，已補基本記錄")
+                        }
+                    }
+                }
+            }
     }
 
     /** 清理孤兒截圖檔同過期分享暫存檔（每個進程只跑一次，失敗唔拋出）。 */
@@ -539,22 +581,18 @@ object CaptureCoordinator {
         val app = appContext as PigeonApp
         scope.launch {
             try {
-                val result = bareFallbackResult(text, "", sourceLabel)
-                app.repository.insert(
+                val itemId = app.repository.insert(
                     MemoryItem(
                         sourceLabel = sourceLabel,
                         rawText = text,
-                        title = result.title,
-                        summary = result.summary,
-                        category = result.category,
-                        subcategory = result.subcategory,
-                        tagsCsv = result.tags.joinToString(","),
-                        entitiesJson = JSONObject(result.entities).toString(),
-                        actionItemsCsv = result.actionItems.joinToString("\n")
+                        title = "待分析",
+                        status = "pending",
+                        analyzer = "none"
                     )
                 )
+                enqueueReanalysis(appContext, itemId)
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(appContext, "已存入鴿子記憶倉", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(appContext, "已加入記憶倉，正在分析", Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
                 // 分析／入庫失敗都唔可以俾佢傳到 uncaught-exception handler 度 crash

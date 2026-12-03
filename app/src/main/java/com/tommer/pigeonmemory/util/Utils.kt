@@ -225,6 +225,24 @@ fun codesOf(entitiesJson: String): List<String> {
     }
 }
 
+private val URL_REGEX = Regex("""(?:https?://|www\.)[A-Za-z0-9\-._~:/?#\[\]@!&'()*+,;=%]+""")
+
+/**
+ * 由文字抽取連結：只認 https?:// 或 www. 開頭、ASCII 合法網址字元，
+ * 避開 OCR 將後面中文字／標點黏埋一齊；剔走尾隨標點，www. 補 https://，
+ * 以細楷＋去尾端 / 做 key 去重（最多 10 條）。
+ */
+fun extractUrls(text: String): List<String> {
+    val seen = mutableSetOf<String>()
+    return URL_REGEX.findAll(text)
+        .map { it.value.trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '}') }
+        .map { if (it.startsWith("www.", ignoreCase = true)) "https://$it" else it }
+        .filter { it.length > 8 }
+        .filter { seen.add(it.lowercase().trimEnd('/')) }
+        .take(10)
+        .toList()
+}
+
 /** 開日曆 App 預填新活動（用戶確認先入）。冇結束時間時預設長度 1 小時。 */
 fun buildCalendarInsertIntent(
     title: String,

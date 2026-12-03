@@ -4,10 +4,6 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tommer.pigeonmemory.PigeonApp
-import com.tommer.pigeonmemory.analysis.CloudAnalyzer
-import com.tommer.pigeonmemory.analysis.bareFallbackResult
-import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
-import com.tommer.pigeonmemory.util.decodeBitmapDownsampled
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
@@ -29,7 +25,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 
 private data class MemoryFilter(
     val category: String,
@@ -50,8 +45,6 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
     private val _isLoading = MutableStateFlow(true)
     /** 首次載入中（Flow 未有任何發射）為 true；首頁顯示進度圈而非空狀態。 */
     val isLoading: StateFlow<Boolean> = _isLoading
-
-    private val reanalyzingIds = mutableSetOf<Long>()
 
     /** 由首頁 SnackbarHost 顯示，避免詳情頁返回後訊息隨 host 一併銷毀。 */
     val homeMessage = MutableStateFlow<String?>(null)
@@ -148,76 +141,7 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
             repo.updateCategory(itemId, newCategory, newSubcategory)
         }
 
-    fun reanalyze(item: MemoryItem, silent: Boolean = false) = viewModelScope.launch {
-        if (!reanalyzingIds.add(item.id)) return@launch
-        val context = getApplication<Application>()
-        var bmp: android.graphics.Bitmap? = null
-        var usedLocalEngine = false
-        try {
-            // 先標記分析中，詳情頁即刻有進度顯示，唔好撳完冇反應
-            repo.updateStatus(item.id, "analyzing")
-            CaptureCoordinator.markAnalysisStarted(item.id)
-            bmp = item.screenshotPath?.let { path ->
-                withContext(Dispatchers.IO) { decodeBitmapDownsampled(path, 2048) }
-            }
-            val categoryTree = repo.categoryTree()
-            val cloud = if (CloudAnalyzer.isReady(context)) {
-                if (!silent) {
-                    LiveUpdateManager.showProgress(context, item.id, "雲端 AI 分析中", 0, "分析中")
-                }
-                CloudAnalyzer.analyze(
-                    context, item.rawText, item.ocrText, item.sourceLabel, categoryTree, bmp
-                )
-            } else null
-            // 雲端無結果先用本機模型（LiteRT-LM）；模型未下載／失敗就只留基本記錄
-            val mp = if (cloud == null && MediaPipeAnalyzer.isReady(context)) {
-                usedLocalEngine = true
-                if (!silent) {
-                    LiveUpdateManager.showProgress(context, item.id, "本機 AI 分析中", 0, "分析中")
-                }
-                MediaPipeAnalyzer.analyze(
-                    context, item.rawText, item.ocrText, item.sourceLabel, categoryTree, bmp
-                )
-            } else null
-            val result = cloud ?: mp ?: bareFallbackResult(item.rawText, item.ocrText, item.sourceLabel)
-            repo.updateAnalysisResult(
-                id = item.id,
-                title = result.title,
-                summary = result.summary,
-                category = result.category,
-                subcategory = result.subcategory,
-                tagsCsv = result.tags.joinToString(","),
-                entitiesJson = JSONObject(result.entities).toString(),
-                actionItemsCsv = result.actionItems.joinToString("\n"),
-                ocrText = item.ocrText,
-                status = "done",
-                analyzer = when {
-                    cloud != null -> "cloud"
-                    mp != null -> "mediapipe"
-                    else -> "none"
-                }
-            )
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            homeMessage.value = "重新分析失敗，請稍後再試"
-        } finally {
-            try {
-                // 此 bitmap 由本次呼叫建立，兩個分析器完成後即可釋放。
-                if (bmp?.isRecycled == false) bmp.recycle()
-                if (usedLocalEngine) {
-                    withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
-                        runCatching { MediaPipeAnalyzer.unloadEngine() }
-                    }
-                }
-                withContext(kotlinx.coroutines.NonCancellable) {
-                    repo.updateStatus(item.id, "done")
-                }
-            } finally {
-                CaptureCoordinator.markAnalysisFinished(item.id)
-                reanalyzingIds.remove(item.id)
-                if (!silent) LiveUpdateManager.finish(context, item.id)
-            }
-        }
+    fun reanalyze(item: MemoryItem, silent: Boolean = false) {
+        CaptureCoordinator.enqueueReanalysis(getApplication<Application>(), item.id, notify = !silent)
     }
 }

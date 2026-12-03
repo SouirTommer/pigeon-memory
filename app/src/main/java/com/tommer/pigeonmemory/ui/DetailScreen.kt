@@ -59,6 +59,7 @@ import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -117,6 +118,7 @@ import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.util.Prefs
 import com.tommer.pigeonmemory.util.buildCalendarInsertIntent
 import com.tommer.pigeonmemory.util.buildMapsIntent
+import com.tommer.pigeonmemory.util.extractUrls
 import com.tommer.pigeonmemory.util.parseEventTimeMillis
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -275,12 +277,24 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
         if (startText == null) null
         else "活動時間：" + startText + (endText?.let { " – $it" } ?: "")
     }
-    val otherEntities = remember(parsedJson, eventRangeText, rawEventTimes) {
+    val otherEntities = remember(
+        parsedJson,
+        eventRangeText,
+        rawEventTimes,
+        current?.rawText,
+        current?.ocrText
+    ) {
         val parsed = if (parsedJson == null) emptyList() else parseEntities(parsedJson)
+        val storedUrls = parsed.firstOrNull { it.first == "連結" }?.second.orEmpty()
+        val scannedUrls = extractUrls("${current?.rawText.orEmpty()}\n${current?.ocrText.orEmpty()}")
+        val mergedUrls = (storedUrls + scannedUrls).distinctBy { it.lowercase().trimEnd('/') }
+        val withUrls = parsed.filterNot { it.first == "連結" }.let { base ->
+            if (mergedUrls.isNotEmpty()) base + ("連結" to mergedUrls) else base
+        }
         if (eventRangeText == null && rawEventTimes.isNotEmpty()) {
-            parsed + ("活動時間" to rawEventTimes)
+            withUrls + ("活動時間" to rawEventTimes)
         } else {
-            parsed
+            withUrls
         }
     }
 
@@ -835,6 +849,10 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
             val usedCategories by vm.categories.collectAsStateWithLifecycle()
             val subcategoriesByCategory by vm.subcategoriesByCategory.collectAsStateWithLifecycle()
             var pickedCategory by remember { mutableStateOf(current.category) }
+            var showNewCategoryDialog by remember { mutableStateOf(false) }
+            var newCategoryName by remember { mutableStateOf("") }
+            var showNewSubcategoryDialog by remember { mutableStateOf(false) }
+            var newSubcategoryName by remember { mutableStateOf("") }
             val sheetSubs = subcategoriesByCategory[pickedCategory].orEmpty()
             fun applyCategory(cat: String, sub: String) {
                 val prevCat = current.category
@@ -852,6 +870,74 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                     }
                 }
             }
+            if (showNewCategoryDialog) {
+                AlertDialog(
+                    onDismissRequest = { showNewCategoryDialog = false },
+                    title = { Text("新增分類") },
+                    text = {
+                        OutlinedTextField(
+                            value = newCategoryName,
+                            onValueChange = { newCategoryName = it.take(24) },
+                            label = { Text("分類名稱") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(
+                            enabled = newCategoryName.trim().isNotEmpty(),
+                            onClick = {
+                                val trimmed = newCategoryName.trim().take(24)
+                                if (trimmed.isNotEmpty()) {
+                                    pickedCategory = trimmed
+                                    showNewCategoryDialog = false
+                                }
+                            }
+                        ) {
+                            Text("確定")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showNewCategoryDialog = false }) {
+                            Text("取消")
+                        }
+                    }
+                )
+            }
+            if (showNewSubcategoryDialog) {
+                AlertDialog(
+                    onDismissRequest = { showNewSubcategoryDialog = false },
+                    title = { Text("新增子分類") },
+                    text = {
+                        OutlinedTextField(
+                            value = newSubcategoryName,
+                            onValueChange = { newSubcategoryName = it.take(24) },
+                            label = { Text("子分類名稱") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(
+                            enabled = newSubcategoryName.trim().isNotEmpty(),
+                            onClick = {
+                                val trimmed = newSubcategoryName.trim().take(24)
+                                if (trimmed.isNotEmpty()) {
+                                    showNewSubcategoryDialog = false
+                                    applyCategory(pickedCategory, trimmed)
+                                }
+                            }
+                        ) {
+                            Text("確定")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showNewSubcategoryDialog = false }) {
+                            Text("取消")
+                        }
+                    }
+                )
+            }
             ModalBottomSheet(onDismissRequest = { showCategorySheet = false }) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp),
@@ -859,7 +945,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                 ) {
                     Text("更改分類", style = MaterialTheme.typography.titleMedium)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items((usedCategories + current.category).distinct()) { c ->
+                        items((usedCategories + current.category + pickedCategory).distinct()) { c ->
                             val selected = pickedCategory == c
                             FilterChip(
                                 selected = selected,
@@ -868,6 +954,16 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                                 leadingIcon = if (selected) {
                                     { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
                                 } else null
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    newCategoryName = ""
+                                    showNewCategoryDialog = true
+                                },
+                                label = { Text("＋ 新增分類") }
                             )
                         }
                     }
@@ -897,6 +993,16 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                                 leadingIcon = if (selected) {
                                     { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
                                 } else null
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    newSubcategoryName = ""
+                                    showNewSubcategoryDialog = true
+                                },
+                                label = { Text("＋ 新增子分類") }
                             )
                         }
                     }

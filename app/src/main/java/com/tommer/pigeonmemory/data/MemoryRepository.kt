@@ -61,7 +61,8 @@ class MemoryRepository(private val dao: MemoryDao) {
     suspend fun setPinnedByIds(ids: List<Long>, pinned: Boolean) = dao.setPinnedByIds(ids, pinned)
     suspend fun pendingBySourceLabel(sourceLabel: String): List<MemoryItem> =
         dao.getPendingBySourceLabel(sourceLabel)
-    suspend fun claimPending(id: Long): Int = dao.claimPending(id)
+    suspend fun claimAnyForAnalysis(id: Long): Int = dao.claimAnyForAnalysis(id)
+    suspend fun resetToPendingIfAnalyzing(id: Long): Int = dao.resetToPendingIfAnalyzing(id)
     suspend fun stalePending(cutoff: Long): List<MemoryItem> = dao.getStalePending(cutoff)
     suspend fun analyzing(): List<MemoryItem> = dao.getAnalyzing()
     suspend fun completeIfStillAnalyzing(

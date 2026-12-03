@@ -75,15 +75,15 @@ class AnalyzerTest {
     }
 
     @Test
-    fun nanoParse_eventTimeMidnightIsDropped() {
+    fun nanoParse_eventTimeMidnightIsKept() {
         val r = AnalysisParser.parse(jsonWithEventTime("2030-01-01 00:00"))!!
-        assertFalse(r.entities.containsKey("eventTime"))
+        assertEquals(listOf("2030-01-01 00:00"), r.entities["eventTime"])
     }
 
     @Test
-    fun nanoParse_eventTimeInPastIsDropped() {
+    fun nanoParse_eventTimeInPastIsKept() {
         val r = AnalysisParser.parse(jsonWithEventTime("2020-01-01 10:00"))!!
-        assertFalse(r.entities.containsKey("eventTime"))
+        assertEquals(listOf("2020-01-01 10:00"), r.entities["eventTime"])
     }
 
     @Test

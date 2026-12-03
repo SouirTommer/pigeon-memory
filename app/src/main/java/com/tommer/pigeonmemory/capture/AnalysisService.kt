@@ -7,6 +7,7 @@ import android.os.IBinder
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,7 +25,7 @@ import kotlinx.coroutines.launch
 class AnalysisService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val queue = ArrayDeque<Long>()
+    private val queue = ArrayDeque<Pair<Long, Boolean>>()
     private var draining = false
     private var latestStartId = 0
 
@@ -32,6 +33,7 @@ class AnalysisService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val itemId = intent?.getLongExtra(EXTRA_ITEM_ID, -1L) ?: -1L
+        val notify = intent?.getBooleanExtra(EXTRA_NOTIFY, true) ?: true
         synchronized(queue) { latestStartId = startId }
 
         // 一定要即刻 startForeground：系統 5 秒內見唔到前景通知就會殺服務
@@ -54,7 +56,7 @@ class AnalysisService : Service() {
         }
 
         val shouldDrain = synchronized(queue) {
-            if (!queue.contains(itemId)) queue.addLast(itemId)
+            if (queue.none { it.first == itemId }) queue.addLast(itemId to notify)
             if (draining) {
                 false
             } else {
@@ -66,16 +68,33 @@ class AnalysisService : Service() {
         return START_NOT_STICKY
     }
 
+    /** 掃描卡住嘅 analyzing 項目交俾統一恢復入口處理（唔掃 pending：pending 係等用戶批准）。 */
+    private suspend fun recoverStuckAnalyzing() {
+        try {
+            CaptureCoordinator.recoverStuckAnalyzing(this@AnalysisService)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Log.w(TAG, "recoverStuckAnalyzing failed", t)
+        }
+    }
+
     /** 只得一條 worker：每次都將 queue 抽乾為止，避免兩條分析同時搶模型。 */
     private fun drain() {
         scope.launch {
             var lastItemId = -1L
             try {
+                recoverStuckAnalyzing()
                 while (true) {
-                    val next: Long = synchronized(queue) { queue.removeFirstOrNull() } ?: break
+                    val (next, notify) = synchronized(queue) { queue.removeFirstOrNull() } ?: break
                     lastItemId = next
                     try {
-                        CaptureCoordinator.analyzePending(this@AnalysisService, next, unloadAfter = false)
+                        CaptureCoordinator.analyzePending(
+                            this@AnalysisService,
+                            next,
+                            notify = notify,
+                            unloadAfter = false
+                        )
                     } catch (t: Throwable) {
                         Log.w(TAG, "analyzePending($next) failed", t)
                     }
@@ -127,13 +146,15 @@ class AnalysisService : Service() {
         private const val TAG = "AnalysisService"
 
         const val EXTRA_ITEM_ID = "itemId"
+        const val EXTRA_NOTIFY = "notify"
 
-        /** 由 BroadcastReceiver 交棒俾前景服務（要喺 onReceive 內同步叫）。 */
-        fun start(context: Context, itemId: Long) {
+        /** 由 BroadcastReceiver 或協調器交棒俾前景服務（要喺 onReceive 內同步叫）。 */
+        fun start(context: Context, itemId: Long, notify: Boolean = true) {
             ContextCompat.startForegroundService(
                 context,
                 Intent(context, AnalysisService::class.java).apply {
                     putExtra(EXTRA_ITEM_ID, itemId)
+                    putExtra(EXTRA_NOTIFY, notify)
                 }
             )
         }

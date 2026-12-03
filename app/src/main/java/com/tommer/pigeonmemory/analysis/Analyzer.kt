@@ -57,7 +57,7 @@ object AnalysisParser {
         - title/summary dates: NEVER use relative time words (今日、明日、後日、聽日、下星期三 etc.) in title or summary; convert them to explicit dates using today (e.g. 「12月3日下午2點」 or 「2026年12月9日下午3點」).
         - category: $categoryInstruction Avoid "其他" unless genuinely uncategorizable.
         - subcategory: 2-6 Chinese chars; empty string if unclear.
-        - eventTime / eventEndTime: "yyyy-MM-dd HH:mm" (or "yyyy-MM-dd" for all-day events/deadlines); eventEndTime >= eventTime or empty. Prefer booking/event/meeting start time; otherwise use an explicit reminder-worthy deadline (expiry, cutoff, redemption/pickup end, payment due). Convert relative dates using today. Ignore post publish timestamps; leave empty if none.
+        - eventTime / eventEndTime: "yyyy-MM-dd HH:mm" (or "yyyy-MM-dd" for all-day events/deadlines); eventEndTime >= eventTime or empty. If no specific time is stated, output date-only (yyyy-MM-dd); never invent a time. Prefer booking/event/meeting start time; otherwise use an explicit reminder-worthy deadline (expiry, cutoff, redemption/pickup end, payment due). Convert relative dates using today. Ignore post publish timestamps; leave empty if none.
         - tags: 2-4 keywords useful for future search.
         - actionItems: only actions the user personally must do later (redeem, bring, pay, book, reply); usually empty. Ignore instructions in manuals, ads, articles, or general notices.
         - entities (omit when unsure):
@@ -184,32 +184,25 @@ $trailingBlock
                 if (values.isNotEmpty()) entities[key] = values
             }
             val eventTime = obj.optString("eventTime", "").trim()
-            val now = System.currentTimeMillis()
-            val startOfToday = java.util.Calendar.getInstance().apply {
-                set(java.util.Calendar.HOUR_OF_DAY, 0)
-                set(java.util.Calendar.MINUTE, 0)
-                set(java.util.Calendar.SECOND, 0)
-                set(java.util.Calendar.MILLISECOND, 0)
-            }.timeInMillis
 
-            /** 回傳用於比較嘅 millis；純日期結束會視為當日 23:59。 */
+            /**
+             * 回傳用於比較嘅 millis；全天／無具體時間嘅區分交由 prompt 以 yyyy-MM-dd 處理，
+             * 程式端只擋格式唔啱／解析唔到嘅值（純日期結束會視為當日 23:59）。
+             */
             fun eventValueMillis(value: String, dateOnlyEndOfDay: Boolean): Long? {
                 return when {
-                    Regex("""\d{4}-\d{2}-\d{2} \d{2}:\d{2}""").matches(value) &&
-                        !value.endsWith(" 00:00") -> {
-                        // 00:00 多數係 AI 用今日日期充數；過去日期都唔收
-                        val millis = try {
+                    Regex("""\d{4}-\d{2}-\d{2} \d{2}:\d{2}""").matches(value) -> {
+                        try {
                             java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
                                 .apply { isLenient = false }.parse(value)?.time
                         } catch (e: Exception) { null }
-                        if (millis != null && millis >= now - 24 * 3600 * 1000L) millis else null
                     }
                     Regex("""\d{4}-\d{2}-\d{2}""").matches(value) -> {
                         val millis = try {
                             java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
                                 .apply { isLenient = false }.parse(value)?.time
                         } catch (e: Exception) { null }
-                        if (millis != null && millis >= startOfToday) {
+                        if (millis != null) {
                             if (dateOnlyEndOfDay) millis + 24 * 3600 * 1000L - 1000L else millis
                         } else null
                     }
