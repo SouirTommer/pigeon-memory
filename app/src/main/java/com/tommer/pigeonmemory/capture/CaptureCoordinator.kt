@@ -37,7 +37,30 @@ object CaptureCoordinator {
     private const val TAG = "Capture"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val captureMutex = Mutex()
-    private val activeAnalysisIds = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+    // 用引用計數追蹤分析中項目：多個入口同時標記同一 id 時，任何一個完成都唔會誤清其他入口嘅標記。
+    private val analysisRefCounts =
+        java.util.concurrent.ConcurrentHashMap<Long, java.util.concurrent.atomic.AtomicInteger>()
+    private val analysisStartedAt = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+    @Volatile
+    private var orphanCleanupDone = false
+
+    /** 標記項目正喺本進程內分析中（含 ViewModel 手動重新分析），避免被 cleanupStale 誤判為中斷。 */
+    fun markAnalysisStarted(id: Long) {
+        analysisRefCounts.computeIfAbsent(id) { java.util.concurrent.atomic.AtomicInteger(0) }
+            .incrementAndGet()
+        analysisStartedAt[id] = System.currentTimeMillis()
+    }
+
+    /** 清除項目的分析中標記（引用計數歸零先真正移除）。 */
+    fun markAnalysisFinished(id: Long) {
+        val remaining = analysisRefCounts[id]?.decrementAndGet() ?: 0
+        if (remaining <= 0) {
+            analysisRefCounts.remove(id)
+            analysisStartedAt.remove(id)
+        }
+    }
+
+    private fun isAnalysisActive(id: Long): Boolean = (analysisRefCounts[id]?.get() ?: 0) > 0
 
     fun captureNow(
         context: Context,
@@ -57,19 +80,22 @@ object CaptureCoordinator {
                 }
 
                 var shotPath: String? = null
-                var shotFile: File? = null
-                if (bitmap != null) {
-                    shotFile = writeCaptureBitmap(context, bitmap)
-                    shotPath = shotFile.absolutePath
-                }
-
-                val itemId = try {
-                    captureMutex.withLock {
-                    // 只取代同一來源、仍未開始分析嘅 pending；其他來源同 analyzing 項目保留。
-                    app.repository.pendingBySourceLabel(label).forEach { old ->
-                        old.screenshotPath?.let { File(it).delete() }
-                        app.repository.delete(old)
-                    }
+                val itemId = captureMutex.withLock {
+                    var shotFile: File? = null
+                    try {
+                        if (bitmap != null) {
+                            shotFile = try {
+                                writeCaptureBitmap(context, bitmap)
+                            } finally {
+                                if (!bitmap.isRecycled) bitmap.recycle()
+                            }
+                            shotPath = shotFile.absolutePath
+                        }
+                        // 只取代同一來源、仍未開始分析嘅 pending；其他來源同 analyzing 項目保留。
+                        app.repository.pendingBySourceLabel(label).forEach { old ->
+                            old.screenshotPath?.let { File(it).delete() }
+                            app.repository.delete(old)
+                        }
                         app.repository.insert(
                             MemoryItem(
                                 sourcePackage = sourcePackage,
@@ -82,10 +108,10 @@ object CaptureCoordinator {
                                 sourceUri = sourceUri
                             )
                         )
+                    } catch (e: Exception) {
+                        shotFile?.delete()
+                        throw e
                     }
-                } catch (e: Exception) {
-                    shotFile?.delete()
-                    throw e
                 }
                 // 自動分析：設定開咗，或者偵測到係一鍵閃記（前景 App 係 aimemory）就直接分析，唔出待分析提示
                 val auto = Prefs(context).autoAnalyze || sourcePackage == "com.oplus.aimemory"
@@ -111,10 +137,14 @@ object CaptureCoordinator {
                     LiveUpdateManager.showPending(context, itemId, label, imagePath = shotPath)
                 }
                 vibrate(context)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     Toast.makeText(context, "擷取失敗：${e.message}", Toast.LENGTH_SHORT).show()
                 }
+            } finally {
+                if (bitmap?.isRecycled == false) bitmap.recycle()
             }
         }
     }
@@ -171,8 +201,12 @@ object CaptureCoordinator {
         val item = app.repository.getById(itemId) ?: return
         if (item.status != "pending") return
         // DB 原子認領，避免通知、服務同手動入口同時分析同一項目。
-        if (app.repository.claimPending(itemId) != 1) return
-        activeAnalysisIds.add(itemId)
+        // 先標記再認領：避免認領成功到標記之間嘅空窗被 cleanupStale 誤判為中斷。
+        markAnalysisStarted(itemId)
+        if (app.repository.claimPending(itemId) != 1) {
+            markAnalysisFinished(itemId)
+            return
+        }
         var ocrText = item.ocrText
         var bmp: Bitmap? = null
         try {
@@ -274,7 +308,7 @@ object CaptureCoordinator {
             }
         } finally {
             if (bmp?.isRecycled == false) bmp.recycle()
-            activeAnalysisIds.remove(itemId)
+            markAnalysisFinished(itemId)
             // 任何離場路徑（包括取消）：只要未入庫（status 未變 "done"）就收起進度通知，避免孤兒通知
             withContext(NonCancellable) {
                 // 手動加圖等非 Service 路徑亦要放走引擎；busy 時 unloadEngine 會自行跳過。
@@ -294,7 +328,7 @@ object CaptureCoordinator {
         }
     }
 
-    /** 清理：超過 24 小時未撳分析嘅 pending 刪走；卡住 analyzing 超過 5 分鐘用基本記錄補完。 */
+    /** 清理：超過 24 小時未撳分析嘅 pending 刪走；唔喺本進程運行中嘅 analyzing 即時恢復。 */
     suspend fun cleanupStale(context: Context) {
         try {
             val app = context.applicationContext as PigeonApp
@@ -304,28 +338,129 @@ object CaptureCoordinator {
                 app.repository.delete(item)
                 LiveUpdateManager.finish(context, item.id)
             }
-            app.repository.staleAnalyzing(now - 5 * 60 * 1000L)
-                .filterNot { activeAnalysisIds.contains(it.id) }
+            app.repository.analyzing()
+                .filterNot { isAnalysisActive(it.id) }
                 .forEach { item ->
-                val result = bareFallbackResult(item.rawText, item.ocrText, item.sourceLabel)
-                val updated = app.repository.completeIfStillAnalyzing(
-                    id = item.id,
-                    title = result.title,
-                    summary = result.summary,
-                    category = result.category,
-                    subcategory = result.subcategory,
-                    tagsCsv = result.tags.joinToString(","),
-                    entitiesJson = JSONObject(result.entities).toString(),
-                    actionItemsCsv = result.actionItems.joinToString("\n"),
-                    ocrText = item.ocrText,
-                    analyzer = "none"
-                )
-                // 只有原子補完成功先收通知；正常分析已完成的項目唔再覆寫。
-                if (updated == 1) LiveUpdateManager.finish(context, item.id)
-            }
+                    // 首次分析未完成前嘅預設 category 係 "其他"，所以要先確認已有分析痕跡先直接還原 done。
+                    val hasExistingAnalysis = (item.title != "待分析" || item.analyzer != "none") &&
+                        (item.summary.isNotBlank() || item.category != "待分類")
+                    if (hasExistingAnalysis) {
+                        app.repository.updateStatus(item.id, "done")
+                        LiveUpdateManager.finish(context, item.id)
+                        AnalysisLog.log(context, TAG, "恢復中斷分析 #${item.id}：保留原有內容並還原 done")
+                    } else {
+                        val shotFile = item.screenshotPath?.let { File(it) }
+                        if (shotFile != null && shotFile.isFile) {
+                            app.repository.updateStatus(item.id, "pending")
+                            try {
+                                AnalysisService.start(context, item.id)
+                                AnalysisLog.log(context, TAG, "恢復中斷分析 #${item.id}：重新排入分析服務")
+                            } catch (e: Exception) {
+                                val result = bareFallbackResult(item.rawText, item.ocrText, item.sourceLabel)
+                                app.repository.updateAnalysisResult(
+                                    id = item.id,
+                                    title = result.title,
+                                    summary = result.summary,
+                                    category = result.category,
+                                    subcategory = result.subcategory,
+                                    tagsCsv = result.tags.joinToString(","),
+                                    entitiesJson = JSONObject(result.entities).toString(),
+                                    actionItemsCsv = result.actionItems.joinToString("\n"),
+                                    ocrText = item.ocrText,
+                                    analyzer = "none",
+                                    status = "done"
+                                )
+                                LiveUpdateManager.finish(context, item.id)
+                                AnalysisLog.log(
+                                    context, TAG,
+                                    "恢復中斷分析 #${item.id}：服務啟動失敗（${e.message ?: e.javaClass.simpleName}），已補基本記錄"
+                                )
+                            }
+                        } else {
+                            val result = bareFallbackResult(item.rawText, item.ocrText, item.sourceLabel)
+                            val updated = app.repository.completeIfStillAnalyzing(
+                                id = item.id,
+                                title = result.title,
+                                summary = result.summary,
+                                category = result.category,
+                                subcategory = result.subcategory,
+                                tagsCsv = result.tags.joinToString(","),
+                                entitiesJson = JSONObject(result.entities).toString(),
+                                actionItemsCsv = result.actionItems.joinToString("\n"),
+                                ocrText = item.ocrText,
+                                analyzer = "none"
+                            )
+                            // 只有原子補完成功先收通知；正常分析已完成的項目唔再覆寫。
+                            if (updated == 1) {
+                                LiveUpdateManager.finish(context, item.id)
+                                AnalysisLog.log(context, TAG, "恢復中斷分析 #${item.id}：截圖已遺失，已補基本記錄")
+                            }
+                        }
+                    }
+                }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             // 清理失敗（DB／分析器）唔可以經 lifecycleScope 無 handler 嘅 launch 拋出去 crash
             AnalysisLog.log(context, TAG, "cleanupStale 失敗：${e.message ?: e.javaClass.simpleName}")
+        }
+        if (!orphanCleanupDone) {
+            orphanCleanupDone = true
+            cleanupOrphanFiles(context)
+        }
+    }
+
+    /** 清理孤兒截圖檔同過期分享暫存檔（每個進程只跑一次，失敗唔拋出）。 */
+    suspend fun cleanupOrphanFiles(context: Context) {
+        try {
+            val app = context.applicationContext as PigeonApp
+            val now = System.currentTimeMillis()
+            var deletedShots = 0
+            var deletedCache = 0
+
+            val shotsDir = File(context.filesDir, "screenshots")
+            if (shotsDir.isDirectory) {
+                val knownPaths = app.repository.allScreenshotPaths().toHashSet()
+                val shotCutoff = now - 5 * 60 * 1000L
+                shotsDir.listFiles()?.forEach { file ->
+                    val modified = file.lastModified()
+                    if (file.isFile &&
+                        file.absolutePath !in knownPaths &&
+                        modified > 0L &&
+                        modified < shotCutoff &&
+                        file.delete()
+                    ) {
+                        deletedShots++
+                    }
+                }
+            }
+
+            val cacheDir = context.cacheDir
+            if (cacheDir.isDirectory) {
+                val cacheCutoff = now - 3600 * 1000L
+                cacheDir.listFiles()?.forEach { file ->
+                    val modified = file.lastModified()
+                    if (file.isFile &&
+                        file.name.startsWith("shared_image_") &&
+                        modified > 0L &&
+                        modified < cacheCutoff &&
+                        file.delete()
+                    ) {
+                        deletedCache++
+                    }
+                }
+            }
+
+            if (deletedShots > 0 || deletedCache > 0) {
+                AnalysisLog.log(
+                    context, TAG,
+                    "清理孤兒檔完成：截圖 $deletedShots 個、暫存 $deletedCache 個"
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AnalysisLog.log(context, TAG, "cleanupOrphanFiles 失敗：${e.message ?: e.javaClass.simpleName}")
         }
     }
 

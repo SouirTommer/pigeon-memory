@@ -12,10 +12,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.withContext
+import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import com.tommer.pigeonmemory.capture.LiveUpdateManager
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.data.MemoryListItem
 import com.tommer.pigeonmemory.util.Prefs
+import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -131,17 +133,43 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
     fun observeItem(id: Long): Flow<MemoryItem?> = repo.observeById(id)
 
     fun delete(item: MemoryItem) = viewModelScope.launch {
-        if (LiveUpdateManager.currentPickupItemId == item.id) {
-            LiveUpdateManager.dismissPickupCode(getApplication())
-        }
+        val context = getApplication<Application>()
+        val path = item.screenshotPath
+        LiveUpdateManager.dismissPickupCode(context, item.id)
         repo.delete(item)
+        withContext(Dispatchers.IO) {
+            if (!path.isNullOrBlank() && repo.countByScreenshotPath(path) == 0) {
+                runCatching { File(path).delete() }
+            }
+            val prefs = Prefs(context)
+            val current = prefs.calendarAddedIds
+            if (item.id in current) {
+                prefs.calendarAddedIds = current - item.id
+            }
+        }
     }
 
     fun deleteAll(ids: List<Long>) = viewModelScope.launch {
-        if (LiveUpdateManager.currentPickupItemId in ids) {
-            LiveUpdateManager.dismissPickupCode(getApplication())
+        if (ids.isEmpty()) return@launch
+        val context = getApplication<Application>()
+        val paths = repo.screenshotPathsByIds(ids).distinct()
+        ids.forEach { id ->
+            LiveUpdateManager.dismissPickupCode(context, id)
         }
         repo.deleteByIds(ids)
+        withContext(Dispatchers.IO) {
+            paths.forEach { path ->
+                if (path.isNotBlank() && repo.countByScreenshotPath(path) == 0) {
+                    runCatching { File(path).delete() }
+                }
+            }
+            val prefs = Prefs(context)
+            val current = prefs.calendarAddedIds
+            val updated = current - ids.toSet()
+            if (updated.size != current.size) {
+                prefs.calendarAddedIds = updated
+            }
+        }
     }
 
     fun setPinnedAll(ids: List<Long>, pinned: Boolean) = viewModelScope.launch {
@@ -172,6 +200,7 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
         try {
             // 先標記分析中，詳情頁即刻有進度顯示，唔好撳完冇反應
             repo.updateStatus(item.id, "analyzing")
+            CaptureCoordinator.markAnalysisStarted(item.id)
             bmp = item.screenshotPath?.let { path ->
                 withContext(Dispatchers.IO) { decodeBitmapDownsampled(path, 2048) }
             }
@@ -228,6 +257,7 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
                     repo.updateStatus(item.id, "done")
                 }
             } finally {
+                CaptureCoordinator.markAnalysisFinished(item.id)
                 reanalyzingIds.remove(item.id)
                 if (!silent) LiveUpdateManager.finish(context, item.id)
             }

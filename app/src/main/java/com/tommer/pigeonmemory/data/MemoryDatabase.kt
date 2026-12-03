@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [MemoryItem::class], version = 6, exportSchema = false)
+@Database(entities = [MemoryItem::class], version = 6, exportSchema = true)
 abstract class MemoryDatabase : RoomDatabase() {
     abstract fun dao(): MemoryDao
 
@@ -63,7 +63,6 @@ abstract class MemoryDatabase : RoomDatabase() {
         fun build(context: Context): MemoryDatabase =
             Room.databaseBuilder(context, MemoryDatabase::class.java, "pigeon_memory.db")
                 .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
-                .fallbackToDestructiveMigration()
                 .build()
     }
 }

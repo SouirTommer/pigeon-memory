@@ -92,6 +92,15 @@ interface MemoryDao {
     @Query("DELETE FROM memory_items WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
 
+    @Query("SELECT screenshotPath FROM memory_items WHERE id IN (:ids) AND screenshotPath IS NOT NULL")
+    suspend fun screenshotPathsByIds(ids: List<Long>): List<String>
+
+    @Query("SELECT COUNT(*) FROM memory_items WHERE screenshotPath = :path")
+    suspend fun countByScreenshotPath(path: String): Int
+
+    @Query("SELECT screenshotPath FROM memory_items WHERE screenshotPath IS NOT NULL")
+    suspend fun allScreenshotPaths(): List<String>
+
     @Query("UPDATE memory_items SET pinned = :pinned WHERE id IN (:ids)")
     suspend fun setPinnedByIds(ids: List<Long>, pinned: Boolean)
 
@@ -107,6 +116,9 @@ interface MemoryDao {
 
     @Query("SELECT * FROM memory_items WHERE status = 'analyzing' AND createdAt < :cutoff")
     suspend fun getStaleAnalyzing(cutoff: Long): List<MemoryItem>
+
+    @Query("SELECT * FROM memory_items WHERE status = 'analyzing'")
+    suspend fun getAnalyzing(): List<MemoryItem>
 
     /** 原子補完 stale 分析；若正常分析已先完成，呢次更新會影響 0 列。 */
     @Query(

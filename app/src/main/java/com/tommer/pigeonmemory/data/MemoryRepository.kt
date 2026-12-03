@@ -57,12 +57,16 @@ class MemoryRepository(private val dao: MemoryDao) {
     )
     suspend fun delete(item: MemoryItem) = dao.delete(item)
     suspend fun deleteByIds(ids: List<Long>) = dao.deleteByIds(ids)
+    suspend fun screenshotPathsByIds(ids: List<Long>): List<String> = dao.screenshotPathsByIds(ids)
+    suspend fun countByScreenshotPath(path: String): Int = dao.countByScreenshotPath(path)
+    suspend fun allScreenshotPaths(): List<String> = dao.allScreenshotPaths()
     suspend fun setPinnedByIds(ids: List<Long>, pinned: Boolean) = dao.setPinnedByIds(ids, pinned)
     suspend fun pendingBySourceLabel(sourceLabel: String): List<MemoryItem> =
         dao.getPendingBySourceLabel(sourceLabel)
     suspend fun claimPending(id: Long): Int = dao.claimPending(id)
     suspend fun stalePending(cutoff: Long): List<MemoryItem> = dao.getStalePending(cutoff)
     suspend fun staleAnalyzing(cutoff: Long): List<MemoryItem> = dao.getStaleAnalyzing(cutoff)
+    suspend fun analyzing(): List<MemoryItem> = dao.getAnalyzing()
     suspend fun completeIfStillAnalyzing(
         id: Long,
         title: String,
