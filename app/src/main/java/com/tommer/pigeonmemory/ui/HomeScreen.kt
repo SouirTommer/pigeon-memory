@@ -199,12 +199,11 @@ fun HomeScreen(
         }
     }
     val categoryRowState = rememberLazyListState()
-    // 套用篩選後，主畫面分類列自動滾到選中分類。
+    // 套用篩選後，主畫面分類列自動滾到選中分類（「最愛」固定喺第一位，其餘分類順延一位）。
     LaunchedEffect(category, homeCategories) {
         val index = when (category) {
-            "全部" -> 0
-            "最愛" -> homeCategories.size + 1
-            else -> homeCategories.indexOf(category)
+            "全部", "最愛" -> 0
+            else -> homeCategories.indexOf(category).let { if (it >= 0) it + 1 else -1 }
         }
         if (index >= 0) categoryRowState.animateScrollToItem(index)
     }
@@ -649,6 +648,38 @@ fun HomeScreen(
                     .fillMaxWidth()
                     .padding(vertical = 4.dp)
             ) {
+                item(key = "category_favorites") {
+                    val selected = category == "最愛"
+                    val cornerRadius by animateDpAsState(
+                        targetValue = if (selected) 12.dp else 24.dp,
+                        label = "favoriteChipRadius"
+                    )
+                    FilterChip(
+                        selected = selected,
+                        onClick = {
+                            vm.category.value = if (category == "最愛") "全部" else "最愛"
+                            vm.subcategory.value = "全部"
+                        },
+                        label = { Text("最愛") },
+                        leadingIcon = {
+                            Icon(
+                                if (selected) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        shape = RoundedCornerShape(cornerRadius),
+                        border = null,
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    )
+                }
                 items(homeCategories, key = { "home_category_$it" }) { c ->
                     val selected = category == c
                     val cornerRadius by animateDpAsState(
@@ -701,38 +732,6 @@ fun HomeScreen(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             iconColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    )
-                }
-                item(key = "category_favorites") {
-                    val selected = category == "最愛"
-                    val cornerRadius by animateDpAsState(
-                        targetValue = if (selected) 12.dp else 24.dp,
-                        label = "favoriteChipRadius"
-                    )
-                    FilterChip(
-                        selected = selected,
-                        onClick = {
-                            vm.category.value = if (category == "最愛") "全部" else "最愛"
-                            vm.subcategory.value = "全部"
-                        },
-                        label = { Text("最愛") },
-                        leadingIcon = {
-                            Icon(
-                                if (selected) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        shape = RoundedCornerShape(cornerRadius),
-                        border = null,
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     )
                 }
@@ -833,9 +832,9 @@ fun HomeScreen(
                                 vm.subcategory.value = "全部"
                                 vm.appFilter.value = "全部"
                             }) { Text("清除篩選") }
-                            Spacer(Modifier.height(8.dp))
+                        } else {
+                            OutlinedButton(onClick = onOpenSettings) { Text("前往設定") }
                         }
-                        OutlinedButton(onClick = onOpenSettings) { Text("前往設定") }
                     }
                 }
             } else {

@@ -40,12 +40,13 @@ object AnalysisParser {
 
     private const val PROMPT_EXAMPLE =
         """Example (format only, assuming today is 2026-12-02; do not copy content):
-「下星期三下晝3點喺灣仔會議室開會，記得帶合約」→ {"title":"灣仔會議下星期三3點","summary":"• 下星期三下午3點在灣仔會議室開會，記得帶合約","category":"工作","subcategory":"會議","eventTime":"2026-12-09 15:00","eventEndTime":"","tags":["灣仔","會議","合約"],"actionItems":["帶合約去開會"],"entities":{"dates":[],"places":["灣仔會議室"],"people":[],"phones":[],"codes":[]}}"""
+「下星期三下晝3點喺灣仔會議室開會，記得帶合約」→ {"title":"灣仔會議12月9日3點","summary":"• 2026年12月9日下午3點在灣仔會議室開會，記得帶合約","category":"工作","subcategory":"會議","eventTime":"2026-12-09 15:00","eventEndTime":"","tags":["灣仔","會議","合約"],"actionItems":["帶合約去開會"],"entities":{"dates":[],"places":["灣仔會議室"],"people":[],"phones":[],"codes":[]}}"""
 
     private fun promptRules(categoryInstruction: String): String = """
         Rules:
         - title: ≤20 Chinese chars; topic + key nouns.
         - summary: max 4 bullets ("• ..."), separated by \n (empty string if none). Bullet 1 summarizes the whole item. When content is figure-heavy (prices, wattage, percentages, quantities, times), copy key figures verbatim instead of generalizing. Ignore promotional fluff, phone status bars, and social media UI/metrics (views, likes, replies, reposts, bookmarks).
+        - title/summary dates: NEVER use relative time words (今日、明日、後日、聽日、下星期三 etc.) in title or summary; convert them to explicit dates using today (e.g. 「12月3日下午2點」 or 「2026年12月9日下午3點」).
         - category: $categoryInstruction Avoid "其他" unless genuinely uncategorizable.
         - subcategory: 2-6 Chinese chars; empty string if unclear.
         - eventTime / eventEndTime: "yyyy-MM-dd HH:mm" (or "yyyy-MM-dd" for all-day events/deadlines); eventEndTime >= eventTime or empty. Prefer booking/event/meeting start time; otherwise use an explicit reminder-worthy deadline (expiry, cutoff, redemption/pickup end, payment due). Convert relative dates using today. Ignore post publish timestamps; leave empty if none.
