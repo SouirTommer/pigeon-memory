@@ -7,6 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
+// Schema 已匯出至 app/schemas（CI artifact），版本升級時以此核對 migration。
 @Database(entities = [MemoryItem::class], version = 6, exportSchema = true)
 abstract class MemoryDatabase : RoomDatabase() {
     abstract fun dao(): MemoryDao
