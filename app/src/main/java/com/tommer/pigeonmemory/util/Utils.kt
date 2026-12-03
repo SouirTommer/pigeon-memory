@@ -13,6 +13,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
+import com.tommer.pigeonmemory.analysis.CloudProvider
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
@@ -147,15 +148,38 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("local_model_use_gpu", false)
         set(v) = sp.edit().putBoolean("local_model_use_gpu", v).apply()
 
-    /** 優先使用 OpenCode Go 雲端 AI 分析；預設關。 */
+    /** 優先使用雲端 AI 分析；預設關。 */
     var cloudEnabled: Boolean
         get() = sp.getBoolean("cloud_enabled", false)
         set(v) = sp.edit().putBoolean("cloud_enabled", v).apply()
 
-    /** OpenCode Go API Key，只儲存於本機。 */
-    var cloudKey: String
-        get() = sp.getString("cloud_key", "") ?: ""
-        set(v) = sp.edit().putString("cloud_key", v).apply()
+    var cloudProvider: CloudProvider
+        get() = CloudProvider.fromId(sp.getString("cloud_provider", "opencode"))
+        set(v) = sp.edit().putString("cloud_provider", v.id).apply()
+
+    fun cloudKey(provider: CloudProvider): String {
+        // 舊版單一 Key 遷移：只在 cloud_key_opencode 從未寫入時執行，
+        // 避免日後用戶主動清空 OpenCode Go Key 後被舊值復活。
+        if (provider == CloudProvider.OPENCODE && !sp.contains("cloud_key_opencode")) {
+            val legacy = sp.getString("cloud_key", "") ?: ""
+            if (legacy.isNotEmpty()) {
+                sp.edit().putString("cloud_key_opencode", legacy).apply()
+            }
+        }
+        return (sp.getString("cloud_key_${provider.id}", "") ?: "").trim()
+    }
+
+    fun setCloudKey(provider: CloudProvider, value: String) {
+        sp.edit().putString("cloud_key_${provider.id}", value.trim()).apply()
+    }
+
+    fun cloudModel(provider: CloudProvider): String =
+        (sp.getString("cloud_model_${provider.id}", "") ?: "").trim()
+            .ifBlank { provider.defaultModel }
+
+    fun setCloudModel(provider: CloudProvider, value: String) {
+        sp.edit().putString("cloud_model_${provider.id}", value.trim()).apply()
+    }
 
     /** 取餐號／取件碼常駐通知；預設開。 */
     var pickupNotificationEnabled: Boolean

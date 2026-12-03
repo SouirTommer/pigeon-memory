@@ -23,6 +23,8 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -56,6 +58,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -102,6 +105,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.tommer.pigeonmemory.analysis.CloudAnalyzer
+import com.tommer.pigeonmemory.analysis.CloudProvider
 import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
 import kotlinx.coroutines.launch
 import com.tommer.pigeonmemory.capture.ForegroundAppResolver
@@ -122,7 +126,7 @@ private fun hasPartialPhotoPermission(context: Context): Boolean =
         !hasPhotoPermission(context) &&
         isPermissionGranted(context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
@@ -140,7 +144,9 @@ fun SettingsScreen(
     var removeOriginal by remember { mutableStateOf(prefs.removeOriginalAfterAnalyze) }
     var localModelUseGpu by remember { mutableStateOf(prefs.localModelUseGpu) }
     var cloudEnabled by remember { mutableStateOf(prefs.cloudEnabled) }
-    var cloudKey by remember { mutableStateOf(prefs.cloudKey) }
+    var cloudProvider by remember { mutableStateOf(prefs.cloudProvider) }
+    var cloudKey by remember { mutableStateOf(prefs.cloudKey(cloudProvider)) }
+    var cloudModel by remember { mutableStateOf(prefs.cloudModel(cloudProvider)) }
     var cloudTesting by remember { mutableStateOf(false) }
     var cloudTestResult by remember { mutableStateOf<String?>(null) }
     var pickupNotification by remember { mutableStateOf(prefs.pickupNotificationEnabled) }
@@ -413,7 +419,7 @@ fun SettingsScreen(
                 SettingsSection("分析") {
                     SettingsSwitchRow(
                         icon = Icons.Filled.AutoAwesome,
-                        title = "雲端 AI 分析（OpenCode Go）",
+                        title = "雲端 AI 分析（${cloudProvider.displayName}）",
                         checked = cloudEnabled,
                         onCheckedChange = { v ->
                             cloudEnabled = v
@@ -422,16 +428,50 @@ fun SettingsScreen(
                         }
                     )
                     if (cloudEnabled) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(0.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp)
+                        ) {
+                            CloudProvider.entries.forEach { provider ->
+                                FilterChip(
+                                    selected = cloudProvider == provider,
+                                    onClick = {
+                                        cloudProvider = provider
+                                        prefs.cloudProvider = provider
+                                        cloudKey = prefs.cloudKey(provider)
+                                        cloudModel = prefs.cloudModel(provider)
+                                        cloudTestResult = null
+                                    },
+                                    label = { Text(provider.displayName) }
+                                )
+                            }
+                        }
                         OutlinedTextField(
                             value = cloudKey,
                             onValueChange = {
                                 cloudKey = it
-                                prefs.cloudKey = it
+                                prefs.setCloudKey(cloudProvider, it)
                                 cloudTestResult = null
                             },
-                            label = { Text("OpenCode Go API Key") },
+                            label = { Text("${cloudProvider.displayName} API Key") },
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp)
+                        )
+                        OutlinedTextField(
+                            value = cloudModel,
+                            onValueChange = {
+                                cloudModel = it
+                                prefs.setCloudModel(cloudProvider, it)
+                                cloudTestResult = null
+                            },
+                            label = { Text("模型名稱") },
+                            singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -444,11 +484,21 @@ fun SettingsScreen(
                         ) {
                             FilledTonalButton(
                                 onClick = {
+                                    val targetProvider = cloudProvider
+                                    val targetKey = cloudKey
+                                    val targetModel = cloudModel
                                     settingsScope.launch {
                                         cloudTesting = true
                                         cloudTestResult = null
                                         try {
-                                            cloudTestResult = CloudAnalyzer.testConnection(cloudKey.trim())
+                                            val result = CloudAnalyzer.testConnection(
+                                                targetProvider,
+                                                targetKey,
+                                                targetModel
+                                            )
+                                            if (cloudProvider == targetProvider) {
+                                                cloudTestResult = result
+                                            }
                                         } finally {
                                             cloudTesting = false
                                         }
@@ -468,7 +518,7 @@ fun SettingsScreen(
                             )
                         }
                         Text(
-                            "截圖會上傳至 OpenCode Go 分析；Key 只儲存於本機",
+                            "截圖會上傳至 ${cloudProvider.displayName} 分析；Key 只儲存於本機",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(
@@ -787,7 +837,7 @@ fun SettingsScreen(
                         supportingContent = {
                             Text(
                                 "所有截圖儲存於你的裝置。分析會先用已啟用的雲端 AI，否則用本機模型，兩者都不可用時只存基本記錄；" +
-                                    "未開啟雲端 AI 時圖片不會離開裝置，開啟後截圖會上傳至 OpenCode Go 分析。" +
+                                    "未開啟雲端 AI 時圖片不會離開裝置，開啟後截圖會上傳至所選雲端供應商分析。" +
                                     "如系統設有內置記憶功能，可於應用程式管理停用，避免重複擷取。"
                             )
                         }
