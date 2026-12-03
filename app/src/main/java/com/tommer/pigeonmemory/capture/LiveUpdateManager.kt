@@ -253,7 +253,7 @@ object LiveUpdateManager {
             .setOngoing(true)
             .setAutoCancel(false)
             .setOnlyAlertOnce(true)
-        applyLiveUpdateIndeterminateStyle(builder, "分析中")
+        applyLiveUpdateStyle(builder, 0, "分析中", indeterminate = true)
         return builder.build()
     }
 
@@ -289,7 +289,7 @@ object LiveUpdateManager {
         context: Context, itemId: Long, title: String, text: String,
         subText: String? = null,
         progress: Int, shortText: String, ongoing: Boolean, openDetail: Boolean = false,
-        notifId: Int = NOTIF_ID, styled: Boolean = true, indeterminate: Boolean = false,
+        notifId: Int = NOTIF_ID, indeterminate: Boolean = false,
         promotedOnly: Boolean = false
     ) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
@@ -341,10 +341,7 @@ object LiveUpdateManager {
             )
         }
         if (promotedOnly) applyPromotedOnly(builder, shortText)
-        else if (styled) {
-            if (indeterminate) applyLiveUpdateIndeterminateStyle(builder, shortText)
-            else applyLiveUpdateStyle(builder, progress, shortText)
-        }
+        else applyLiveUpdateStyle(builder, progress, shortText, indeterminate = indeterminate)
         when (notifId) {
             NOTIF_ID -> analysisNotificationItemId = itemId
             NOTIF_ID_DONE -> doneNotificationItemId = itemId
@@ -414,7 +411,12 @@ object LiveUpdateManager {
         )
     }
 
-    private fun applyLiveUpdateStyle(builder: Notification.Builder, progress: Int, shortText: String) {
+    private fun applyLiveUpdateStyle(
+        builder: Notification.Builder,
+        progress: Int,
+        shortText: String,
+        indeterminate: Boolean = false
+    ) {
         if (Build.VERSION.SDK_INT < 36) return
         try {
             val h = liveStyleHandles
@@ -425,7 +427,16 @@ object LiveUpdateManager {
                 h.setColor.invoke(it, h.segmentColor)
             })
             h.setProgressSegments.invoke(style, segments)
-            h.setProgress.invoke(style, progress)
+            if (indeterminate) {
+                val setIndeterminate = setProgressIndeterminateMethod
+                if (setIndeterminate != null) {
+                    setIndeterminate.invoke(style, true)
+                } else {
+                    h.setProgress.invoke(style, 0)
+                }
+            } else {
+                h.setProgress.invoke(style, progress)
+            }
             h.setStyledByProgress.invoke(style, true)
 
             h.setStyle.invoke(builder, style)
@@ -445,33 +456,6 @@ object LiveUpdateManager {
             h.setShortCriticalText.invoke(builder, shortText)
         } catch (e: Exception) {
             Log.w("LiveUpdate", "applyPromotedOnly failed", e)
-        }
-    }
-
-    private fun applyLiveUpdateIndeterminateStyle(builder: Notification.Builder, shortText: String) {
-        if (Build.VERSION.SDK_INT < 36) return
-        try {
-            val h = liveStyleHandles
-                ?: throw IllegalStateException("Live Update reflection unavailable")
-            val style = h.styleCtor.newInstance()
-
-            val segments = listOf(h.segCtor.newInstance(100).also {
-                h.setColor.invoke(it, h.segmentColor)
-            })
-            h.setProgressSegments.invoke(style, segments)
-            val setIndeterminate = setProgressIndeterminateMethod
-            if (setIndeterminate != null) {
-                setIndeterminate.invoke(style, true)
-            } else {
-                h.setProgress.invoke(style, 0)
-            }
-            h.setStyledByProgress.invoke(style, true)
-
-            h.setStyle.invoke(builder, style)
-            h.setRequestPromotedOngoing.invoke(builder, true)
-            h.setShortCriticalText.invoke(builder, shortText)
-        } catch (e: Exception) {
-            Log.w("LiveUpdate", "applyLiveUpdateIndeterminateStyle failed", e)
         }
     }
 }

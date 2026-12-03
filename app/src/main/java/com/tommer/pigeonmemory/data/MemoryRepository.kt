@@ -11,8 +11,6 @@ class MemoryRepository(private val dao: MemoryDao) {
     ): Flow<List<MemoryListItem>> =
         dao.observeFiltered(category, subcategory, query, sourceLabel)
 
-    fun observeSubcategories(category: String): Flow<List<String>> = dao.observeSubcategories(category)
-
     /** 分類樹字串：最多 60 個分類名，名稱截至 24 字，避免 prompt 無限膨脹。 */
     suspend fun categoryTree(): String {
         val pairs = dao.usedCategoryPairs()

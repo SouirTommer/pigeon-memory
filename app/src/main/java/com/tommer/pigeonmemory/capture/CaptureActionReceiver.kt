@@ -31,15 +31,7 @@ class CaptureActionReceiver : BroadcastReceiver() {
                 val pending = goAsync()
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
-                        val app = context.applicationContext as PigeonApp
-                        val item = app.repository.getById(itemId)
-                        if (item != null && item.status == "pending") {
-                            val path = item.screenshotPath
-                            app.repository.delete(item)
-                            if (!path.isNullOrBlank() && app.repository.countByScreenshotPath(path) == 0) {
-                                runCatching { File(path).delete() }
-                            }
-                        }
+                        deleteItemWithScreenshot(context, itemId, onlyIfPending = true)
                         LiveUpdateManager.finish(context, itemId)
                     } catch (e: Exception) {
                         /* 刪唔到都唔好 crash，finally 會 finish */
@@ -57,15 +49,7 @@ class CaptureActionReceiver : BroadcastReceiver() {
                     val pending = goAsync()
                     CoroutineScope(Dispatchers.IO).launch {
                         try {
-                            val app = context.applicationContext as PigeonApp
-                            val item = app.repository.getById(itemId)
-                            if (item != null) {
-                                val path = item.screenshotPath
-                                app.repository.delete(item)
-                                if (!path.isNullOrBlank() && app.repository.countByScreenshotPath(path) == 0) {
-                                    runCatching { File(path).delete() }
-                                }
-                            }
+                            deleteItemWithScreenshot(context, itemId)
                         } catch (e: Exception) {
                             /* 刪唔到都唔好 crash，通知照樣收起 */
                         } finally {
@@ -78,6 +62,21 @@ class CaptureActionReceiver : BroadcastReceiver() {
                 }
             }
             ACTION_DISMISS_DONE -> { LiveUpdateManager.dismissDone(context) }
+        }
+    }
+
+    private suspend fun deleteItemWithScreenshot(
+        context: Context,
+        itemId: Long,
+        onlyIfPending: Boolean = false
+    ) {
+        val app = context.applicationContext as PigeonApp
+        val item = app.repository.getById(itemId) ?: return
+        if (onlyIfPending && item.status != "pending") return
+        val path = item.screenshotPath
+        app.repository.delete(item)
+        if (!path.isNullOrBlank() && app.repository.countByScreenshotPath(path) == 0) {
+            runCatching { File(path).delete() }
         }
     }
 

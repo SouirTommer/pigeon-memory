@@ -238,20 +238,7 @@ fun accentColorScheme(accentKey: String, dark: Boolean): ColorScheme {
             tertiaryContainer = tone(0xFFC5ECCE, 0xFF2C4D37),
             onTertiaryContainer = tone(0xFF002110, 0xFFC5ECCE)
         )
-        else -> base.copy(
-            primary = tone(0xFF2F6DB3, 0xFF8FC3F2),
-            onPrimary = tone(0xFFFFFFFF, 0xFF06325E),
-            primaryContainer = tone(0xFFD8E9F8, 0xFF1D4E79),
-            onPrimaryContainer = tone(0xFF0A2C4E, 0xFFD8E9F8),
-            secondary = tone(0xFF5A6B7D, 0xFFB7C7D9),
-            onSecondary = tone(0xFFFFFFFF, 0xFF22303F),
-            secondaryContainer = tone(0xFFDCE4EC, 0xFF36475B),
-            onSecondaryContainer = tone(0xFF16232F, 0xFFDCE4EC),
-            tertiary = tone(0xFFB26A00, 0xFFFFC46B),
-            onTertiary = tone(0xFFFFFFFF, 0xFF3A2400),
-            tertiaryContainer = tone(0xFFFFE3B8, 0xFF6B4700),
-            onTertiaryContainer = tone(0xFF3A2400, 0xFFFFE3B8)
-        )
+        else -> base
     }
 }
 

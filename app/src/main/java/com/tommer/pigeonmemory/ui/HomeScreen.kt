@@ -82,7 +82,6 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.produceState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
@@ -121,9 +120,7 @@ import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import com.tommer.pigeonmemory.data.MemoryListItem
 import com.tommer.pigeonmemory.util.Prefs
 import com.tommer.pigeonmemory.util.codesOf
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 
 @OptIn(
     ExperimentalMaterial3Api::class,
@@ -153,7 +150,6 @@ fun HomeScreen(
     }
     val usedCategories by vm.categories.collectAsStateWithLifecycle()
     val sourceApps by vm.sourceApps.collectAsStateWithLifecycle()
-    val allCategories = usedCategories
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -181,8 +177,8 @@ fun HomeScreen(
     }
 
     // 分類數量：一律由未篩選清單計算，揀咗分類都唔會令其他數字變 0
-    val topCategories = remember(allCategories, counts) {
-        allCategories
+    val topCategories = remember(usedCategories, counts) {
+        usedCategories
             .filter { it != "全部" && it != "最愛" }
             .sortedByDescending { counts[it] ?: 0 }
             .take(4)
@@ -262,12 +258,6 @@ fun HomeScreen(
         }
     }
 
-    val idsWithCodes by produceState<Set<Long>>(initialValue = emptySet(), items) {
-        value = withContext(Dispatchers.Default) {
-            items.filter { codesOf(it.entitiesJson).isNotEmpty() }.map { it.id }.toSet()
-        }
-    }
-
     if (showDeleteSelectedDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteSelectedDialog = false },
@@ -277,7 +267,7 @@ fun HomeScreen(
                 TextButton(onClick = {
                     showDeleteSelectedDialog = false
                     val ids = selectedIds.toList()
-                    val hadCodes = ids.any { it in idsWithCodes }
+                    val hadCodes = items.any { it.id in selectedIds && codesOf(it.entitiesJson).isNotEmpty() }
                     vm.deleteAll(ids)
                     exitSelection()
                     if (hadCodes) {
@@ -299,8 +289,8 @@ fun HomeScreen(
         // 小分類由全量清單即時衍生，切換大分類即時讀取，唔經查詢、唔會閃空狀態。
         val subcategoriesByCategory by vm.subcategoriesByCategory.collectAsStateWithLifecycle()
         val stagedSubcategories = subcategoriesByCategory[stagedCategory].orEmpty()
-        val sheetCategoryOptions = remember(allCategories) {
-            listOf("全部") + allCategories
+        val sheetCategoryOptions = remember(usedCategories) {
+            listOf("全部") + usedCategories
         }
         val sheetSubcategoryOptions = remember(stagedCategory, stagedSubcategories) {
             if (stagedCategory != "全部" && stagedCategory != "最愛") {
@@ -342,34 +332,13 @@ fun HomeScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     sheetCategoryOptions.forEach { c ->
-                        val selected = stagedCategory == c
-                        val cornerRadius by animateDpAsState(
-                            targetValue = if (selected) 12.dp else 24.dp,
-                            label = "filterCategoryChipCorner"
-                        )
-                        FilterChip(
-                            selected = selected,
+                        SheetFilterChip(
+                            selected = stagedCategory == c,
+                            label = if (c == "全部") "全部" else "$c ${counts[c] ?: 0}",
                             onClick = {
                                 stagedCategory = c
                                 stagedSubcategory = "全部"
-                            },
-                            label = {
-                                Text(
-                                    when (c) {
-                                        "全部" -> "全部"
-                                        else -> "$c ${counts[c] ?: 0}"
-                                    }
-                                )
-                            },
-                            shape = RoundedCornerShape(cornerRadius),
-                            border = null,
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                                selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
-                            )
+                            }
                         )
                     }
                 }
@@ -400,24 +369,10 @@ fun HomeScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         sheetSubcategoryOptions.forEach { s ->
-                            val selected = stagedSubcategory == s
-                            val cornerRadius by animateDpAsState(
-                                targetValue = if (selected) 12.dp else 24.dp,
-                                label = "filterSubcategoryChipCorner"
-                            )
-                            FilterChip(
-                                selected = selected,
-                                onClick = { stagedSubcategory = s },
-                                label = { Text(if (s == "全部") "全部小分類" else s) },
-                                shape = RoundedCornerShape(cornerRadius),
-                                border = null,
-                                colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                                    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
-                                )
+                            SheetFilterChip(
+                                selected = stagedSubcategory == s,
+                                label = if (s == "全部") "全部小分類" else s,
+                                onClick = { stagedSubcategory = s }
                             )
                         }
                     }
@@ -441,29 +396,10 @@ fun HomeScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         sheetSourceOptions.forEach { app ->
-                            val selected = stagedAppFilter == app
-                            val cornerRadius by animateDpAsState(
-                                targetValue = if (selected) 12.dp else 24.dp,
-                                label = "filterSourceChipCorner"
-                            )
-                            FilterChip(
-                                selected = selected,
-                                onClick = { stagedAppFilter = app },
-                                label = {
-                                    Text(
-                                        if (app == "全部") "全部來源"
-                                        else displaySourceLabel(context, app)
-                                    )
-                                },
-                                shape = RoundedCornerShape(cornerRadius),
-                                border = null,
-                                colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                                    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
-                                )
+                            SheetFilterChip(
+                                selected = stagedAppFilter == app,
+                                label = if (app == "全部") "全部來源" else displaySourceLabel(context, app),
+                                onClick = { stagedAppFilter = app }
                             )
                         }
                     }
@@ -743,42 +679,18 @@ fun HomeScreen(
                         .padding(horizontal = 16.dp, vertical = 4.dp)
                 ) {
                     if (subcategory != "全部") {
-                        FilterChip(
-                            selected = true,
-                            onClick = { vm.subcategory.value = "全部" },
-                            label = { Text("小分類：$subcategory") },
-                            trailingIcon = {
-                                Icon(
-                                    Icons.Filled.Close,
-                                    contentDescription = "清除小分類篩選",
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                                selectedTrailingIconColor = MaterialTheme.colorScheme.onPrimary
-                            )
+                        ActiveFilterChip(
+                            label = "小分類：$subcategory",
+                            clearDescription = "清除小分類篩選",
+                            onClear = { vm.subcategory.value = "全部" }
                         )
                     }
 
                     if (appFilter != "全部") {
-                        FilterChip(
-                            selected = true,
-                            onClick = { vm.appFilter.value = "全部" },
-                            label = { Text("來源：${displaySourceLabel(context, appFilter)}") },
-                            trailingIcon = {
-                                Icon(
-                                    Icons.Filled.Close,
-                                    contentDescription = "清除來源篩選",
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                                selectedTrailingIconColor = MaterialTheme.colorScheme.onPrimary
-                            )
+                        ActiveFilterChip(
+                            label = "來源：${displaySourceLabel(context, appFilter)}",
+                            clearDescription = "清除來源篩選",
+                            onClear = { vm.appFilter.value = "全部" }
                         )
                     }
                 }
@@ -806,22 +718,20 @@ fun HomeScreen(
                             }
                         }
                         Spacer(Modifier.height(16.dp))
-                        val filtering = query.isNotBlank() || category != "全部" ||
-                            subcategory != "全部" || appFilter != "全部"
                         Text(
-                            if (filtering) "找不到符合的記憶" else "尚無記憶",
+                            if (filtersActive) "找不到符合的記憶" else "尚無記憶",
                             style = MaterialTheme.typography.titleMedium
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            if (filtering) "請嘗試更改搜尋字詞，或清除篩選條件。"
+                            if (filtersActive) "請嘗試更改搜尋字詞，或清除篩選條件。"
                             else "開啟截圖監聽可自動存入新截圖，也可點按右下角「＋」快速擷取圖片。",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
                         Spacer(Modifier.height(16.dp))
-                        if (filtering) {
+                        if (filtersActive) {
                             Button(onClick = {
                                 vm.query.value = ""
                                 vm.category.value = "全部"
@@ -1097,4 +1007,55 @@ private fun MemoryCard(
             }
         }
     }
+}
+
+@Composable
+private fun SheetFilterChip(
+    selected: Boolean,
+    label: String,
+    onClick: () -> Unit
+) {
+    val cornerRadius by animateDpAsState(
+        targetValue = if (selected) 12.dp else 24.dp,
+        label = "sheetFilterChipCorner"
+    )
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label) },
+        shape = RoundedCornerShape(cornerRadius),
+        border = null,
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+        )
+    )
+}
+
+@Composable
+private fun ActiveFilterChip(
+    label: String,
+    clearDescription: String,
+    onClear: () -> Unit
+) {
+    FilterChip(
+        selected = true,
+        onClick = onClear,
+        label = { Text(label) },
+        trailingIcon = {
+            Icon(
+                Icons.Filled.Close,
+                contentDescription = clearDescription,
+                modifier = Modifier.size(18.dp)
+            )
+        },
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+            selectedTrailingIconColor = MaterialTheme.colorScheme.onPrimary
+        )
+    )
 }

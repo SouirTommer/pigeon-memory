@@ -123,22 +123,6 @@ class MainActivity : ComponentActivity() {
                                 targetOffsetX = { it / 4 },
                                 animationSpec = tween(350, easing = emphasizedEasing)
                             )
-                        },
-                        predictivePopEnterTransition = {
-                            fadeIn(
-                                animationSpec = tween(300, easing = emphasizedEasing)
-                            ) + slideInHorizontally(
-                                initialOffsetX = { -it / 4 },
-                                animationSpec = tween(300, easing = emphasizedEasing)
-                            )
-                        },
-                        predictivePopExitTransition = {
-                            fadeOut(
-                                animationSpec = tween(350, easing = emphasizedEasing)
-                            ) + slideOutHorizontally(
-                                targetOffsetX = { it / 4 },
-                                animationSpec = tween(350, easing = emphasizedEasing)
-                            )
                         }
                     ) {
                         composable("onboarding") {

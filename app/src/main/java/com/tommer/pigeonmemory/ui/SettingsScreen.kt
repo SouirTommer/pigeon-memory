@@ -101,6 +101,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.tommer.pigeonmemory.analysis.CloudAnalyzer
 import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
 import kotlinx.coroutines.launch
 import com.tommer.pigeonmemory.capture.ForegroundAppResolver
@@ -108,16 +109,7 @@ import com.tommer.pigeonmemory.capture.ScreenshotJobService
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
 import kotlinx.coroutines.Dispatchers
-import org.json.JSONObject
 import kotlinx.coroutines.withContext
-
-private fun isPermissionGranted(context: Context, permission: String): Boolean =
-    androidx.core.content.ContextCompat.checkSelfPermission(context, permission) ==
-        android.content.pm.PackageManager.PERMISSION_GRANTED
-
-private fun isNotificationPermissionGranted(context: Context): Boolean =
-    Build.VERSION.SDK_INT < 33 ||
-        isPermissionGranted(context, Manifest.permission.POST_NOTIFICATIONS)
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -188,15 +180,6 @@ fun SettingsScreen(
     var photoRequested by remember { mutableStateOf(false) }
     var notifHadRationale by remember { mutableStateOf(false) }
     var notifRequested by remember { mutableStateOf(false) }
-    val openAppSettings: () -> Unit = {
-        safeStartActivity(
-            context,
-            Intent(
-                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                Uri.parse("package:${context.packageName}")
-            )
-        )
-    }
 
     val notifLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -208,7 +191,7 @@ fun SettingsScreen(
                 activity, Manifest.permission.POST_NOTIFICATIONS
             )
         ) {
-            openAppSettings()
+            openAppSettings(context)
         }
     }
     val photoLauncher = rememberLauncherForActivityResult(
@@ -222,7 +205,7 @@ fun SettingsScreen(
                 activity, photoPermissionName()
             )
         ) {
-            openAppSettings()
+            openAppSettings(context)
         }
     }
 
@@ -364,14 +347,11 @@ fun SettingsScreen(
                             )
                         }
                     )
-                    ListItem(
-                        headlineContent = { Text("截圖監聽") },
-                        supportingContent = { Text("有新截圖即擷取入倉並通知你是否分析（背景觸發，無需常駐通知）") },
-                        trailingContent = {
-                            Switch(checked = watch, onCheckedChange = null)
-                        },
-                        modifier = Modifier.toggleable(value = watch, role = Role.Switch) {
-                            val v = !watch
+                    SettingsSwitchRow(
+                        title = "截圖監聽",
+                        supporting = "有新截圖即擷取入倉並通知你是否分析（背景觸發，無需常駐通知）",
+                        checked = watch,
+                        onCheckedChange = { v ->
                             watch = v
                             prefs.screenshotWatch = v
                             if (v) {
@@ -394,28 +374,22 @@ fun SettingsScreen(
                             } else {
                                 ScreenshotJobService.cancel(context)
                             }
-                        }.semantics(mergeDescendants = true) { }
+                        }
                     )
-                    ListItem(
-                        headlineContent = { Text("擷取後自動分析") },
-                        supportingContent = { Text("新截圖無需點按分析，可直接在背景分析並存入記憶倉") },
-                        trailingContent = {
-                            Switch(checked = autoAnalyze, onCheckedChange = null)
-                        },
-                        modifier = Modifier.toggleable(value = autoAnalyze, role = Role.Switch) {
-                            val v = !autoAnalyze
+                    SettingsSwitchRow(
+                        title = "擷取後自動分析",
+                        supporting = "新截圖無需點按分析，可直接在背景分析並存入記憶倉",
+                        checked = autoAnalyze,
+                        onCheckedChange = { v ->
                             autoAnalyze = v
                             prefs.autoAnalyze = v
-                        }.semantics(mergeDescendants = true) { }
+                        }
                     )
-                    ListItem(
-                        headlineContent = { Text("分析後移除圖庫原圖") },
-                        supportingContent = { Text("分析完成後刪除圖庫原截圖，App 內副本會保留") },
-                        trailingContent = {
-                            Switch(checked = removeOriginal, onCheckedChange = null)
-                        },
-                        modifier = Modifier.toggleable(value = removeOriginal, role = Role.Switch) {
-                            val v = !removeOriginal
+                    SettingsSwitchRow(
+                        title = "分析後移除圖庫原圖",
+                        supporting = "分析完成後刪除圖庫原截圖，App 內副本會保留",
+                        checked = removeOriginal,
+                        onCheckedChange = { v ->
                             removeOriginal = v
                             prefs.removeOriginalAfterAnalyze = v
                             if (v && android.os.Build.VERSION.SDK_INT >= 31 &&
@@ -429,7 +403,7 @@ fun SettingsScreen(
                                     )
                                 )
                             }
-                        }.semantics(mergeDescendants = true) { }
+                        }
                     )
                 }
             }
@@ -437,18 +411,15 @@ fun SettingsScreen(
             // 分析
             item {
                 SettingsSection("分析") {
-                    ListItem(
-                        leadingContent = { TonalIcon(Icons.Filled.AutoAwesome) },
-                        headlineContent = { Text("雲端 AI 分析（OpenCode Go）") },
-                        trailingContent = {
-                            Switch(checked = cloudEnabled, onCheckedChange = null)
-                        },
-                        modifier = Modifier.toggleable(value = cloudEnabled, role = Role.Switch) {
-                            val v = !cloudEnabled
+                    SettingsSwitchRow(
+                        icon = Icons.Filled.AutoAwesome,
+                        title = "雲端 AI 分析（OpenCode Go）",
+                        checked = cloudEnabled,
+                        onCheckedChange = { v ->
                             cloudEnabled = v
                             prefs.cloudEnabled = v
                             if (!v) cloudTestResult = null
-                        }.semantics(mergeDescendants = true) { }
+                        }
                     )
                     if (cloudEnabled) {
                         OutlinedTextField(
@@ -477,7 +448,7 @@ fun SettingsScreen(
                                         cloudTesting = true
                                         cloudTestResult = null
                                         try {
-                                            cloudTestResult = testCloudConnection(cloudKey.trim())
+                                            cloudTestResult = CloudAnalyzer.testConnection(cloudKey.trim())
                                         } finally {
                                             cloudTesting = false
                                         }
@@ -510,7 +481,6 @@ fun SettingsScreen(
                     var mpReady by remember { mutableStateOf(MediaPipeAnalyzer.isReady(context)) }
                     var modelSizeMb by remember { mutableStateOf(MediaPipeAnalyzer.modelSizeMb(context)) }
                     var deletingModel by remember { mutableStateOf(false) }
-                    val scope = rememberCoroutineScope()
                     LaunchedEffect(mpState) {
                         mpReady = MediaPipeAnalyzer.isReady(context)
                         modelSizeMb = MediaPipeAnalyzer.modelSizeMb(context)
@@ -544,40 +514,38 @@ fun SettingsScreen(
                                 onClick = {
                                     deletingModel = true
                                     val appContext = context.applicationContext
-                                    scope.launch(Dispatchers.IO) {
-                                        try {
-                                            MediaPipeAnalyzer.deleteModel(appContext)
-                                        } finally {
-                                            val ready = MediaPipeAnalyzer.isReady(appContext)
-                                            val sizeMb = MediaPipeAnalyzer.modelSizeMb(appContext)
-                                            withContext(Dispatchers.Main) {
-                                                mpReady = ready
-                                                modelSizeMb = sizeMb
-                                                deletingModel = false
+                                    settingsScope.launch {
+                                        val (ready, sizeMb) = withContext(Dispatchers.IO) {
+                                            try {
+                                                MediaPipeAnalyzer.deleteModel(appContext)
+                                            } catch (_: Exception) {
+                                                // 刪除過程發生例外仍重查檔案狀態
                                             }
+                                            MediaPipeAnalyzer.isReady(appContext) to
+                                                MediaPipeAnalyzer.modelSizeMb(appContext)
                                         }
+                                        mpReady = ready
+                                        modelSizeMb = sizeMb
+                                        deletingModel = false
                                     }
                                 },
                                 enabled = !deletingModel
                             ) { Text(if (deletingModel) "刪除中…" else "刪除模型") }
                         } else {
                             FilledTonalButton(
-                                onClick = { scope.launch { MediaPipeAnalyzer.download(context) } },
+                                onClick = { settingsScope.launch { MediaPipeAnalyzer.download(context) } },
                                 enabled = mpState !is MediaPipeAnalyzer.DownloadState.Downloading
                             ) { Text("下載本地模型") }
                         }
                     }
-                    ListItem(
-                        headlineContent = { Text("本地模型 GPU 加速") },
-                        supportingContent = { Text("開：分析速度較快，但期間手機可能出現延遲；關（預設）：使用 CPU，速度較慢但不影響操作") },
-                        trailingContent = {
-                            Switch(checked = localModelUseGpu, onCheckedChange = null)
-                        },
-                        modifier = Modifier.toggleable(value = localModelUseGpu, role = Role.Switch) {
-                            val v = !localModelUseGpu
+                    SettingsSwitchRow(
+                        title = "本地模型 GPU 加速",
+                        supporting = "開：分析速度較快，但期間手機可能出現延遲；關（預設）：使用 CPU，速度較慢但不影響操作",
+                        checked = localModelUseGpu,
+                        onCheckedChange = { v ->
                             localModelUseGpu = v
                             prefs.localModelUseGpu = v
-                        }.semantics(mergeDescendants = true) { }
+                        }
                     )
                 }
             }
@@ -585,29 +553,23 @@ fun SettingsScreen(
             // 通知
             item {
                 SettingsSection("通知") {
-                    ListItem(
-                        headlineContent = { Text("取餐號常駐通知") },
-                        supportingContent = { Text("偵測到取餐號／取件碼時，以常駐通知顯示號碼") },
-                        trailingContent = {
-                            Switch(checked = pickupNotification, onCheckedChange = null)
-                        },
-                        modifier = Modifier.toggleable(value = pickupNotification, role = Role.Switch) {
-                            val v = !pickupNotification
+                    SettingsSwitchRow(
+                        title = "取餐號常駐通知",
+                        supporting = "偵測到取餐號／取件碼時，以常駐通知顯示號碼",
+                        checked = pickupNotification,
+                        onCheckedChange = { v ->
                             pickupNotification = v
                             prefs.pickupNotificationEnabled = v
-                        }.semantics(mergeDescendants = true) { }
+                        }
                     )
-                    ListItem(
-                        headlineContent = { Text("已取餐後自動刪除") },
-                        supportingContent = { Text("點按「已取餐」後自動刪除該則記憶") },
-                        trailingContent = {
-                            Switch(checked = autoDeleteOnPickup, onCheckedChange = null)
-                        },
-                        modifier = Modifier.toggleable(value = autoDeleteOnPickup, role = Role.Switch) {
-                            val v = !autoDeleteOnPickup
+                    SettingsSwitchRow(
+                        title = "已取餐後自動刪除",
+                        supporting = "點按「已取餐」後自動刪除該則記憶",
+                        checked = autoDeleteOnPickup,
+                        onCheckedChange = { v ->
                             autoDeleteOnPickup = v
                             prefs.autoDeleteOnPickup = v
-                        }.semantics(mergeDescendants = true) { }
+                        }
                     )
                 }
             }
@@ -724,7 +686,7 @@ fun SettingsScreen(
                             val showRationale = activity != null &&
                                 ActivityCompat.shouldShowRequestPermissionRationale(activity, perm)
                             if (photoGranted || partialPhotoGranted || (photoRequested && !showRationale)) {
-                                openAppSettings()
+                                openAppSettings(context)
                             } else {
                                 photoHadRationale = showRationale
                                 photoLauncher.launch(perm)
@@ -740,7 +702,7 @@ fun SettingsScreen(
                             val showRationale = activity != null &&
                                 ActivityCompat.shouldShowRequestPermissionRationale(activity, perm)
                             if (notifGranted || (notifRequested && !showRationale)) {
-                                openAppSettings()
+                                openAppSettings(context)
                             } else {
                                 notifHadRationale = showRationale
                                 notifLauncher.launch(perm)
@@ -961,6 +923,31 @@ private fun SettingsRow(
 }
 
 @Composable
+private fun SettingsSwitchRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    supporting: String? = null,
+    icon: ImageVector? = null
+) {
+    ListItem(
+        leadingContent = icon?.let { { TonalIcon(it) } },
+        headlineContent = { Text(title) },
+        supportingContent = supporting?.let { { Text(it) } },
+        trailingContent = {
+            Switch(checked = checked, onCheckedChange = null)
+        },
+        modifier = Modifier
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onCheckedChange
+            )
+            .semantics(mergeDescendants = true) { }
+    )
+}
+
+@Composable
 private fun GuideStep(number: Int, text: String) {
     Row(verticalAlignment = Alignment.Top) {
         Surface(
@@ -982,68 +969,5 @@ private fun GuideStep(number: Int, text: String) {
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-    }
-}
-
-/** 以目前輸入的 Key 發出最小請求；不記錄 Key 或請求內容。 */
-private suspend fun testCloudConnection(apiKey: String): String = withContext(Dispatchers.IO) {
-    var connection: java.net.HttpURLConnection? = null
-    try {
-        val requestBody = JSONObject()
-            .put("model", "kimi-k3.1-pro")
-            .put("reasoning_effort", "low")
-            .put("max_tokens", 256)
-            .put(
-                "messages",
-                org.json.JSONArray().put(
-                    JSONObject()
-                        .put("role", "user")
-                        .put("content", "ping")
-                )
-            )
-            .toString()
-            .toByteArray(Charsets.UTF_8)
-
-        val conn = java.net.URL(
-            "https://opencode.ai/zen/go/v1/chat/completions"
-        ).openConnection() as java.net.HttpURLConnection
-        connection = conn
-        conn.requestMethod = "POST"
-        conn.connectTimeout = 15_000
-        conn.readTimeout = 30_000
-        conn.doOutput = true
-        conn.setRequestProperty("Authorization", "Bearer $apiKey")
-        conn.setRequestProperty("Content-Type", "application/json")
-        conn.setRequestProperty("x-opencode-session", "ses_pigeonmemory")
-        conn.setFixedLengthStreamingMode(requestBody.size)
-        conn.outputStream.use { it.write(requestBody) }
-
-        val code = conn.responseCode
-        if (code == java.net.HttpURLConnection.HTTP_OK) {
-            "連線成功"
-        } else {
-            val errorResponse = conn.errorStream
-                ?.bufferedReader(Charsets.UTF_8)
-                ?.use { it.readText() }
-                .orEmpty()
-            val safeErrorResponse = if (apiKey.isNotEmpty()) {
-                errorResponse.replace(apiKey, "[已隱藏]")
-            } else {
-                errorResponse
-            }
-            val detail = safeErrorResponse.take(200).trim()
-            if (detail.isEmpty()) "失敗：HTTP $code" else "失敗：HTTP $code：$detail"
-        }
-    } catch (e: Exception) {
-        val detail = e.message?.trim()?.takeIf { it.isNotEmpty() }
-            ?: e.javaClass.simpleName
-        val safeDetail = if (apiKey.isNotEmpty()) {
-            detail.replace(apiKey, "[已隱藏]")
-        } else {
-            detail
-        }
-        "失敗：$safeDetail"
-    } finally {
-        connection?.disconnect()
     }
 }

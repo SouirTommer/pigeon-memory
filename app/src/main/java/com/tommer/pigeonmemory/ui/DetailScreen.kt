@@ -115,7 +115,6 @@ import coil.size.Dimension
 import coil.size.Precision
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.util.Prefs
-import com.tommer.pigeonmemory.util.codesOf
 import com.tommer.pigeonmemory.util.buildCalendarInsertIntent
 import com.tommer.pigeonmemory.util.buildMapsIntent
 import com.tommer.pigeonmemory.util.parseEventTimeMillis
@@ -230,9 +229,6 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
             try { JSONObject(raw) } catch (e: Exception) { null }
         }
     }
-    val entities = remember(parsedJson) {
-        if (parsedJson == null) emptyList() else parseEntities(parsedJson.toString())
-    }
     val codes = remember(parsedJson) {
         if (parsedJson == null) {
             emptyList()
@@ -243,7 +239,6 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                 .mapNotNull { i -> arr.optString(i).takeIf { it.isNotBlank() } }
         }
     }
-    val otherEntities = remember(entities) { entities.filter { it.first != "代碼" } }
     val detailActions = remember(current?.id, current?.actionItemsCsv) {
         current?.actionItems() ?: emptyList()
     }
@@ -253,9 +248,12 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
     val firstPlace = remember(parsedJson) {
         parsedJson?.optJSONArray("places")?.optString(0)?.takeIf { s -> s.isNotBlank() }
     }
-    val eventTime = remember(parsedJson) {
-        parsedJson?.optJSONArray("eventTime")?.optString(0)?.takeIf { it.isNotBlank() }
+    val rawEventTimes = remember(parsedJson) {
+        val arr = parsedJson?.optJSONArray("eventTime")
+        if (arr == null) emptyList()
+        else (0 until arr.length()).mapNotNull { i -> arr.optString(i).takeIf { it.isNotBlank() } }
     }
+    val eventTime = rawEventTimes.firstOrNull()
     val eventMillis = remember(eventTime) { eventTime?.let { parseEventTimeMillis(it) } }
     val eventEndTime = remember(parsedJson) {
         parsedJson?.optJSONArray("eventEndTime")?.optString(0)?.takeIf { it.isNotBlank() }
@@ -276,6 +274,14 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
         val endText = eventEndTime?.let { formatEventValue(it) }
         if (startText == null) null
         else "活動時間：" + startText + (endText?.let { " – $it" } ?: "")
+    }
+    val otherEntities = remember(parsedJson, eventRangeText, rawEventTimes) {
+        val parsed = if (parsedJson == null) emptyList() else parseEntities(parsedJson)
+        if (eventRangeText == null && rawEventTimes.isNotEmpty()) {
+            parsed + ("活動時間" to rawEventTimes)
+        } else {
+            parsed
+        }
     }
 
     Scaffold(
@@ -398,7 +404,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                 confirmButton = {
                     TextButton(onClick = {
                         showDeleteDialog = false
-                        val hadCodes = codesOf(current.entitiesJson).isNotEmpty()
+                        val hadCodes = codes.isNotEmpty()
                         vm.delete(current)
                         if (hadCodes) vm.showHomeMessage("已移除取餐號通知")
                         onBack()
@@ -659,9 +665,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                             }
                         }
                         if (eventMillis != null) {
-                            val extractedInfoShowsEventTime =
-                                otherEntities.any { it.first == "活動時間" }
-                            if (eventRangeText != null && !extractedInfoShowsEventTime) {
+                            if (eventRangeText != null) {
                                 Text(
                                     eventRangeText,
                                     style = MaterialTheme.typography.bodyMedium,
@@ -829,9 +833,9 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
 
         if (showCategorySheet) {
             val usedCategories by vm.categories.collectAsStateWithLifecycle()
+            val subcategoriesByCategory by vm.subcategoriesByCategory.collectAsStateWithLifecycle()
             var pickedCategory by remember { mutableStateOf(current.category) }
-            val sheetSubs by remember(pickedCategory) { vm.subcategoriesFor(pickedCategory) }
-                .collectAsStateWithLifecycle(initialValue = SubcategoryLoadState())
+            val sheetSubs = subcategoriesByCategory[pickedCategory].orEmpty()
             fun applyCategory(cat: String, sub: String) {
                 val prevCat = current.category
                 val prevSub = current.subcategory
@@ -884,7 +888,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                                 } else null
                             )
                         }
-                        items(sheetSubs.values.distinct()) { s ->
+                        items(sheetSubs) { s ->
                             val selected = current.category == pickedCategory && current.subcategory == s
                             FilterChip(
                                 selected = selected,
@@ -909,54 +913,49 @@ private fun analyzerLabel(analyzer: String): String = when (analyzer) {
     else -> analyzer
 }
 
-private fun parseEntities(json: String): List<Pair<String, List<String>>> {
-    return try {
-        val obj = JSONObject(json)
-        val labels = mapOf(
-            "codes" to "代碼", "dates" to "日期", "eventTime" to "活動時間", "places" to "地點", "people" to "人物", "phones" to "電話", "urls" to "連結"
-        )
-        labels.entries.mapNotNull { (key, label) ->
-            val arr = obj.optJSONArray(key) ?: return@mapNotNull null
-            if (arr.length() == 0) return@mapNotNull null
-            label to (0 until arr.length()).map { arr.getString(it) }
+private fun parseEntities(obj: JSONObject): List<Pair<String, List<String>>> {
+    val labels = mapOf(
+        "dates" to "日期", "places" to "地點", "people" to "人物", "phones" to "電話", "urls" to "連結"
+    )
+    return labels.entries.mapNotNull { (key, label) ->
+        val arr = obj.optJSONArray(key) ?: return@mapNotNull null
+        val values = (0 until arr.length()).mapNotNull { i ->
+            arr.optString(i).takeIf { it.isNotBlank() }
         }
-    } catch (e: Exception) {
-        emptyList()
+        if (values.isEmpty()) null else label to values
     }
 }
 
 private fun shareItem(scope: CoroutineScope, context: Context, item: MemoryItem) {
     val path = item.screenshotPath
     val file = if (path != null) File(path) else null
-    scope.launch(Dispatchers.IO) {
-        val exists = file?.exists() == true
-        withContext(Dispatchers.Main) {
-            if (file != null && exists) {
-                // 分享截圖本身，唔係 OCR 文字
-                val uri = try {
-                    androidx.core.content.FileProvider.getUriForFile(
-                        context, context.packageName + ".fileprovider", file
-                    )
-                } catch (e: IllegalArgumentException) {
-                    android.util.Log.w("PigeonUI", "Cannot create share URI", e)
-                    return@withContext
-                }
-                val intent = Intent(Intent.ACTION_SEND).apply {
-                    type = if (file.extension.equals("png", ignoreCase = true)) "image/png" else "image/jpeg"
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                safeStartActivity(context, Intent.createChooser(intent, "分享截圖"))
-            } else {
-                val text = buildString {
-                    append(item.title).append("\n").append(item.summary)
-                }
-                val intent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, text)
-                }
-                safeStartActivity(context, Intent.createChooser(intent, "分享記憶"))
+    scope.launch {
+        val exists = withContext(Dispatchers.IO) { file?.exists() == true }
+        if (file != null && exists) {
+            // 分享截圖本身，唔係 OCR 文字
+            val uri = try {
+                androidx.core.content.FileProvider.getUriForFile(
+                    context, context.packageName + ".fileprovider", file
+                )
+            } catch (e: IllegalArgumentException) {
+                android.util.Log.w("PigeonUI", "Cannot create share URI", e)
+                return@launch
             }
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = if (file.extension.equals("png", ignoreCase = true)) "image/png" else "image/jpeg"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            safeStartActivity(context, Intent.createChooser(intent, "分享截圖"))
+        } else {
+            val text = buildString {
+                append(item.title).append("\n").append(item.summary)
+            }
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+            safeStartActivity(context, Intent.createChooser(intent, "分享記憶"))
         }
     }
 }

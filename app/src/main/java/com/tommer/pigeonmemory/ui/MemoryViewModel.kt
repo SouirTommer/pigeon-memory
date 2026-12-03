@@ -38,11 +38,6 @@ private data class MemoryFilter(
     val appFilter: String
 )
 
-data class SubcategoryLoadState(
-    val values: List<String> = emptyList(),
-    val loaded: Boolean = false
-)
-
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class MemoryViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = (app as PigeonApp).repository
@@ -52,7 +47,9 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
     val subcategory = MutableStateFlow("全部")
     val appFilter = MutableStateFlow("全部")
 
-    private val firstItemsEmitted = MutableStateFlow(false)
+    private val _isLoading = MutableStateFlow(true)
+    /** 首次載入中（Flow 未有任何發射）為 true；首頁顯示進度圈而非空狀態。 */
+    val isLoading: StateFlow<Boolean> = _isLoading
 
     private val reanalyzingIds = mutableSetOf<Long>()
 
@@ -88,14 +85,9 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
                     result
                 }
             }
-            .onStart { firstItemsEmitted.value = false }
-            .onEach { firstItemsEmitted.value = true }
+            .onStart { _isLoading.value = true }
+            .onEach { _isLoading.value = false }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    /** 首次載入中（Flow 未有任何發射）為 true；首頁顯示進度圈而非空狀態。 */
-    val isLoading: StateFlow<Boolean> = firstItemsEmitted
-        .map { !it }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
 
     /** 各大分類嘅記憶數量。 */
     val categoryCounts: StateFlow<Map<String, Int>> =
@@ -107,7 +99,9 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
     val subcategoriesByCategory: StateFlow<Map<String, List<String>>> =
         repo.observeCategoryPairs().map { pairs ->
             pairs.groupBy { it.category }
-                .mapValues { (_, v) -> v.map { it.subcategory }.filter { it.isNotBlank() }.distinct() }
+                .mapValues { (_, v) ->
+                    v.map { it.subcategory }.filter { it.isNotBlank() }.distinct().sorted()
+                }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     /** 現有分類 = 預設分類 + 資料庫入面用緊嘅（連 AI 動態生成嘅）。 */
@@ -120,27 +114,9 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
         repo.observeSourceLabels()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    suspend fun currentCategoryTree(): String =
-        repo.categoryTree()
-
-    fun subcategoriesFor(category: String): Flow<SubcategoryLoadState> =
-        repo.observeSubcategories(category)
-            .map { SubcategoryLoadState(values = it, loaded = true) }
-            .onStart { emit(SubcategoryLoadState()) }
-
     fun observeItem(id: Long): Flow<MemoryItem?> = repo.observeById(id)
 
-    fun delete(item: MemoryItem) = viewModelScope.launch {
-        val context = getApplication<Application>()
-        val path = item.screenshotPath
-        LiveUpdateManager.dismissPickupCode(context, item.id)
-        repo.delete(item)
-        withContext(Dispatchers.IO) {
-            if (!path.isNullOrBlank() && repo.countByScreenshotPath(path) == 0) {
-                runCatching { File(path).delete() }
-            }
-        }
-    }
+    fun delete(item: MemoryItem) = deleteAll(listOf(item.id))
 
     fun deleteAll(ids: List<Long>) = viewModelScope.launch {
         if (ids.isEmpty()) return@launch
@@ -184,12 +160,13 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
             bmp = item.screenshotPath?.let { path ->
                 withContext(Dispatchers.IO) { decodeBitmapDownsampled(path, 2048) }
             }
+            val categoryTree = repo.categoryTree()
             val cloud = if (CloudAnalyzer.isReady(context)) {
                 if (!silent) {
                     LiveUpdateManager.showProgress(context, item.id, "雲端 AI 分析中", 0, "分析中")
                 }
                 CloudAnalyzer.analyze(
-                    context, item.rawText, item.ocrText, item.sourceLabel, currentCategoryTree(), bmp
+                    context, item.rawText, item.ocrText, item.sourceLabel, categoryTree, bmp
                 )
             } else null
             // 雲端無結果先用本機模型（LiteRT-LM）；模型未下載／失敗就只留基本記錄
@@ -199,7 +176,7 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
                     LiveUpdateManager.showProgress(context, item.id, "本機 AI 分析中", 0, "分析中")
                 }
                 MediaPipeAnalyzer.analyze(
-                    context, item.rawText, item.ocrText, item.sourceLabel, currentCategoryTree(), bmp
+                    context, item.rawText, item.ocrText, item.sourceLabel, categoryTree, bmp
                 )
             } else null
             val result = cloud ?: mp ?: bareFallbackResult(item.rawText, item.ocrText, item.sourceLabel)

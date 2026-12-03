@@ -1,8 +1,14 @@
 package com.tommer.pigeonmemory.ui
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.ContextCompat
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.data.MemoryListItem
 import java.text.SimpleDateFormat
@@ -64,4 +70,31 @@ internal fun safeStartActivity(
         onError?.invoke()
         false
     }
+}
+
+internal fun isPermissionGranted(context: Context, permission: String): Boolean =
+    ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+
+internal fun photoPermissionName(): String =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        Manifest.permission.READ_MEDIA_IMAGES
+    } else {
+        Manifest.permission.READ_EXTERNAL_STORAGE
+    }
+
+internal fun hasPhotoPermission(context: Context): Boolean =
+    isPermissionGranted(context, photoPermissionName())
+
+internal fun isNotificationPermissionGranted(context: Context): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        isPermissionGranted(context, Manifest.permission.POST_NOTIFICATIONS)
+
+internal fun openAppSettings(context: Context) {
+    safeStartActivity(
+        context,
+        Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:${context.packageName}")
+        )
+    )
 }

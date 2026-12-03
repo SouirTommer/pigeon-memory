@@ -7,7 +7,6 @@ import android.app.StatusBarManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.drawable.Icon as AndroidIcon
 import android.net.Uri
 import android.os.Build
@@ -90,7 +89,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
     var step by remember { mutableStateOf(STEP_WELCOME) }
 
     var photoGranted by remember { mutableStateOf(hasPhotoPermission(context)) }
-    var notifGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
+    var notifGranted by remember { mutableStateOf(isNotificationPermissionGranted(context)) }
     var usageGranted by remember { mutableStateOf(ForegroundAppResolver.hasUsageAccess(context)) }
     var batteryUnrestricted by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
     var photoRequested by remember { mutableStateOf(false) }
@@ -106,7 +105,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
         ActivityResultContracts.RequestPermission()
     ) {
         notifRequested = true
-        notifGranted = hasNotificationPermission(context)
+        notifGranted = isNotificationPermissionGranted(context)
     }
 
     // 由系統設定返回時（ON_RESUME）重新檢查狀態，與設定頁做法一致
@@ -115,7 +114,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 photoGranted = hasPhotoPermission(context)
-                notifGranted = hasNotificationPermission(context)
+                notifGranted = isNotificationPermissionGranted(context)
                 usageGranted = ForegroundAppResolver.hasUsageAccess(context)
                 batteryUnrestricted = isIgnoringBatteryOptimizations(context)
             }
@@ -145,28 +144,47 @@ fun OnboardingScreen(onFinish: () -> Unit) {
             ) {
                 when (step) {
                     STEP_WELCOME -> WelcomeStep()
-                    STEP_PHOTO -> PhotoPermissionStep(
+                    STEP_PHOTO -> RuntimePermissionStep(
+                        icon = Icons.Filled.PhotoLibrary,
+                        title = "讀取相片權限",
+                        body = "需要讀取截圖才能擷取。App 只會處理相簿中的截圖，其他相片不會被讀取。",
+                        requestLabel = "允許讀取相片",
                         granted = photoGranted,
                         requested = photoRequested,
                         onRequest = { photoLauncher.launch(photoPermissionName()) },
                         onOpenSettings = { openAppSettings(context) }
                     )
-                    STEP_NOTIFICATION -> NotificationPermissionStep(
+                    STEP_NOTIFICATION -> RuntimePermissionStep(
+                        icon = Icons.Filled.Notifications,
+                        title = "通知權限",
+                        body = "擷取後會透過通知詢問你是否要分析。若沒有通知，便無法即時提示你分析截圖。",
+                        requestLabel = "允許通知",
                         granted = notifGranted,
                         requested = notifRequested,
                         onRequest = { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
                         onOpenSettings = { openAppSettings(context) }
                     )
-                    STEP_USAGE -> UsageAccessStep(
+                    STEP_USAGE -> SystemSettingsStep(
+                        icon = Icons.Filled.Language,
+                        title = "使用情況存取權",
+                        body = "用來標示截圖來自哪個 App（可選）。不授權也可正常使用，只是來源標示會留空。",
                         granted = usageGranted,
+                        openLabel = "開啟使用情況存取設定",
                         onOpen = {
                             runCatching {
                                 context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
                             }
                         }
                     )
-                    STEP_BATTERY -> BatteryStep(
-                        unrestricted = batteryUnrestricted,
+                    STEP_BATTERY -> SystemSettingsStep(
+                        icon = Icons.Filled.BatteryChargingFull,
+                        title = "電池不受限制",
+                        body = "背景擷取與分析需要持續執行。將電池用量設為「不受限制」，可避免系統延遲或終止背景工作。",
+                        granted = batteryUnrestricted,
+                        openLabel = "設定電池不受限制",
+                        grantedLabel = "電池已不受限制",
+                        deniedLabel = "尚未設為不受限制",
+                        grantedMessage = "設定已完成，可以按「下一步」繼續。",
                         onOpen = {
                             val opened = runCatching {
                                 context.startActivity(
@@ -338,17 +356,17 @@ private fun WelcomeStep() {
 }
 
 @Composable
-private fun PhotoPermissionStep(
+private fun RuntimePermissionStep(
+    icon: ImageVector,
+    title: String,
+    body: String,
+    requestLabel: String,
     granted: Boolean,
     requested: Boolean,
     onRequest: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
-    StepHeader(
-        icon = Icons.Filled.PhotoLibrary,
-        title = "讀取相片權限",
-        body = "需要讀取截圖才能擷取。App 只會處理相簿中的截圖，其他相片不會被讀取。"
-    )
+    StepHeader(icon = icon, title = title, body = body)
     StatusText(granted)
     if (granted) {
         Text(
@@ -358,7 +376,7 @@ private fun PhotoPermissionStep(
         )
     } else {
         Button(onClick = onRequest, modifier = Modifier.fillMaxWidth()) {
-            Text("允許讀取相片")
+            Text(requestLabel)
         }
         if (requested) {
             Spacer(Modifier.height(8.dp))
@@ -376,91 +394,32 @@ private fun PhotoPermissionStep(
 }
 
 @Composable
-private fun NotificationPermissionStep(
+private fun SystemSettingsStep(
+    icon: ImageVector,
+    title: String,
+    body: String,
     granted: Boolean,
-    requested: Boolean,
-    onRequest: () -> Unit,
-    onOpenSettings: () -> Unit
+    openLabel: String,
+    onOpen: () -> Unit,
+    grantedLabel: String = "已授權",
+    deniedLabel: String = "未授權",
+    grantedMessage: String = "權限已開啟，可以按「下一步」繼續。"
 ) {
-    StepHeader(
-        icon = Icons.Filled.Notifications,
-        title = "通知權限",
-        body = "擷取後會透過通知詢問你是否要分析。若沒有通知，便無法即時提示你分析截圖。"
-    )
-    StatusText(granted)
-    if (granted) {
-        Text(
-            "權限已開啟，可以按「下一步」繼續。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    } else {
-        Button(onClick = onRequest, modifier = Modifier.fillMaxWidth()) {
-            Text("允許通知")
-        }
-        if (requested) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "如系統不再顯示授權視窗，表示已被永久拒絕，請到系統設定手動開啟。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
-                Text("開啟應用程式設定")
-            }
-        }
-    }
-}
-
-@Composable
-private fun UsageAccessStep(granted: Boolean, onOpen: () -> Unit) {
-    StepHeader(
-        icon = Icons.Filled.Language,
-        title = "使用情況存取權",
-        body = "用來標示截圖來自哪個 App（可選）。不授權也可正常使用，只是來源標示會留空。"
-    )
-    StatusText(granted)
-    if (granted) {
-        Text(
-            "權限已開啟，可以按「下一步」繼續。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    } else {
-        Button(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
-            Text("開啟使用情況存取設定")
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "授權後返回此頁，狀態會自動更新。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-@Composable
-private fun BatteryStep(unrestricted: Boolean, onOpen: () -> Unit) {
-    StepHeader(
-        icon = Icons.Filled.BatteryChargingFull,
-        title = "電池不受限制",
-        body = "背景擷取與分析需要持續執行。將電池用量設為「不受限制」，可避免系統延遲或終止背景工作。"
-    )
+    StepHeader(icon = icon, title = title, body = body)
     StatusText(
-        unrestricted,
-        grantedLabel = "電池已不受限制",
-        deniedLabel = "尚未設為不受限制"
+        granted,
+        grantedLabel = grantedLabel,
+        deniedLabel = deniedLabel
     )
-    if (unrestricted) {
+    if (granted) {
         Text(
-            "設定已完成，可以按「下一步」繼續。",
+            grantedMessage,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     } else {
         Button(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
-            Text("設定電池不受限制")
+            Text(openLabel)
         }
         Spacer(Modifier.height(8.dp))
         Text(
@@ -596,36 +555,6 @@ private fun HowToRow(number: String, text: String) {
     }
 }
 
-fun photoPermissionName(): String =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        Manifest.permission.READ_MEDIA_IMAGES
-    } else {
-        Manifest.permission.READ_EXTERNAL_STORAGE
-    }
-
-fun hasPhotoPermission(context: Context): Boolean =
-    ContextCompat.checkSelfPermission(context, photoPermissionName()) ==
-        PackageManager.PERMISSION_GRANTED
-
-private fun hasNotificationPermission(context: Context): Boolean =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-            PackageManager.PERMISSION_GRANTED
-    } else {
-        true
-    }
-
 private fun isIgnoringBatteryOptimizations(context: Context): Boolean =
     context.getSystemService(PowerManager::class.java)
         ?.isIgnoringBatteryOptimizations(context.packageName) == true
-
-private fun openAppSettings(context: Context) {
-    runCatching {
-        context.startActivity(
-            Intent(
-                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                Uri.parse("package:" + context.packageName)
-            )
-        )
-    }
-}

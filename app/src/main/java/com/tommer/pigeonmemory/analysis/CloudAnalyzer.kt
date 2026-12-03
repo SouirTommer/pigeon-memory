@@ -19,6 +19,11 @@ import kotlin.math.roundToInt
 object CloudAnalyzer {
     private const val TAG = "CloudAnalyzer"
     private const val ENDPOINT = "https://opencode.ai/zen/go/v1/chat/completions"
+    private const val MODEL = "kimi-k3.1-pro"
+    private const val REASONING_EFFORT = "low"
+    private const val SESSION_HEADER = "x-opencode-session"
+    private const val SESSION_ID = "ses_pigeonmemory"
+    private const val CONNECT_TIMEOUT_MS = 15_000
     private const val MAX_IMAGE_DIM = 2048
     private const val JPEG_QUALITY = 80
 
@@ -52,10 +57,7 @@ object CloudAnalyzer {
             val prompt = if (bitmap != null) {
                 AnalysisParser.buildImagePrompt(sourceLabel, categoryTree, ocrText)
             } else {
-                val text = listOf(rawText, ocrText)
-                    .filter { it.isNotBlank() }
-                    .joinToString("\n")
-                    .take(3000)
+                val text = AnalysisParser.combineInputText(rawText, ocrText)
                 AnalysisParser.buildPrompt(text, sourceLabel, categoryTree)
             }
 
@@ -81,7 +83,7 @@ object CloudAnalyzer {
                 .put(
                     JSONObject()
                         .put("role", "system")
-                        .put("content", "你是一個個人記憶整理助手，只輸出 JSON，不要加任何解釋。")
+                        .put("content", AnalysisParser.SYSTEM_INSTRUCTION)
                 )
                 .put(
                     JSONObject()
@@ -89,27 +91,12 @@ object CloudAnalyzer {
                         .put("content", contentParts)
                 )
 
-            val requestBody = JSONObject()
-                .put("model", "kimi-k3.1-pro")
-                .put("reasoning_effort", "low")
-                .put("max_tokens", 8192)
-                .put("messages", messages)
-                .toString()
-                .toByteArray(Charsets.UTF_8)
-
-            connection = (URL(ENDPOINT).openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 15_000
-                readTimeout = 120_000
-                doOutput = true
-                setRequestProperty(
-                    "Authorization",
-                    "Bearer ${Prefs(context).cloudKey.trim()}"
-                )
-                setRequestProperty("Content-Type", "application/json")
-                setRequestProperty("x-opencode-session", "ses_pigeonmemory")
-                setFixedLengthStreamingMode(requestBody.size)
-            }
+            val requestBody = buildRequestBody(messages, maxTokens = 8192)
+            connection = openRequestConnection(
+                apiKey = Prefs(context).cloudKey.trim(),
+                requestBodySize = requestBody.size,
+                readTimeoutMs = 120_000
+            )
 
             connection.outputStream.use { it.write(requestBody) }
 
@@ -157,6 +144,80 @@ object CloudAnalyzer {
         } finally {
             connection?.disconnect()
         }
+    }
+
+    /** 以目前輸入的 Key 發出最小請求；不記錄 Key 或請求內容。 */
+    suspend fun testConnection(apiKey: String): String = withContext(Dispatchers.IO) {
+        val key = apiKey.trim()
+        var connection: HttpURLConnection? = null
+        try {
+            val messages = JSONArray().put(
+                JSONObject()
+                    .put("role", "user")
+                    .put("content", "ping")
+            )
+            val requestBody = buildRequestBody(messages, maxTokens = 256)
+            connection = openRequestConnection(
+                apiKey = key,
+                requestBodySize = requestBody.size,
+                readTimeoutMs = 30_000
+            )
+            connection.outputStream.use { it.write(requestBody) }
+
+            val code = connection.responseCode
+            if (code == HttpURLConnection.HTTP_OK) {
+                "連線成功"
+            } else {
+                val errorResponse = connection.errorStream
+                    ?.bufferedReader(Charsets.UTF_8)
+                    ?.use { it.readText() }
+                    .orEmpty()
+                val safeErrorResponse = if (key.isNotEmpty()) {
+                    errorResponse.replace(key, "[已隱藏]")
+                } else {
+                    errorResponse
+                }
+                val detail = safeErrorResponse.take(200).trim()
+                if (detail.isEmpty()) "失敗：HTTP $code" else "失敗：HTTP $code：$detail"
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val detail = e.message?.trim()?.takeIf { it.isNotEmpty() }
+                ?: e.javaClass.simpleName
+            val safeDetail = if (key.isNotEmpty()) {
+                detail.replace(key, "[已隱藏]")
+            } else {
+                detail
+            }
+            "失敗：$safeDetail"
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    private fun buildRequestBody(messages: JSONArray, maxTokens: Int): ByteArray =
+        JSONObject()
+            .put("model", MODEL)
+            .put("reasoning_effort", REASONING_EFFORT)
+            .put("max_tokens", maxTokens)
+            .put("messages", messages)
+            .toString()
+            .toByteArray(Charsets.UTF_8)
+
+    private fun openRequestConnection(
+        apiKey: String,
+        requestBodySize: Int,
+        readTimeoutMs: Int
+    ): HttpURLConnection = (URL(ENDPOINT).openConnection() as HttpURLConnection).apply {
+        requestMethod = "POST"
+        connectTimeout = CONNECT_TIMEOUT_MS
+        readTimeout = readTimeoutMs
+        doOutput = true
+        setRequestProperty("Authorization", "Bearer $apiKey")
+        setRequestProperty("Content-Type", "application/json")
+        setRequestProperty(SESSION_HEADER, SESSION_ID)
+        setFixedLengthStreamingMode(requestBodySize)
     }
 
     private fun encodeBitmap(bitmap: Bitmap): String {

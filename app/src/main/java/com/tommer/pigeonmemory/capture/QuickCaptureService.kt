@@ -31,8 +31,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
-import java.io.FileOutputStream
-import java.util.UUID
 
 class QuickCaptureService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -179,19 +177,7 @@ class QuickCaptureService : Service() {
 
         val bitmap = acquireLatestImage(reader).use { image -> imageToBitmap(image) }
         try {
-            val dir = File(filesDir, "screenshots").apply { mkdirs() }
-            val file = File(dir, "quick_${UUID.randomUUID()}.jpg")
-            try {
-                FileOutputStream(file).use { output ->
-                    if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 85, output)) {
-                        throw IllegalStateException("截圖編碼失敗")
-                    }
-                }
-                return file
-            } catch (e: Exception) {
-                file.delete()
-                throw e
-            }
+            return CaptureCoordinator.writeCaptureBitmap(this, bitmap, prefix = "quick")
         } finally {
             bitmap.recycle()
         }

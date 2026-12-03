@@ -51,8 +51,6 @@ object MediaPipeAnalyzer {
     private val LEGACY_CACHE_MARKERS = listOf("litert", "xnnpack")
     private const val MAX_IMAGE_PIXELS = 600_000L
 
-    private const val SYSTEM_INSTRUCTION = "你是一個個人記憶整理助手，只輸出 JSON，不要加任何解釋。"
-
     sealed interface DownloadState {
         object Idle : DownloadState
         data class Downloading(val percent: Int, val downloadedMb: Long, val totalMb: Long) : DownloadState
@@ -113,7 +111,12 @@ object MediaPipeAnalyzer {
         }.onFailure { Log.w(TAG, "Failed to clear legacy cache files", it) }
     }
 
-    private fun oldModelFile(context: Context): File = File(File(context.filesDir, "models"), OLD_MODEL_FILE_NAME)
+    private fun deleteLegacyModels(context: Context) {
+        val modelsDir = File(context.filesDir, "models")
+        listOf(OLD_MODEL_FILE_NAME, OLD_E4B_FILE_NAME).forEach { name ->
+            runCatching { File(modelsDir, name).let { if (it.exists()) it.delete() } }
+        }
+    }
 
     fun isReady(context: Context): Boolean {
         val f = modelFile(context)
@@ -196,9 +199,8 @@ object MediaPipeAnalyzer {
                         tmp.delete()
                     }
 
-                    // Clean up the previous (Qwen) model file if it is still around.
-                    runCatching { oldModelFile(appCtx).let { if (it.exists()) it.delete() } }
-                    runCatching { File(File(appCtx.filesDir, "models"), OLD_E4B_FILE_NAME).let { if (it.exists()) it.delete() } }
+                    // Clean up previous model files if they are still around.
+                    deleteLegacyModels(appCtx)
 
                     // New model downloaded => stale compiled caches from the old E4B model are useless.
                     clearEngineCache(appCtx)
@@ -233,8 +235,7 @@ object MediaPipeAnalyzer {
             }
         }
         runCatching { modelFile(context).let { if (it.exists()) it.delete() } }
-        runCatching { oldModelFile(context).let { if (it.exists()) it.delete() } }
-        runCatching { File(File(context.filesDir, "models"), OLD_E4B_FILE_NAME).let { if (it.exists()) it.delete() } }
+        deleteLegacyModels(context)
         clearEngineCache(context)
         downloadState.value = DownloadState.Idle
     }
@@ -454,17 +455,14 @@ object MediaPipeAnalyzer {
                     Content.Text(prompt)
                 )
             } else {
-                val text = listOf(rawText, ocrText)
-                    .filter { it.isNotBlank() }
-                    .joinToString("\n")
-                    .take(3000)
+                val text = AnalysisParser.combineInputText(rawText, ocrText)
                 if (text.isBlank()) return@withContext null
                 prompt = AnalysisParser.buildPrompt(text, sourceLabel, categoryTree)
                 contents = Contents.of(Content.Text(prompt))
             }
 
             val config = ConversationConfig(
-                systemInstruction = Contents.of(SYSTEM_INSTRUCTION),
+                systemInstruction = Contents.of(AnalysisParser.SYSTEM_INSTRUCTION),
                 samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 1.0)
             )
 

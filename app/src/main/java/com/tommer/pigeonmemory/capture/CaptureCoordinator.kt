@@ -6,6 +6,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.widget.Toast
 import com.tommer.pigeonmemory.PigeonApp
+import com.tommer.pigeonmemory.analysis.AnalysisResult
 import com.tommer.pigeonmemory.analysis.CloudAnalyzer
 import com.tommer.pigeonmemory.analysis.bareFallbackResult
 import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
@@ -13,6 +14,7 @@ import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.OcrUtil
 import com.tommer.pigeonmemory.util.Prefs
+import com.tommer.pigeonmemory.util.codesOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -238,14 +240,7 @@ object CaptureCoordinator {
                 null
             }
             if (cloudResult != null) {
-                applyResult(app, itemId, ocrText, cloudResult, "cloud")
-                AnalysisLog.log(
-                    appContext, TAG,
-                    "分析完成 #$itemId（${cloudResult.title}，分類：${cloudResult.category}，分析器：cloud）"
-                )
-                if (notify) {
-                    showCompletionNotification(appContext, app, itemId, cloudResult.category)
-                }
+                completeAnalysis(appContext, app, itemId, ocrText, cloudResult, "cloud", notify)
             } else {
                 if (cloudReady) {
                     AnalysisLog.log(appContext, TAG, "雲端 AI 無結果，改用本機模型 #$itemId")
@@ -264,25 +259,11 @@ object CaptureCoordinator {
                     null
                 }
                 if (mpResult != null) {
-                    applyResult(app, itemId, ocrText, mpResult, "mediapipe")
-                    AnalysisLog.log(
-                        appContext, TAG,
-                        "分析完成 #$itemId（${mpResult.title}，分類：${mpResult.category}，分析器：mediapipe）"
-                    )
-                    if (notify) {
-                        showCompletionNotification(appContext, app, itemId, mpResult.category)
-                    }
+                    completeAnalysis(appContext, app, itemId, ocrText, mpResult, "mediapipe", notify)
                 } else {
                     AnalysisLog.log(appContext, TAG, "本機模型無結果，改用基本記錄 #$itemId")
                     val result = bareFallbackResult(item.rawText, ocrText, item.sourceLabel)
-                    applyResult(app, itemId, ocrText, result, "none")
-                    AnalysisLog.log(
-                        appContext, TAG,
-                        "分析完成 #$itemId（${result.title}，分類：${result.category}，分析器：none）"
-                    )
-                    if (notify) {
-                        showCompletionNotification(appContext, app, itemId, result.category)
-                    }
+                    completeAnalysis(appContext, app, itemId, ocrText, result, "none", notify)
                 }
             }
         } catch (e: CancellationException) {
@@ -296,14 +277,7 @@ object CaptureCoordinator {
             )
             try {
                 val result = bareFallbackResult(item.rawText, ocrText, item.sourceLabel)
-                applyResult(app, itemId, ocrText, result, "none")
-                AnalysisLog.log(
-                    appContext, TAG,
-                    "分析完成 #$itemId（${result.title}，分類：${result.category}，分析器：none）"
-                )
-                if (notify) {
-                    showCompletionNotification(appContext, app, itemId, result.category)
-                }
+                completeAnalysis(appContext, app, itemId, ocrText, result, "none", notify)
             } catch (_: Exception) {
                 LiveUpdateManager.finish(appContext, itemId)
             }
@@ -467,23 +441,30 @@ object CaptureCoordinator {
         }
     }
 
-    /** 分析完成通知：一律用普通完成通知（查看＋關閉）。 */
-    private fun maybeShowDone(context: Context, itemId: Long, category: String, itemTitle: String) {
-        LiveUpdateManager.showDone(context, itemId, category, itemTitle)
+    private suspend fun completeAnalysis(
+        context: Context,
+        app: PigeonApp,
+        itemId: Long,
+        ocrText: String,
+        result: AnalysisResult,
+        analyzer: String,
+        notify: Boolean
+    ) {
+        applyResult(app, itemId, ocrText, result, analyzer)
+        AnalysisLog.log(
+            context, TAG,
+            "分析完成 #$itemId（${result.title}，分類：${result.category}，分析器：$analyzer）"
+        )
+        if (notify) {
+            showCompletionNotification(context, app, itemId, result.category)
+        }
     }
 
     /** 回傳 true = 已出取餐／取件碼卡。 */
-    internal suspend fun maybeShowPickupCode(context: Context, app: PigeonApp, itemId: Long): Boolean {
+    private fun maybeShowPickupCode(context: Context, item: MemoryItem): Boolean {
         val appContext = context.applicationContext
         return try {
-            val item = app.repository.getById(itemId) ?: return false
-            val codes = try {
-                val arr = JSONObject(item.entitiesJson).optJSONArray("codes")
-                if (arr == null) emptyList()
-                else (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
-            } catch (e: Exception) {
-                emptyList()
-            }
+            val codes = codesOf(item.entitiesJson)
             if (codes.isEmpty()) return false
             val text = listOf(item.rawText, item.ocrText, item.title, item.summary).joinToString("\n")
             // 只認真正嘅取餐號／取件碼；普通訂單號碼（追蹤／付款用、冇取餐指示）唔出卡
@@ -504,7 +485,7 @@ object CaptureCoordinator {
                 mealLabel || counterHint || text.contains("取餐") -> "取餐號"
                 else -> "取件碼"
             }
-            LiveUpdateManager.showPickupCode(appContext, itemId, candidate, kind, item.sourceLabel)
+            LiveUpdateManager.showPickupCode(appContext, item.id, candidate, kind, item.sourceLabel)
             true
         } catch (e: Exception) { false /* 出通知失敗唔影響分析流程 */ }
     }
@@ -517,10 +498,9 @@ object CaptureCoordinator {
         context: Context, app: PigeonApp, itemId: Long, category: String
     ) {
         // 項目可能喺分析期間被新擷取或清理刪走，唔好為已不存在嘅列出了完成通知。
-        if (app.repository.getById(itemId) == null) return
-        if (maybeShowPickupCode(context, app, itemId)) return
-        val itemTitle = app.repository.getById(itemId)?.title ?: return
-        maybeShowDone(context, itemId, category, itemTitle)
+        val item = app.repository.getById(itemId) ?: return
+        if (maybeShowPickupCode(context, item)) return
+        LiveUpdateManager.showDone(context, itemId, category, item.title)
     }
 
     private suspend fun applyResult(
@@ -583,9 +563,9 @@ object CaptureCoordinator {
         }
     }
 
-    private fun writeCaptureBitmap(context: Context, bitmap: Bitmap): File {
+    internal fun writeCaptureBitmap(context: Context, bitmap: Bitmap, prefix: String = "shot"): File {
         val dir = File(context.filesDir, "screenshots").apply { mkdirs() }
-        val file = File(dir, "shot_${UUID.randomUUID()}.jpg")
+        val file = File(dir, "${prefix}_${UUID.randomUUID()}.jpg")
         try {
             FileOutputStream(file).use { out ->
                 if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)) {

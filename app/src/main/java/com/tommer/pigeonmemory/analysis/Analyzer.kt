@@ -35,6 +35,14 @@ fun bareFallbackResult(rawText: String, ocrText: String, sourceLabel: String): A
  */
 object AnalysisParser {
 
+    internal const val SYSTEM_INSTRUCTION = "你是一個個人記憶整理助手，只輸出 JSON，不要加任何解釋。"
+
+    internal fun combineInputText(rawText: String, ocrText: String): String =
+        listOf(rawText, ocrText)
+            .filter { it.isNotBlank() }
+            .joinToString("\n")
+            .take(3000)
+
     private const val PROMPT_SCHEMA =
         """{"title":"","summary":"","category":"","subcategory":"","eventTime":"","eventEndTime":"","tags":[],"actionItems":[],"entities":{"dates":[],"places":[],"people":[],"phones":[],"codes":[]}}"""
 
@@ -66,48 +74,52 @@ object AnalysisParser {
         "Existing category tree: $categoryTree. Choose the best existing top-level category first; only if none fits, create a broad new one (2-4 Chinese characters). Choose an existing subcategory under it first; only if none fits, create one (2-6 Chinese characters); if unclear, use an empty string. Do not create categories unnecessarily. Output Chinese category/subcategory names"
     }
 
-    internal fun buildImagePrompt(sourceLabel: String, categoryTree: String, ocrText: String = ""): String {
+    private fun buildStructuredPrompt(
+        copyDirective: String,
+        sourceLabel: String,
+        taskDirective: String,
+        categoryTree: String,
+        trailingBlock: String
+    ): String {
         val today = java.text.SimpleDateFormat("yyyy-MM-dd（EEEE）", java.util.Locale.CHINESE).format(java.util.Date())
+        return """
+        All output field values MUST be in Traditional Chinese (written Chinese). $copyDirective
+        You are a personal memory organizer. Today is $today. Source app: "$sourceLabel".
+        $taskDirective
+
+        Schema:
+        $PROMPT_SCHEMA
+
+        ${promptRules(categoryInstructionFor(categoryTree))}
+
+        $PROMPT_EXAMPLE
+$trailingBlock
+
+        Reminder: output ONLY valid JSON; all values MUST be in written Traditional Chinese; copy numbers, dates, and codes verbatim.
+        """.trimIndent()
+    }
+
+    internal fun buildImagePrompt(sourceLabel: String, categoryTree: String, ocrText: String = ""): String {
         val ocrBlock = if (ocrText.isNotBlank()) {
             "\nOCR reference (for exact spelling of names/numbers/codes only; ignore UI noise):\n<ocr>\n" + ocrText.take(1500) + "\n</ocr>"
         } else ""
-        return """
-        All output field values MUST be in Traditional Chinese (written Chinese). Copy visible numbers, dates, and codes verbatim.
-        You are a personal memory organizer. Today is $today. Source app: "$sourceLabel".
-        Read the image directly and output ONLY one valid JSON object (no markdown or explanation) using ONLY visible content; never guess, pad, or invent.
-
-        Schema:
-        $PROMPT_SCHEMA
-
-        ${promptRules(categoryInstructionFor(categoryTree))}
-
-        $PROMPT_EXAMPLE
-        $ocrBlock
-
-        Reminder: output ONLY valid JSON; all values MUST be in written Traditional Chinese; copy numbers, dates, and codes verbatim.
-        """.trimIndent()
+        return buildStructuredPrompt(
+            copyDirective = "Copy visible numbers, dates, and codes verbatim.",
+            sourceLabel = sourceLabel,
+            taskDirective = "Read the image directly and output ONLY one valid JSON object (no markdown or explanation) using ONLY visible content; never guess, pad, or invent.",
+            categoryTree = categoryTree,
+            trailingBlock = ocrBlock
+        )
     }
 
-    internal fun buildPrompt(text: String, sourceLabel: String, categoryTree: String): String {
-        val today = java.text.SimpleDateFormat("yyyy-MM-dd（EEEE）", java.util.Locale.CHINESE).format(java.util.Date())
-        return """
-        All output field values MUST be in Traditional Chinese (written Chinese). Copy numbers, dates, and codes verbatim.
-        You are a personal memory organizer. Today is $today. Source app: "$sourceLabel".
-        Analyze the captured text below and output ONLY one valid JSON object (no markdown or explanation) using ONLY content explicitly present in the text; never guess, pad, or invent.
-
-        Schema:
-        $PROMPT_SCHEMA
-
-        ${promptRules(categoryInstructionFor(categoryTree))}
-
-        $PROMPT_EXAMPLE
-
-        Captured text:
-        $text
-
-        Reminder: output ONLY valid JSON; all values MUST be in written Traditional Chinese; copy numbers, dates, and codes verbatim.
-        """.trimIndent()
-    }
+    internal fun buildPrompt(text: String, sourceLabel: String, categoryTree: String): String =
+        buildStructuredPrompt(
+            copyDirective = "Copy numbers, dates, and codes verbatim.",
+            sourceLabel = sourceLabel,
+            taskDirective = "Analyze the captured text below and output ONLY one valid JSON object (no markdown or explanation) using ONLY content explicitly present in the text; never guess, pad, or invent.",
+            categoryTree = categoryTree,
+            trailingBlock = "\nCaptured text:\n$text"
+        )
 
     /** 清理 AI 回傳嘅 summary：有時會變成 JSON 陣列字串或帶「標籤：」前綴，統一成 • 逐行。 */
     private fun cleanSummary(obj: JSONObject): String {
