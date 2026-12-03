@@ -447,9 +447,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                 confirmButton = {
                     TextButton(onClick = {
                         showDeleteDialog = false
-                        val hadCodes = codes.isNotEmpty()
                         vm.delete(current)
-                        if (hadCodes) vm.showHomeMessage("已移除取餐號通知")
                         onBack()
                     }) {
                         Text("刪除")

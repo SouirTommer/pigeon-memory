@@ -122,7 +122,6 @@ import coil.request.ImageRequest
 import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import com.tommer.pigeonmemory.data.MemoryListItem
 import com.tommer.pigeonmemory.util.Prefs
-import com.tommer.pigeonmemory.util.codesOf
 import kotlinx.coroutines.delay
 
 @OptIn(
@@ -271,12 +270,8 @@ fun HomeScreen(
                 TextButton(onClick = {
                     showDeleteSelectedDialog = false
                     val ids = selectedIds.toList()
-                    val hadCodes = items.any { it.id in selectedIds && codesOf(it.entitiesJson).isNotEmpty() }
                     vm.deleteAll(ids)
                     exitSelection()
-                    if (hadCodes) {
-                        scope.launch { snackbarHostState.showSnackbar("已移除取餐號通知") }
-                    }
                 }) { Text("刪除") }
             },
             dismissButton = {
