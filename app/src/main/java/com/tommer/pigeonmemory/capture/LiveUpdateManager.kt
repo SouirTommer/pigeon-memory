@@ -104,7 +104,7 @@ object LiveUpdateManager {
                     "分析", analyzePi
                 ).build()
             )
-        applyLiveUpdateStyle(builder, 0, "待分析")
+        applyPromotedOnly(builder, "待分析")
         // 解碼失敗就照原樣出通知，唔好阻住「分析／取消」流程。
         if (!imagePath.isNullOrBlank()) {
             try {
@@ -119,7 +119,9 @@ object LiveUpdateManager {
         }
         analysisNotificationItemId = itemId
         try {
-            nm.notify(NOTIF_ID, builder.build())
+            val notification = builder.build()
+            logPromotable(context, "pending", notification)
+            nm.notify(NOTIF_ID, notification)
         } catch (e: Exception) {
             logNotificationFailure(context, "顯示待分析通知", e)
         }
@@ -198,7 +200,9 @@ object LiveUpdateManager {
             )
         applyPromotedOnly(builder, code)
         try {
-            nm.notify(NOTIF_ID_CODE, builder.build())
+            val notification = builder.build()
+            logPromotable(context, "pickup", notification)
+            nm.notify(NOTIF_ID_CODE, notification)
         } catch (e: Exception) {
             logNotificationFailure(context, "顯示取件碼通知", e)
         }
@@ -347,7 +351,14 @@ object LiveUpdateManager {
             NOTIF_ID_DONE -> doneNotificationItemId = itemId
         }
         try {
-            nm.notify(notifId, builder.build())
+            val notification = builder.build()
+            val label = when (notifId) {
+                NOTIF_ID -> "analyzing"
+                NOTIF_ID_DONE -> "done"
+                else -> "notif_$notifId"
+            }
+            logPromotable(context, label, notification)
+            nm.notify(notifId, notification)
         } catch (e: Exception) {
             logNotificationFailure(context, "顯示通知 $notifId", e)
         }
@@ -456,6 +467,28 @@ object LiveUpdateManager {
             h.setShortCriticalText.invoke(builder, shortText)
         } catch (e: Exception) {
             Log.w("LiveUpdate", "applyPromotedOnly failed", e)
+        }
+    }
+
+    /**
+     * API 36 Live Update 資格驗證：記錄 hasPromotableCharacteristics()（通知本身是否合格）
+     * 與 canPostPromotedNotifications()（用戶端是否允許 promotion）。只記錄，不影響通知送出。
+     */
+    private fun logPromotable(context: Context, label: String, notification: Notification) {
+        if (Build.VERSION.SDK_INT < 36) return
+        runCatching {
+            val hasPromotable = Notification::class.java
+                .getMethod("hasPromotableCharacteristics")
+                .invoke(notification) as? Boolean
+            val canPost = context.getSystemService(NotificationManager::class.java)?.let { nm ->
+                NotificationManager::class.java
+                    .getMethod("canPostPromotedNotifications")
+                    .invoke(nm) as? Boolean
+            }
+            AnalysisLog.log(
+                context, "LiveUpdate",
+                "promotion 資格[$label]：hasPromotable=$hasPromotable，canPostPromoted=$canPost"
+            )
         }
     }
 }
