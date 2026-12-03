@@ -10,6 +10,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -24,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -89,6 +93,24 @@ class MainActivity : ComponentActivity() {
                     val startDestination = remember {
                         if (prefs.onboardingDone) "home" else "onboarding"
                     }
+                    // 返回轉場：按鈕返回（pop*）同邊緣手勢返回（predictivePop*）共用同一組定義。
+                    // predictivePop* 不可省略：省略唔會繼承 pop*，手勢返回會退回框架預設淡入淡出。
+                    val popEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
+                        fadeIn(
+                            animationSpec = tween(300, easing = emphasizedEasing)
+                        ) + slideInHorizontally(
+                            initialOffsetX = { -it / 4 },
+                            animationSpec = tween(300, easing = emphasizedEasing)
+                        )
+                    }
+                    val popExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
+                        fadeOut(
+                            animationSpec = tween(350, easing = emphasizedEasing)
+                        ) + slideOutHorizontally(
+                            targetOffsetX = { it / 4 },
+                            animationSpec = tween(350, easing = emphasizedEasing)
+                        )
+                    }
                     NavHost(
                         navController = nav,
                         startDestination = startDestination,
@@ -108,22 +130,10 @@ class MainActivity : ComponentActivity() {
                                 animationSpec = tween(300, easing = emphasizedEasing)
                             )
                         },
-                        popEnterTransition = {
-                            fadeIn(
-                                animationSpec = tween(300, easing = emphasizedEasing)
-                            ) + slideInHorizontally(
-                                initialOffsetX = { -it / 4 },
-                                animationSpec = tween(300, easing = emphasizedEasing)
-                            )
-                        },
-                        popExitTransition = {
-                            fadeOut(
-                                animationSpec = tween(350, easing = emphasizedEasing)
-                            ) + slideOutHorizontally(
-                                targetOffsetX = { it / 4 },
-                                animationSpec = tween(350, easing = emphasizedEasing)
-                            )
-                        }
+                        popEnterTransition = popEnter,
+                        popExitTransition = popExit,
+                        predictivePopEnterTransition = { popEnter() },
+                        predictivePopExitTransition = { popExit() }
                     ) {
                         composable("onboarding") {
                             OnboardingScreen(onFinish = {
