@@ -26,7 +26,9 @@ class ScreenshotJobService : JobService() {
     companion object {
         const val JOB_ID = 4001
 
-        fun schedule(context: Context) {
+        fun schedule(context: Context, force: Boolean = false) {
+            val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
+            if (!force && scheduler.getPendingJob(JOB_ID) != null) return
             // 第一次啟用監聽：記低現有最新 id，唔好將舊截圖全部入倉
             // （要喺排程時做，唔可以喺 job 執行時做，否則會食咗觸發嗰張截圖）
             try {
@@ -35,7 +37,6 @@ class ScreenshotJobService : JobService() {
                     prefs.lastScreenshotId = ScreenshotWatcher(context).latestScreenshotId()
                 }
             } catch (e: Exception) { /* 權限未授予就等下次 */ }
-            val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
             val component = ComponentName(context, ScreenshotJobService::class.java)
             try {
                 val info = JobInfo.Builder(JOB_ID, component)
@@ -45,8 +46,8 @@ class ScreenshotJobService : JobService() {
                             JobInfo.TriggerContentUri.FLAG_NOTIFY_FOR_DESCENDANTS
                         )
                     )
-                    .setTriggerContentUpdateDelay(0L)
-                    .setTriggerContentMaxDelay(2000L)
+                    .setTriggerContentUpdateDelay(600L)
+                    .setTriggerContentMaxDelay(2500L)
                     .build()
                 val result = scheduler.schedule(info)
                 if (result != JobScheduler.RESULT_SUCCESS) {
@@ -82,7 +83,8 @@ class ScreenshotJobService : JobService() {
             } catch (e: Exception) {
                 // 查詢失敗／權限未授予：靜默等下一次觸發
             } finally {
-                schedule(applicationContext)
+                // 執行中嘅 job 未完成前 getPendingJob 仍非 null，要 force 確保重新排程
+                schedule(applicationContext, force = true)
                 jobFinished(params, false)
             }
         }

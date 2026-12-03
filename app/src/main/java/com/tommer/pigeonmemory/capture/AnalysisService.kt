@@ -75,7 +75,7 @@ class AnalysisService : Service() {
                     val next: Long = synchronized(queue) { queue.removeFirstOrNull() } ?: break
                     lastItemId = next
                     try {
-                        CaptureCoordinator.analyzePending(this@AnalysisService, next)
+                        CaptureCoordinator.analyzePending(this@AnalysisService, next, unloadAfter = false)
                     } catch (t: Throwable) {
                         Log.w(TAG, "analyzePending($next) failed", t)
                     }

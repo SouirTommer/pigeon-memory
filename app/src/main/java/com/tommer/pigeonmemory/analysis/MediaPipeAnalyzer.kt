@@ -45,7 +45,7 @@ object MediaPipeAnalyzer {
     private const val OLD_E4B_FILE_NAME = "gemma-4-E4B-it.litertlm"
     private const val OLD_MODEL_FILE_NAME = "qwen2.5-1.5b-instruct-q8.task"
     private const val TAG = "MediaPipeAnalyzer"
-    private const val MAX_NUM_TOKENS = 4096
+    private const val MAX_NUM_TOKENS = 3072
     private val LEGACY_CACHE_MARKERS = listOf("litert", "xnnpack")
     private const val MAX_IMAGE_PIXELS = 600_000L
 

@@ -161,7 +161,12 @@ object CaptureCoordinator {
     }
 
     /** 用戶撳咗「分析」：OCR（需要時）-> 本機 AI -> 唔得就只留基本記錄。 */
-    suspend fun analyzePending(context: Context, itemId: Long, notify: Boolean = true) {
+    suspend fun analyzePending(
+        context: Context,
+        itemId: Long,
+        notify: Boolean = true,
+        unloadAfter: Boolean = true
+    ) {
         val app = context.applicationContext as PigeonApp
         val item = app.repository.getById(itemId) ?: return
         if (item.status != "pending") return
@@ -169,10 +174,10 @@ object CaptureCoordinator {
         if (app.repository.claimPending(itemId) != 1) return
         activeAnalysisIds.add(itemId)
         var ocrText = item.ocrText
+        var bmp: Bitmap? = null
         try {
             AnalysisLog.log(context, TAG, "開始分析 #$itemId（${item.title}，來源：${item.sourceLabel}）")
 
-            var bmp: android.graphics.Bitmap? = null
             if (item.screenshotPath != null) {
                 bmp = com.tommer.pigeonmemory.util.decodeBitmapDownsampled(item.screenshotPath, 2048)
             }
@@ -268,14 +273,17 @@ object CaptureCoordinator {
                 LiveUpdateManager.finish(context, itemId)
             }
         } finally {
+            if (bmp?.isRecycled == false) bmp.recycle()
             activeAnalysisIds.remove(itemId)
             // 任何離場路徑（包括取消）：只要未入庫（status 未變 "done"）就收起進度通知，避免孤兒通知
             withContext(NonCancellable) {
                 // 手動加圖等非 Service 路徑亦要放走引擎；busy 時 unloadEngine 會自行跳過。
-                try {
-                    MediaPipeAnalyzer.unloadEngine()
-                } catch (t: Throwable) {
-                    AnalysisLog.log(context, TAG, "釋放本機引擎失敗：${t.message ?: t.javaClass.simpleName}")
+                if (unloadAfter) {
+                    try {
+                        MediaPipeAnalyzer.unloadEngine()
+                    } catch (t: Throwable) {
+                        AnalysisLog.log(context, TAG, "釋放本機引擎失敗：${t.message ?: t.javaClass.simpleName}")
+                    }
                 }
                 try {
                     if (app.repository.getById(itemId)?.status != "done") {

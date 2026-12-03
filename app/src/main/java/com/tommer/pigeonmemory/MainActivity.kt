@@ -29,6 +29,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.lifecycle.lifecycleScope
 import com.tommer.pigeonmemory.capture.CaptureCoordinator
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import com.tommer.pigeonmemory.capture.ScreenshotJobService
 import com.tommer.pigeonmemory.capture.ScreenshotWatcher
@@ -215,16 +216,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // 自我修復：用戶開咗截圖監聽但 job 被系統清走／未排程時補排
-        if (Prefs(this).screenshotWatch) ScreenshotJobService.schedule(this)
-        // 備援：開返 App 即刻檢查有冇漏咗嘅截圖，唔使等 job 觸發
-        if (Prefs(this).screenshotWatch) {
-            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            if (Prefs(this@MainActivity).screenshotWatch) {
+                // 自我修復：用戶開咗截圖監聽但 job 被系統清走／未排程時補排
+                ScreenshotJobService.schedule(this@MainActivity)
+                // 備援：開返 App 即刻檢查有冇漏咗嘅截圖，唔使等 job 觸發
                 try { ScreenshotWatcher(this@MainActivity).checkLatest() } catch (e: Exception) { }
             }
         }
         // 清理過期 pending／卡住嘅 analyzing 條目
-        lifecycleScope.launch {
+        lifecycleScope.launch(Dispatchers.IO) {
             CaptureCoordinator.cleanupStale(this@MainActivity)
         }
     }

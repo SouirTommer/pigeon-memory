@@ -55,8 +55,8 @@ class ShareReceiverActivity : Activity() {
             if (combined.isNotEmpty()) {
                 CaptureCoordinator.saveText(this, combined, "分享")
             }
+            finish()
         }
-        finish()
     }
 
     private fun copySharedImage(uri: Uri): File {

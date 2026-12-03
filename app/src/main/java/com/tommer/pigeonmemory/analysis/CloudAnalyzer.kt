@@ -13,11 +13,14 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlin.math.roundToInt
 
 /** 透過 OpenCode Go 使用雲端模型分析截圖及 OCR 文字。 */
 object CloudAnalyzer {
     private const val TAG = "CloudAnalyzer"
     private const val ENDPOINT = "https://opencode.ai/zen/go/v1/chat/completions"
+    private const val MAX_IMAGE_DIM = 2048
+    private const val JPEG_QUALITY = 80
 
     fun isReady(context: Context): Boolean {
         val prefs = Prefs(context)
@@ -157,11 +160,28 @@ object CloudAnalyzer {
     }
 
     private fun encodeBitmap(bitmap: Bitmap): String {
-        return ByteArrayOutputStream().use { output ->
-            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 90, output)) {
-                throw IllegalStateException("JPEG 壓縮失敗")
+        val scaled = scaleToMaxDim(bitmap, MAX_IMAGE_DIM)
+        return try {
+            ByteArrayOutputStream().use { output ->
+                if (!scaled.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, output)) {
+                    throw IllegalStateException("JPEG 壓縮失敗")
+                }
+                Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
             }
-            Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+        } finally {
+            // 只回收今次新建的縮圖；入參 bitmap 由呼叫方擁有。
+            if (scaled !== bitmap) scaled.recycle()
         }
+    }
+
+    private fun scaleToMaxDim(bitmap: Bitmap, maxDim: Int): Bitmap {
+        val w = bitmap.width
+        val h = bitmap.height
+        val longest = maxOf(w, h)
+        if (longest <= maxDim) return bitmap
+        val scale = maxDim.toDouble() / longest.toDouble()
+        val newWidth = (w * scale).roundToInt().coerceIn(1, maxDim)
+        val newHeight = (h * scale).roundToInt().coerceIn(1, maxDim)
+        return Bitmap.createScaledBitmap(bitmap, newWidth, newHeight, true)
     }
 }

@@ -1,8 +1,10 @@
 package com.tommer.pigeonmemory.capture
 
+import android.content.ContentResolver
 import android.content.Context
 import android.database.ContentObserver
 import android.net.Uri
+import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
 import android.provider.MediaStore
@@ -48,10 +50,22 @@ class ScreenshotWatcher(private val context: Context) {
 
     fun latestScreenshotId(): Long {
         return try {
+            val queryArgs = Bundle().apply {
+                putStringArray(
+                    ContentResolver.QUERY_ARG_SORT_COLUMNS,
+                    arrayOf(MediaStore.Images.Media._ID)
+                )
+                putInt(
+                    ContentResolver.QUERY_ARG_SORT_DIRECTION,
+                    ContentResolver.QUERY_SORT_DIRECTION_DESCENDING
+                )
+                putInt(ContentResolver.QUERY_ARG_LIMIT, 1)
+            }
             context.contentResolver.query(
                 MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
                 arrayOf(MediaStore.Images.Media._ID),
-                null, null, "${MediaStore.Images.Media._ID} DESC"
+                queryArgs,
+                null
             )?.use { c -> if (c.moveToFirst()) c.getLong(0) else 0L } ?: 0L
         } catch (e: Exception) {
             0L
@@ -89,7 +103,7 @@ class ScreenshotWatcher(private val context: Context) {
                 context.contentResolver.query(
                     MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
                     projection,
-                    "${MediaStore.Images.Media._ID} > ? AND ${MediaStore.Images.Media.DATE_ADDED} >= ?",
+                    "${MediaStore.Images.Media._ID} > ? AND ${MediaStore.Images.Media.DATE_ADDED} >= ? AND ${MediaStore.Images.Media.IS_PENDING} = 0",
                     arrayOf(prefs.lastScreenshotId.toString(), cutoffSec.toString()),
                     "${MediaStore.Images.Media._ID} ASC"
                 )?.use { c ->
