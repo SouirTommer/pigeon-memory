@@ -59,10 +59,8 @@ data class MemoryListItem(
     val status: String = "done",
     val analyzer: String = "none",
     val pinned: Boolean = false,
-    val sourceUri: String? = null,
-    val note: String = ""
+    val sourceUri: String? = null
 ) {
-    fun tags(): List<String> = tagsCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
     fun actionItems(): List<String> =
         actionItemsCsv.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
 
@@ -84,7 +82,6 @@ data class MemoryListItem(
         status = status,
         analyzer = analyzer,
         pinned = pinned,
-        sourceUri = sourceUri,
-        note = note
+        sourceUri = sourceUri
     )
 }

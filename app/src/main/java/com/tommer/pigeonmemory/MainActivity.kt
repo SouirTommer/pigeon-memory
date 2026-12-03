@@ -45,7 +45,6 @@ private val emphasizedEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 class MainActivity : ComponentActivity() {
 
     companion object {
-        const val ACTION_ANALYZE_PENDING = "com.tommer.pigeonmemory.ANALYZE_PENDING"
         const val ACTION_OPEN_DETAIL = "com.tommer.pigeonmemory.OPEN_DETAIL"
         const val EXTRA_ITEM_ID = "item_id"
     }
@@ -242,14 +241,6 @@ class MainActivity : ComponentActivity() {
             if (itemId > 0) {
                 pendingNavItemId = itemId
                 com.tommer.pigeonmemory.capture.LiveUpdateManager.finish(this, itemId)
-            }
-            return
-        }
-        if (intent?.action == ACTION_ANALYZE_PENDING) {
-            val itemId = intent.getLongExtra(EXTRA_ITEM_ID, -1)
-            if (itemId > 0) {
-                CaptureCoordinator.startAnalyzePending(this, itemId)
-                pendingNavItemId = itemId
             }
             return
         }

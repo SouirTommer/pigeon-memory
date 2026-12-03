@@ -16,7 +16,6 @@ import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import com.tommer.pigeonmemory.capture.LiveUpdateManager
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.data.MemoryListItem
-import com.tommer.pigeonmemory.util.Prefs
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -111,12 +110,6 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
                 .mapValues { (_, v) -> v.map { it.subcategory }.filter { it.isNotBlank() }.distinct() }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
-    /** 跟住大分類嘅細分類清單（大分類係「全部」時為空）。 */
-    val subcategories: StateFlow<List<String>> =
-        category.flatMapLatest { c ->
-            if (c == "全部" || c == "最愛") kotlinx.coroutines.flow.flowOf(emptyList()) else repo.observeSubcategories(c)
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
     /** 現有分類 = 預設分類 + 資料庫入面用緊嘅（連 AI 動態生成嘅）。 */
     val categories: StateFlow<List<String>> =
         repo.observeCategories()
@@ -146,11 +139,6 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
             if (!path.isNullOrBlank() && repo.countByScreenshotPath(path) == 0) {
                 runCatching { File(path).delete() }
             }
-            val prefs = Prefs(context)
-            val current = prefs.calendarAddedIds
-            if (item.id in current) {
-                prefs.calendarAddedIds = current - item.id
-            }
         }
     }
 
@@ -168,12 +156,6 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
                     runCatching { File(path).delete() }
                 }
             }
-            val prefs = Prefs(context)
-            val current = prefs.calendarAddedIds
-            val updated = current - ids.toSet()
-            if (updated.size != current.size) {
-                prefs.calendarAddedIds = updated
-            }
         }
     }
 
@@ -183,13 +165,6 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
 
     fun togglePin(item: MemoryItem) = viewModelScope.launch {
         repo.updatePinned(item.id, !item.pinned)
-    }
-
-    fun markCalendarAdded(id: Long) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val prefs = Prefs(getApplication<Application>())
-            prefs.calendarAddedIds = prefs.calendarAddedIds + id
-        }
     }
 
     fun updateCategory(itemId: Long, newCategory: String, newSubcategory: String) =

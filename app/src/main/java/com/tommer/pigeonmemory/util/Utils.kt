@@ -132,11 +132,6 @@ class Prefs(context: Context) {
         get() = sp.getInt("capture_delay_ms", 500).coerceIn(0, 1000)
         set(v) = sp.edit().putInt("capture_delay_ms", v.coerceIn(0, 1000)).apply()
 
-    /** 已加入行事曆嘅記憶 id（唔再喺待辦區顯示）。 */
-    var calendarAddedIds: Set<Long>
-        get() = sp.getStringSet("calendar_added_ids", emptySet())?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet()
-        set(v) = sp.edit().putStringSet("calendar_added_ids", v.map { it.toString() }.toSet()).apply()
-
     /** 上次截圖觸發延遲（秒）：截圖時間 → 監聽 job 執行時間，-1 = 未量度。 */
     var lastTriggerDelaySec: Long
         get() = sp.getLong("last_trigger_delay_sec", -1L)

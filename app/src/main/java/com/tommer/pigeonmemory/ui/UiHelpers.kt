@@ -1,12 +1,8 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.tommer.pigeonmemory.ui
 
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.data.MemoryListItem
 import java.text.SimpleDateFormat

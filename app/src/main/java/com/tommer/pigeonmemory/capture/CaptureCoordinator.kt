@@ -40,7 +40,6 @@ object CaptureCoordinator {
     // 用引用計數追蹤分析中項目：多個入口同時標記同一 id 時，任何一個完成都唔會誤清其他入口嘅標記。
     private val analysisRefCounts =
         java.util.concurrent.ConcurrentHashMap<Long, java.util.concurrent.atomic.AtomicInteger>()
-    private val analysisStartedAt = java.util.concurrent.ConcurrentHashMap<Long, Long>()
     @Volatile
     private var orphanCleanupDone = false
 
@@ -48,7 +47,6 @@ object CaptureCoordinator {
     fun markAnalysisStarted(id: Long) {
         analysisRefCounts.computeIfAbsent(id) { java.util.concurrent.atomic.AtomicInteger(0) }
             .incrementAndGet()
-        analysisStartedAt[id] = System.currentTimeMillis()
     }
 
     /** 清除項目的分析中標記（引用計數歸零先真正移除）。 */
@@ -56,7 +54,6 @@ object CaptureCoordinator {
         val remaining = analysisRefCounts[id]?.decrementAndGet() ?: 0
         if (remaining <= 0) {
             analysisRefCounts.remove(id)
-            analysisStartedAt.remove(id)
         }
     }
 

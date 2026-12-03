@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.Flow
 interface MemoryDao {
     @Query(
         """
-        SELECT id, createdAt, sourcePackage, sourceLabel, screenshotPath, title, summary, category, subcategory, tagsCsv, entitiesJson, actionItemsCsv, status, analyzer, pinned, sourceUri, note
+        SELECT id, createdAt, sourcePackage, sourceLabel, screenshotPath, title, summary, category, subcategory, tagsCsv, entitiesJson, actionItemsCsv, status, analyzer, pinned, sourceUri
         FROM memory_items
         WHERE status IN ('done', 'analyzing')
         AND (:category = '全部' OR category = :category)
@@ -114,9 +114,6 @@ interface MemoryDao {
     @Query("SELECT * FROM memory_items WHERE status = 'pending' AND createdAt < :cutoff")
     suspend fun getStalePending(cutoff: Long): List<MemoryItem>
 
-    @Query("SELECT * FROM memory_items WHERE status = 'analyzing' AND createdAt < :cutoff")
-    suspend fun getStaleAnalyzing(cutoff: Long): List<MemoryItem>
-
     @Query("SELECT * FROM memory_items WHERE status = 'analyzing'")
     suspend fun getAnalyzing(): List<MemoryItem>
 
@@ -149,10 +146,6 @@ interface MemoryDao {
         ocrText: String,
         analyzer: String
     ): Int
-
-    /** 已用緊嘅分類（連 AI 動態生成嘅）：俾分析 prompt 同篩選 chip 用。 */
-    @Query("SELECT DISTINCT category FROM memory_items WHERE status != 'pending' AND category != '待分類'")
-    suspend fun usedCategories(): List<String>
 
     @Query("SELECT DISTINCT category FROM memory_items WHERE status != 'pending' AND category != '待分類'")
     fun observeCategories(): Flow<List<String>>

@@ -65,7 +65,6 @@ class MemoryRepository(private val dao: MemoryDao) {
         dao.getPendingBySourceLabel(sourceLabel)
     suspend fun claimPending(id: Long): Int = dao.claimPending(id)
     suspend fun stalePending(cutoff: Long): List<MemoryItem> = dao.getStalePending(cutoff)
-    suspend fun staleAnalyzing(cutoff: Long): List<MemoryItem> = dao.getStaleAnalyzing(cutoff)
     suspend fun analyzing(): List<MemoryItem> = dao.getAnalyzing()
     suspend fun completeIfStillAnalyzing(
         id: Long,
@@ -82,7 +81,6 @@ class MemoryRepository(private val dao: MemoryDao) {
         id, title, summary, category, subcategory, tagsCsv, entitiesJson,
         actionItemsCsv, ocrText, analyzer
     )
-    suspend fun usedCategories(): List<String> = dao.usedCategories()
     fun observeCategories(): Flow<List<String>> = dao.observeCategories()
     fun observeCategoryCounts(): Flow<List<CategoryCount>> = dao.observeCategoryCounts()
     fun observeCategoryPairs(): Flow<List<CategoryPair>> = dao.observeCategoryPairs()

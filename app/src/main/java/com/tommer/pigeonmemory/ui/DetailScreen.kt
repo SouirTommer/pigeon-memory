@@ -38,7 +38,6 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
@@ -93,9 +92,6 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.SuggestionChipDefaults
@@ -674,7 +670,7 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                             }
                             Button(
                                 onClick = {
-                                    val started = safeStartActivity(
+                                    safeStartActivity(
                                         context,
                                         buildCalendarInsertIntent(
                                             current.title, eventMillis, firstPlace, current.summary,
@@ -683,7 +679,6 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                                     ) {
                                         scope.launch { snackbarHostState.showSnackbar("找不到可開啟行事曆的 App") }
                                     }
-                                    if (started) vm.markCalendarAdded(current.id)
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) {

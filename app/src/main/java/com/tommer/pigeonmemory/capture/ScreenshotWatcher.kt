@@ -2,11 +2,8 @@ package com.tommer.pigeonmemory.capture
 
 import android.content.ContentResolver
 import android.content.Context
-import android.database.ContentObserver
 import android.net.Uri
 import android.os.Bundle
-import android.os.Handler
-import android.os.HandlerThread
 import android.provider.MediaStore
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
@@ -17,36 +14,6 @@ import com.tommer.pigeonmemory.util.Prefs
  * 唔使用無障礙服務、唔使用 READ_LOGS。
  */
 class ScreenshotWatcher(private val context: Context) {
-
-    private var observer: ContentObserver? = null
-    private var thread: HandlerThread? = null
-
-    fun start() {
-        if (observer != null) return
-        val prefs = Prefs(context)
-        if (prefs.lastScreenshotId == 0L) {
-            // 第一次啟動：記低現有最新 id，唔好將舊截圖全部入倉
-            prefs.lastScreenshotId = latestScreenshotId()
-        }
-        thread = HandlerThread("pigeon-shot-watch").apply { start() }
-        val handler = Handler(thread!!.looper)
-        val obs = object : ContentObserver(handler) {
-            override fun onChange(selfChange: Boolean, uri: Uri?) {
-                checkLatest()
-            }
-        }
-        observer = obs
-        context.contentResolver.registerContentObserver(
-            MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, obs
-        )
-    }
-
-    fun stop() {
-        observer?.let { context.contentResolver.unregisterContentObserver(it) }
-        observer = null
-        thread?.quitSafely()
-        thread = null
-    }
 
     fun latestScreenshotId(): Long {
         return try {

@@ -18,7 +18,6 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.timeout
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -371,8 +370,7 @@ object MediaPipeAnalyzer {
         ocrText: String,
         sourceLabel: String,
         categoryTree: String = "",
-        bitmap: Bitmap? = null,
-        onProgress: (Int, String) -> Unit = { _, _ -> }
+        bitmap: Bitmap? = null
     ): AnalysisResult? = withContext(Dispatchers.IO) {
         val watchdogRunning = java.util.concurrent.atomic.AtomicBoolean(true)
         val watchdogFired = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -528,7 +526,6 @@ object MediaPipeAnalyzer {
                                         val detail = "已生成 ${accumulated.length} 字 · ${elapsed} 秒"
                                         Log.d(TAG, "Progress $percent% len=${accumulated.length} elapsed=${elapsed}s")
                                         AnalysisLog.log(context, TAG, "進度 $percent% · $detail")
-                                        onProgress(percent, detail)
                                     }
                                 }
                             }
