@@ -91,7 +91,8 @@ class ScreenshotWatcher(private val context: Context) {
                     MediaStore.Images.Media._ID,
                     MediaStore.Images.Media.RELATIVE_PATH,
                     MediaStore.Images.Media.DATE_ADDED,
-                    MediaStore.Images.Media.SIZE
+                    MediaStore.Images.Media.SIZE,
+                    MediaStore.Images.Media.DISPLAY_NAME
                 )
                 val cutoffSec = System.currentTimeMillis() / 1000 - 600L
                 context.contentResolver.query(
@@ -107,10 +108,16 @@ class ScreenshotWatcher(private val context: Context) {
                         val path = c.getString(1) ?: ""
                         val dateAddedSec = c.getLong(2)
                         val sizeBytes = c.getLong(3)
+                        val displayName = c.getString(4) ?: ""
                         if (!path.contains("Screenshots", ignoreCase = true)) {
                             // 唔係截圖：屬確定略過，可以推前水位。
                             prefs.lastScreenshotId = id
                             AnalysisLog.log(context, "ScreenshotWatch", "新圖非截圖，略過 #$id")
+                            continue
+                        }
+                        if (displayName.startsWith("pigeon_", ignoreCase = true)) {
+                            prefs.lastScreenshotId = id
+                            AnalysisLog.log(context, "ScreenshotWatch", "本 App 存回圖庫的圖片，略過 #$id")
                             continue
                         }
 

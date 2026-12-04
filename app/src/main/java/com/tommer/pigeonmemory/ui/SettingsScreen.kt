@@ -113,6 +113,7 @@ import com.tommer.pigeonmemory.capture.ScreenshotJobService
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
@@ -149,6 +150,8 @@ fun SettingsScreen(
     var cloudModel by remember { mutableStateOf(prefs.cloudModel(cloudProvider)) }
     var cloudTesting by remember { mutableStateOf(false) }
     var cloudTestResult by remember { mutableStateOf<String?>(null) }
+    var cloudTestJob by remember { mutableStateOf<Job?>(null) }
+    var cloudTestGeneration by remember { mutableStateOf(0) }
     var pickupNotification by remember { mutableStateOf(prefs.pickupNotificationEnabled) }
     var autoAnalyze by remember { mutableStateOf(prefs.autoAnalyze) }
     var captureDelayMs by remember { mutableStateOf(prefs.captureDelayMs) }
@@ -444,6 +447,10 @@ fun SettingsScreen(
                                         cloudKey = prefs.cloudKey(provider)
                                         cloudModel = prefs.cloudModel(provider)
                                         cloudTestResult = null
+                                        cloudTestJob?.cancel()
+                                        cloudTestJob = null
+                                        cloudTestGeneration++
+                                        cloudTesting = false
                                     },
                                     label = { Text(provider.displayName) }
                                 )
@@ -455,6 +462,10 @@ fun SettingsScreen(
                                 cloudKey = it
                                 prefs.setCloudKey(cloudProvider, it)
                                 cloudTestResult = null
+                                cloudTestJob?.cancel()
+                                cloudTestJob = null
+                                cloudTestGeneration++
+                                cloudTesting = false
                             },
                             label = { Text("${cloudProvider.displayName} API Key") },
                             singleLine = true,
@@ -469,6 +480,10 @@ fun SettingsScreen(
                                 cloudModel = it
                                 prefs.setCloudModel(cloudProvider, it)
                                 cloudTestResult = null
+                                cloudTestJob?.cancel()
+                                cloudTestJob = null
+                                cloudTestGeneration++
+                                cloudTesting = false
                             },
                             label = { Text("模型名稱") },
                             singleLine = true,
@@ -484,10 +499,12 @@ fun SettingsScreen(
                         ) {
                             FilledTonalButton(
                                 onClick = {
+                                    cloudTestJob?.cancel()
+                                    val gen = ++cloudTestGeneration
                                     val targetProvider = cloudProvider
                                     val targetKey = cloudKey
                                     val targetModel = cloudModel
-                                    settingsScope.launch {
+                                    cloudTestJob = settingsScope.launch {
                                         cloudTesting = true
                                         cloudTestResult = null
                                         try {
@@ -496,11 +513,15 @@ fun SettingsScreen(
                                                 targetKey,
                                                 targetModel
                                             )
-                                            if (cloudProvider == targetProvider) {
+                                            if (gen == cloudTestGeneration &&
+                                                cloudProvider == targetProvider &&
+                                                cloudKey == targetKey &&
+                                                cloudModel == targetModel
+                                            ) {
                                                 cloudTestResult = result
                                             }
                                         } finally {
-                                            cloudTesting = false
+                                            if (gen == cloudTestGeneration) cloudTesting = false
                                         }
                                     }
                                 },
@@ -532,8 +553,13 @@ fun SettingsScreen(
                     var modelSizeMb by remember { mutableStateOf(MediaPipeAnalyzer.modelSizeMb(context)) }
                     var deletingModel by remember { mutableStateOf(false) }
                     LaunchedEffect(mpState) {
-                        mpReady = MediaPipeAnalyzer.isReady(context)
-                        modelSizeMb = MediaPipeAnalyzer.modelSizeMb(context)
+                        if (mpState !is MediaPipeAnalyzer.DownloadState.Downloading) {
+                            val (ready, sizeMb) = withContext(Dispatchers.IO) {
+                                MediaPipeAnalyzer.isReady(context) to MediaPipeAnalyzer.modelSizeMb(context)
+                            }
+                            mpReady = ready
+                            modelSizeMb = sizeMb
+                        }
                     }
                     val mpStatus = when (val st = mpState) {
                         is MediaPipeAnalyzer.DownloadState.Downloading ->
@@ -559,7 +585,7 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.End
                     ) {
-                        if (mpReady) {
+                        if ((mpReady || modelSizeMb > 0) && mpState !is MediaPipeAnalyzer.DownloadState.Downloading) {
                             OutlinedButton(
                                 onClick = {
                                     deletingModel = true
@@ -594,7 +620,7 @@ fun SettingsScreen(
                             ) { Text(if (deletingModel) "刪除中…" else "刪除模型") }
                         } else {
                             FilledTonalButton(
-                                onClick = { settingsScope.launch { MediaPipeAnalyzer.download(context) } },
+                                onClick = { MediaPipeAnalyzer.startDownload(context) },
                                 enabled = mpState !is MediaPipeAnalyzer.DownloadState.Downloading
                             ) { Text("下載本地模型") }
                         }
@@ -665,15 +691,19 @@ fun SettingsScreen(
                             }
                         }
                     )
+                    val dynamicColorSupported = Build.VERSION.SDK_INT >= 31
                     SettingsRow(
                         icon = Icons.Filled.Brush,
                         title = "Material You",
-                        supporting = "使用彩色介面",
-                        onClick = { onUseDynamicColorChange(!useDynamicColor) },
+                        supporting = if (dynamicColorSupported) "依系統桌布自動配色" else "此裝置的 Android 版本不支援動態配色",
+                        onClick = if (dynamicColorSupported) {
+                            { onUseDynamicColorChange(!useDynamicColor) }
+                        } else null,
                         trailing = {
                             Switch(
                                 checked = useDynamicColor,
-                                onCheckedChange = onUseDynamicColorChange
+                                onCheckedChange = onUseDynamicColorChange,
+                                enabled = dynamicColorSupported
                             )
                         }
                     )
@@ -827,7 +857,7 @@ fun SettingsScreen(
                         ) {
                             GuideStep(1, "如裝置設有實體截圖鍵，請將其設為「截圖」；截圖便會自動存入記憶倉。")
                             GuideStep(2, "允許讀取相片（監聽新截圖所需）。")
-                            GuideStep(3, "使用快捷磚或於 App 內擷取時，系統會即時彈出授權提示，擷取完成後即結束共享。")
+                            GuideStep(3, "使用快捷磚或於 App 內擷取時，系統會即時彈出授權提示，確認後擷取單張畫面，擷取完成即結束。")
                         }
                     }
                     SettingsRow(
@@ -866,6 +896,7 @@ fun SettingsScreen(
 private fun AnalysisLogDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
     var logText by remember { mutableStateOf("載入中…") }
     var reloadKey by remember { mutableStateOf(0) }
     LaunchedEffect(reloadKey) {
@@ -908,8 +939,10 @@ private fun AnalysisLogDialog(onDismiss: () -> Unit) {
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton(onClick = {
-                    AnalysisLog.clear(context)
-                    reloadKey++
+                    scope.launch {
+                        withContext(Dispatchers.IO) { AnalysisLog.clear(context) }
+                        reloadKey++
+                    }
                 }) { Text("清除") }
                 TextButton(onClick = onDismiss) { Text("關閉") }
             }

@@ -109,7 +109,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 import coil.compose.AsyncImage
 import coil.memory.MemoryCache
@@ -147,8 +146,12 @@ private sealed interface DetailItemState {
     androidx.compose.foundation.layout.ExperimentalLayoutApi::class
 )
 @Composable
-fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit = {}) {
-    val vm: MemoryViewModel = viewModel()
+fun DetailScreen(
+    itemId: Long,
+    vm: MemoryViewModel,
+    onBack: () -> Unit,
+    onTagClick: (String) -> Unit = {}
+) {
     val context = LocalContext.current
     val initialItemState = remember(itemId) {
         val cached = (vm.items.value.firstOrNull { it.id == itemId }
@@ -657,11 +660,29 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onTagClick: (String) -> Unit 
                                                         val intent = when (label) {
                                                             "地點" -> buildMapsIntent(v)
                                                             "電話" -> Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + v.filter { it.isDigit() || it == '+' }))
-                                                            else -> Intent(Intent.ACTION_VIEW, Uri.parse(v))
+                                                            else -> {
+                                                                val raw = v.trim()
+                                                                val normalized = when {
+                                                                    raw.startsWith("www.", ignoreCase = true) -> "https://$raw"
+                                                                    else -> raw
+                                                                }
+                                                                val uri = Uri.parse(normalized)
+                                                                if (uri.scheme == "http" || uri.scheme == "https") {
+                                                                    Intent(Intent.ACTION_VIEW, uri)
+                                                                } else {
+                                                                    null
+                                                                }
+                                                            }
                                                         }
-                                                        safeStartActivity(context, intent) {
+                                                        if (intent == null) {
                                                             scope.launch {
-                                                                snackbarHostState.showSnackbar("找不到可處理此操作的 App")
+                                                                snackbarHostState.showSnackbar("無法開啟此連結")
+                                                            }
+                                                        } else {
+                                                            safeStartActivity(context, intent) {
+                                                                scope.launch {
+                                                                    snackbarHostState.showSnackbar("找不到可處理此操作的 App")
+                                                                }
                                                             }
                                                         }
                                                     }

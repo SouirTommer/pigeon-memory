@@ -2,7 +2,6 @@
 
 package com.tommer.pigeonmemory.ui
 
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -114,7 +113,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 import coil.compose.AsyncImage
 import coil.memory.MemoryCache
@@ -122,7 +120,6 @@ import coil.request.ImageRequest
 import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import com.tommer.pigeonmemory.data.MemoryListItem
 import com.tommer.pigeonmemory.util.Prefs
-import kotlinx.coroutines.delay
 
 @OptIn(
     ExperimentalMaterial3Api::class,
@@ -130,13 +127,13 @@ import kotlinx.coroutines.delay
 )
 @Composable
 fun HomeScreen(
+    vm: MemoryViewModel,
     onOpenItem: (Long) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenArchive: () -> Unit,
     initialQuery: String? = null,
     onQueryConsumed: () -> Unit = {}
 ) {
-    val vm: MemoryViewModel = viewModel()
     val items by vm.items.collectAsStateWithLifecycle()
     val counts by vm.categoryCounts.collectAsStateWithLifecycle()
     val isLoading by vm.isLoading.collectAsStateWithLifecycle()
@@ -226,19 +223,11 @@ fun HomeScreen(
     }
 
     // 返回鍵：只在需要攔截時啟用，讓系統於其他情況正常顯示預測返回手勢動畫。
-    // 攔截時維持：退出多選 → 清除篩選 → 雙撳退出 App。
-    var lastBackAt by remember { mutableStateOf(0L) }
-    var backExitWindowOpen by remember { mutableStateOf(false) }
-    LaunchedEffect(lastBackAt) {
-        if (lastBackAt != 0L) {
-            delay(2000)
-            backExitWindowOpen = false
-        }
-    }
+    // 攔截時維持：退出多選 → 清除篩選 → 系統直接退出。
     val filtersActive = query.isNotBlank() || category != "全部" ||
         subcategory != "全部" || appFilter != "全部"
     BackHandler(
-        enabled = selectionMode || filtersActive || backExitWindowOpen
+        enabled = selectionMode || filtersActive
     ) {
         when {
             selectionMode -> exitSelection()
@@ -248,15 +237,6 @@ fun HomeScreen(
                 vm.subcategory.value = "全部"
                 vm.appFilter.value = "全部"
                 scope.launch { snackbarHostState.showSnackbar("已清除篩選") }
-            }
-            System.currentTimeMillis() - lastBackAt < 2000 -> {
-                backExitWindowOpen = false
-                (context as? android.app.Activity)?.finish()
-            }
-            else -> {
-                lastBackAt = System.currentTimeMillis()
-                backExitWindowOpen = true
-                Toast.makeText(context, "再按一次返回鍵退出", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -503,6 +483,7 @@ fun HomeScreen(
                             IconButton(
                                 onClick = {
                                     val ids = selectedIds.toList()
+                                    val originallyArchived = items.filter { it.id in selectedIds && it.archived }.map { it.id }.toSet()
                                     vm.setArchivedAll(ids, true)
                                     exitSelection()
                                     scope.launch {
@@ -513,7 +494,9 @@ fun HomeScreen(
                                             duration = SnackbarDuration.Short
                                         )
                                         if (result == SnackbarResult.ActionPerformed) {
-                                            vm.setArchivedAll(ids, false)
+                                            // 復原：原本未封存的取消封存，原本已封存的維持封存
+                                            vm.setArchivedAll(ids.filter { it !in originallyArchived }, false)
+                                            vm.setArchivedAll(ids.filter { it in originallyArchived }, true)
                                         }
                                     }
                                 },
@@ -751,7 +734,7 @@ fun HomeScreen(
                         Spacer(Modifier.height(8.dp))
                         Text(
                             if (filtersActive) "請嘗試更改搜尋字詞，或清除篩選條件。"
-                            else "開啟截圖監聽可自動存入新截圖，也可點按右下角「＋」快速擷取圖片。",
+                            else "開啟截圖監聽可自動存入新截圖，也可點按右下角「＋」從圖庫加入圖片。",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -780,11 +763,10 @@ fun HomeScreen(
                 LaunchedEffect(listState, items.size) {
                     snapshotFlow {
                         val layoutInfo = listState.layoutInfo
-                        val lastVisibleIndex =
-                            layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-                        layoutInfo.totalItemsCount > 0 &&
-                            lastVisibleIndex >= layoutInfo.totalItemsCount - 3
-                    }.collect { nearEnd ->
+                        val lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                        lastVisibleIndex to layoutInfo.totalItemsCount
+                    }.collect { (lastVisibleIndex, totalCount) ->
+                        val nearEnd = totalCount > 0 && lastVisibleIndex >= totalCount - 3
                         if (nearEnd && visibleCount < items.size) {
                             visibleCount = (visibleCount + 10).coerceAtMost(items.size)
                         }

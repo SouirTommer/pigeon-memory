@@ -51,7 +51,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,8 +68,8 @@ import com.tommer.pigeonmemory.capture.ForegroundAppResolver
 import com.tommer.pigeonmemory.capture.QuickCaptureTileService
 import com.tommer.pigeonmemory.capture.ScreenshotJobService
 import com.tommer.pigeonmemory.util.Prefs
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private const val ONBOARDING_TOTAL_STEPS = 8
 private const val STEP_WELCOME = 0
@@ -85,7 +84,6 @@ private const val STEP_DONE = 7
 @Composable
 fun OnboardingScreen(onFinish: () -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var step by remember { mutableStateOf(STEP_WELCOME) }
 
     var photoGranted by remember { mutableStateOf(hasPhotoPermission(context)) }
@@ -125,9 +123,14 @@ fun OnboardingScreen(onFinish: () -> Unit) {
 
     val downloadState by MediaPipeAnalyzer.downloadState.collectAsStateWithLifecycle()
     var modelReady by remember { mutableStateOf(MediaPipeAnalyzer.isReady(context)) }
-    var downloadJob by remember { mutableStateOf<Job?>(null) }
     var downloadCancelled by remember { mutableStateOf(false) }
-    LaunchedEffect(downloadState) { modelReady = MediaPipeAnalyzer.isReady(context) }
+    LaunchedEffect(downloadState) {
+        if (downloadState !is MediaPipeAnalyzer.DownloadState.Downloading) {
+            modelReady = withContext(Dispatchers.IO) {
+                MediaPipeAnalyzer.isReady(context)
+            }
+        }
+    }
     val downloading = downloadState as? MediaPipeAnalyzer.DownloadState.Downloading
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
@@ -206,13 +209,10 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                         },
                         onDownload = {
                             downloadCancelled = false
-                            downloadJob = scope.launch {
-                                runCatching { MediaPipeAnalyzer.download(context) }
-                            }
+                            MediaPipeAnalyzer.startDownload(context)
                         },
                         onCancelDownload = {
-                            downloadJob?.cancel()
-                            downloadJob = null
+                            MediaPipeAnalyzer.cancelDownload()
                             downloadCancelled = true
                         },
                         onUseCloud = {

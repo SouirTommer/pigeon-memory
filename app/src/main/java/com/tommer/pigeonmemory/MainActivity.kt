@@ -32,6 +32,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -41,6 +42,7 @@ import com.tommer.pigeonmemory.util.Prefs
 import com.tommer.pigeonmemory.ui.ArchiveScreen
 import com.tommer.pigeonmemory.ui.DetailScreen
 import com.tommer.pigeonmemory.ui.HomeScreen
+import com.tommer.pigeonmemory.ui.MemoryViewModel
 import com.tommer.pigeonmemory.ui.OnboardingScreen
 import com.tommer.pigeonmemory.ui.PigeonTheme
 import com.tommer.pigeonmemory.ui.SettingsScreen
@@ -82,6 +84,7 @@ class MainActivity : ComponentActivity() {
             ) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val nav = rememberNavController()
+                    val memoryViewModel: MemoryViewModel = viewModel()
                     var pendingTagQuery by remember { mutableStateOf<String?>(null) }
                     LaunchedEffect(pendingNavItemId) {
                         pendingNavItemId?.let { id ->
@@ -146,6 +149,7 @@ class MainActivity : ComponentActivity() {
                         }
                         composable("home") {
                             HomeScreen(
+                                vm = memoryViewModel,
                                 onOpenItem = { nav.navigate("detail/$it") },
                                 onOpenSettings = { nav.navigate("settings") },
                                 onOpenArchive = { nav.navigate("archive") },
@@ -155,6 +159,7 @@ class MainActivity : ComponentActivity() {
                         }
                         composable("archive") {
                             ArchiveScreen(
+                                vm = memoryViewModel,
                                 onBack = { nav.popBackStack() },
                                 onOpenItem = { nav.navigate("detail/$it") }
                             )
@@ -163,10 +168,11 @@ class MainActivity : ComponentActivity() {
                             val id = entry.arguments?.getString("id")?.toLongOrNull() ?: 0L
                             DetailScreen(
                                 itemId = id,
+                                vm = memoryViewModel,
                                 onBack = { nav.popBackStack() },
                                 onTagClick = { tag ->
                                     pendingTagQuery = tag
-                                    nav.popBackStack()
+                                    if (!nav.popBackStack("home", false)) nav.popBackStack()
                                 }
                             )
                         }

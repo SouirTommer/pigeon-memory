@@ -13,12 +13,16 @@ import com.google.ai.edge.litertlm.SamplerConfig
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.timeout
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -70,6 +74,9 @@ object MediaPipeAnalyzer {
     private var activeEngine: Engine? = null
     private val mutex = Mutex()
     private val downloadMutex = Mutex()
+    private val downloadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile
+    private var downloadJob: Job? = null
     private val abandonedEngineLock = Any()
     private var abandonedEngineCloser: Thread? = null
 
@@ -126,6 +133,17 @@ object MediaPipeAnalyzer {
     fun modelSizeMb(context: Context): Long {
         val f = modelFile(context)
         return if (f.exists()) f.length() / (1024L * 1024L) else 0L
+    }
+
+    /** 以 App 層級 Scope 啟動下載，離開畫面不中斷；已有下載進行中則略過。 */
+    fun startDownload(context: Context) {
+        if (downloadJob?.isActive == true) return
+        val appCtx = context.applicationContext
+        downloadJob = downloadScope.launch { download(appCtx) }
+    }
+
+    fun cancelDownload() {
+        downloadJob?.cancel()
     }
 
     suspend fun download(context: Context): Boolean {

@@ -338,14 +338,19 @@ object OcrUtil {
         val recognizer = TextRecognition.getClient(
             ChineseTextRecognizerOptions.Builder().build()
         )
+        cont.invokeOnCancellation { runCatching { recognizer.close() } }
         recognizer.process(InputImage.fromBitmap(bitmap, 0))
             .addOnSuccessListener {
-                recognizer.close()
-                cont.resume(it.text)
+                runCatching { recognizer.close() }
+                if (cont.isActive) cont.resume(it.text)
             }
             .addOnFailureListener {
-                recognizer.close()
-                cont.resume("")
+                runCatching { recognizer.close() }
+                if (cont.isActive) cont.resume("")
+            }
+            .addOnCanceledListener {
+                runCatching { recognizer.close() }
+                if (cont.isActive) cont.resume("")
             }
     }
 }

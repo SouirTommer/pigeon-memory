@@ -43,16 +43,15 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ArchiveScreen(
+    vm: MemoryViewModel,
     onBack: () -> Unit,
     onOpenItem: (Long) -> Unit
 ) {
-    val vm: MemoryViewModel = viewModel()
     val archivedItems by vm.archivedItems.collectAsStateWithLifecycle()
     val haptics = LocalHapticFeedback.current
     val snackbarHostState = remember { SnackbarHostState() }
