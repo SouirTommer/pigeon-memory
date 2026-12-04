@@ -116,7 +116,6 @@ import coil.request.ImageRequest
 import coil.size.Dimension
 import coil.size.Precision
 import com.tommer.pigeonmemory.data.MemoryItem
-import com.tommer.pigeonmemory.util.Prefs
 import com.tommer.pigeonmemory.util.buildCalendarInsertIntent
 import com.tommer.pigeonmemory.util.buildMapsIntent
 import com.tommer.pigeonmemory.util.extractUrls
@@ -175,8 +174,6 @@ fun DetailScreen(
     val isCollapsed by remember { derivedStateOf { scrollBehavior.state.collapsedFraction > 0.5f } }
     val current = item
 
-    val detailPrefs = remember { Prefs(context) }
-    val removeOriginalAfterAnalyze = remember { detailPrefs.removeOriginalAfterAnalyze }
     val shot = current?.screenshotPath
 
     val configuration = LocalConfiguration.current
@@ -517,7 +514,7 @@ fun DetailScreen(
                 )
             }
 
-            if (shot != null && shotExists && removeOriginalAfterAnalyze) {
+            if (shot != null && shotExists) {
                 OutlinedButton(
                     onClick = { saveScreenshotToGallery(scope, context, shot) },
                     modifier = Modifier.fillMaxWidth()
