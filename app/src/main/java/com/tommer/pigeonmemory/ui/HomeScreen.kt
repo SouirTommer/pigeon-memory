@@ -735,7 +735,7 @@ fun HomeScreen(
                     CircularWavyProgressIndicator()
                 }
             } else if (items.isEmpty()) {
-                if (showOriginalCleanupPrompt && originalCount > 0) {
+                if (showOriginalCleanupPrompt && originalCount >= 5) {
                     OriginalCleanupPromptCard(
                         count = originalCount,
                         onCleanup = { launchOriginalsCleanup(ingestedOriginals) },
@@ -809,7 +809,7 @@ fun HomeScreen(
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 80.dp),
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
-                    if (showOriginalCleanupPrompt && originalCount > 0) {
+                    if (showOriginalCleanupPrompt && originalCount >= 5) {
                         item(key = "original_cleanup_prompt", contentType = "cleanup_prompt") {
                             OriginalCleanupPromptCard(
                                 count = originalCount,
