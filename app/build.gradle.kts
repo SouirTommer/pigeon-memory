@@ -16,7 +16,7 @@ android {
         applicationId = "com.tommer.pigeonmemory"
         minSdk = 30
         targetSdk = 35
-        versionCode = 1
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionName = "1.0.0"
 
         ndk {
