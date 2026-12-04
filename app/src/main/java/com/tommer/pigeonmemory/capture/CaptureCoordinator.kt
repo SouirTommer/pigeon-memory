@@ -93,6 +93,7 @@ object CaptureCoordinator {
                         }
                         // 只取代同一來源、仍未開始分析嘅 pending；其他來源同 analyzing 項目保留。
                         app.repository.pendingBySourceLabel(label).forEach { old ->
+                            if (isAnalysisActive(old.id) || AnalysisService.isActive(old.id)) return@forEach
                             old.screenshotPath?.let { File(it).delete() }
                             app.repository.delete(old)
                         }
@@ -187,22 +188,27 @@ object CaptureCoordinator {
         }
     }
 
-    fun startAnalyzePending(context: Context, itemId: Long, notify: Boolean = true) {
+    fun startAnalyzePending(
+        context: Context,
+        itemId: Long,
+        notify: Boolean = true,
+        allowDone: Boolean = false
+    ) {
         val appContext = context.applicationContext
-        scope.launch { analyzePending(appContext, itemId, notify) }
+        scope.launch { analyzePending(appContext, itemId, notify, allowDone = allowDone) }
     }
 
     /** 排入前景分析服務（用於手動重新分析及分享文字分析）；服務啟動受阻時退回進程內協程分析。 */
     fun enqueueReanalysis(context: Context, itemId: Long, notify: Boolean = true) {
         val appContext = context.applicationContext
         try {
-            AnalysisService.start(appContext, itemId, notify)
+            AnalysisService.start(appContext, itemId, notify, allowDone = true)
         } catch (e: Exception) {
             AnalysisLog.log(
                 appContext, TAG,
                 "分析服務啟動失敗 #$itemId：${e.message ?: e.javaClass.simpleName}，改用背景協程分析"
             )
-            startAnalyzePending(appContext, itemId, notify)
+            startAnalyzePending(appContext, itemId, notify, allowDone = true)
         }
     }
 
@@ -214,7 +220,8 @@ object CaptureCoordinator {
         context: Context,
         itemId: Long,
         notify: Boolean = true,
-        unloadAfter: Boolean = true
+        unloadAfter: Boolean = true,
+        allowDone: Boolean = false
     ) {
         val appContext = context.applicationContext
         val app = appContext as PigeonApp
@@ -224,7 +231,12 @@ object CaptureCoordinator {
         // DB 原子認領（pending 首次分析／done 重新分析），避免通知、服務同手動入口同時分析同一項目。
         // 先標記再認領：避免認領成功到標記之間嘅空窗被 cleanupStale 誤判為中斷。
         markAnalysisStarted(itemId)
-        if (app.repository.claimAnyForAnalysis(itemId) != 1) {
+        val claimed = if (allowDone) {
+            app.repository.claimForReanalysis(itemId)
+        } else {
+            app.repository.claimPendingForAnalysis(itemId)
+        }
+        if (claimed != 1) {
             markAnalysisFinished(itemId)
             return
         }
@@ -550,19 +562,18 @@ object CaptureCoordinator {
         result: com.tommer.pigeonmemory.analysis.AnalysisResult, analyzer: String
     ) {
         val saved = app.repository.getById(itemId) ?: return
-        val updated = app.repository.update(
-            saved.copy(
-                ocrText = ocrText,
-                title = result.title,
-                summary = result.summary,
-                category = result.category,
-                subcategory = result.subcategory,
-                tagsCsv = result.tags.joinToString(","),
-                entitiesJson = JSONObject(result.entities).toString(),
-                actionItemsCsv = result.actionItems.joinToString("\n"),
-                status = "done",
-                analyzer = analyzer
-            )
+        val updated = app.repository.updateAnalysisResult(
+            id = itemId,
+            title = result.title,
+            summary = result.summary,
+            category = result.category,
+            subcategory = result.subcategory,
+            tagsCsv = result.tags.joinToString(","),
+            entitiesJson = JSONObject(result.entities).toString(),
+            actionItemsCsv = result.actionItems.joinToString("\n"),
+            ocrText = ocrText,
+            analyzer = analyzer,
+            status = "done"
         )
         if (updated <= 0) return
         // 設定開咗就刪圖庫原圖（App 副本保留）；冇 MANAGE_MEDIA 授權就唔刪

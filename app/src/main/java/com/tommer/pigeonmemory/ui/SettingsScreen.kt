@@ -565,14 +565,25 @@ fun SettingsScreen(
                                     deletingModel = true
                                     val appContext = context.applicationContext
                                     settingsScope.launch {
-                                        val (ready, sizeMb) = withContext(Dispatchers.IO) {
-                                            try {
+                                        val (deleted, ready, sizeMb) = withContext(Dispatchers.IO) {
+                                            val ok = try {
                                                 MediaPipeAnalyzer.deleteModel(appContext)
                                             } catch (_: Exception) {
                                                 // 刪除過程發生例外仍重查檔案狀態
+                                                true
                                             }
-                                            MediaPipeAnalyzer.isReady(appContext) to
+                                            Triple(
+                                                ok,
+                                                MediaPipeAnalyzer.isReady(appContext),
                                                 MediaPipeAnalyzer.modelSizeMb(appContext)
+                                            )
+                                        }
+                                        if (!deleted) {
+                                            Toast.makeText(
+                                                appContext,
+                                                "模型使用中，無法刪除，請稍後再試",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
                                         }
                                         mpReady = ready
                                         modelSizeMb = sizeMb

@@ -4,6 +4,8 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.HandlerThread
 import android.provider.MediaStore
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
@@ -54,6 +56,30 @@ class ScreenshotWatcher(private val context: Context) {
 
     companion object {
         private val lock = Any()
+        @Volatile
+        private var recheckScheduled = false
+        private val recheckHandler: Handler by lazy {
+            val thread = HandlerThread("screenshot-recheck").apply { start() }
+            Handler(thread.looper)
+        }
+    }
+
+    private fun scheduleDelayedRecheck() {
+        val appContext = context.applicationContext
+        val shouldSchedule = synchronized(lock) {
+            if (recheckScheduled) {
+                false
+            } else {
+                recheckScheduled = true
+                true
+            }
+        }
+        if (!shouldSchedule) return
+        recheckHandler.postDelayed({
+            synchronized(lock) { recheckScheduled = false }
+            ScreenshotWatcher(appContext).checkLatest()
+        }, 5_000L)
+        AnalysisLog.log(appContext, "ScreenshotWatch", "已排程 5 秒後重檢")
     }
 
     fun checkLatest() {
@@ -105,6 +131,7 @@ class ScreenshotWatcher(private val context: Context) {
                             val nowMs = System.currentTimeMillis()
                             if (sizeBytes <= 0L && (nowMs / 1000L - dateAddedSec) <= 30L) {
                                 AnalysisLog.log(context, "ScreenshotWatch", "截圖檔案未就緒（size=0），稍後重試 #$id")
+                                scheduleDelayedRecheck()
                                 return
                             }
                             val isNewId = prefs.failedScreenshotId != id
@@ -112,6 +139,7 @@ class ScreenshotWatcher(private val context: Context) {
                                 prefs.lastFailedAtMs = 0L
                             } else if (nowMs - prefs.lastFailedAtMs < 5_000L) {
                                 AnalysisLog.log(context, "ScreenshotWatch", "截圖解碼失敗，冷卻中不計次 #$id")
+                                scheduleDelayedRecheck()
                                 return
                             }
                             val attempts = if (isNewId) 1 else prefs.failedScreenshotAttempts + 1

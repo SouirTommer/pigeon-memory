@@ -224,20 +224,30 @@ object MediaPipeAnalyzer {
         }
     }
 
-    fun deleteModel(context: Context) {
-        if (mutex.tryLock()) {
-            try {
-                runCatching { engine?.close() }
-                engine = null
-                enginePoisoned = false
-            } finally {
-                mutex.unlock()
-            }
+    /** 原子地取走引擎參考（同時清 activeEngine），回傳待關閉實例；已被取走回傳 null，杜絕重複 close。 */
+    private fun takeEngineForClose(): Engine? = synchronized(abandonedEngineLock) {
+        val taken = engine ?: activeEngine
+        engine = null
+        activeEngine = null
+        taken
+    }
+
+    fun deleteModel(context: Context): Boolean {
+        if (!mutex.tryLock()) {
+            Log.w(TAG, "deleteModel: engine busy, aborting")
+            return false
+        }
+        try {
+            takeEngineForClose()?.let { runCatching { it.close() } }
+            enginePoisoned = false
+        } finally {
+            mutex.unlock()
         }
         runCatching { modelFile(context).let { if (it.exists()) it.delete() } }
         deleteLegacyModels(context)
         clearEngineCache(context)
         downloadState.value = DownloadState.Idle
+        return true
     }
 
     /**
@@ -250,10 +260,9 @@ object MediaPipeAnalyzer {
             return
         }
         try {
-            val closing = engine
             val poisoned = enginePoisoned
-            // 先清引用，確保背景 close 期間冇人可以重用可能已卡死嘅引擎。
-            engine = null
+            // 先原子取走引擎參考，確保背景 close 期間不會重用或重複關閉。
+            val closing = takeEngineForClose()
             enginePoisoned = false
             if (closing != null) {
                 if (poisoned) {
@@ -335,8 +344,7 @@ object MediaPipeAnalyzer {
             waitForPreviousAbandonedEngine()
             Log.w(TAG, "Abandoning hung engine instance")
             AnalysisLog.log(context, TAG, "放棄卡死的引擎實例，背景關閉後重新建立")
-            val abandoned = engine
-            engine = null
+            val abandoned = takeEngineForClose()
             enginePoisoned = false
             if (abandoned != null) closeAbandonedEngineAsync(abandoned)
         }
@@ -416,15 +424,15 @@ object MediaPipeAnalyzer {
                         runCatching { conversation.close() }
                     }
 
-                    val engineToClose = activeEngine ?: engine
-                    if (engineToClose != null) {
+                    val toClose = takeEngineForClose()
+                    if (toClose != null) {
                         runCatching {
                             Log.w(TAG, "Watchdog closing active engine")
                         }
                         runCatching {
                             AnalysisLog.log(context, TAG, "看門狗：嘗試關閉引擎以解除原生呼叫阻塞")
                         }
-                        runCatching { engineToClose.close() }
+                        runCatching { toClose.close() }
                     }
                     break
                 }
@@ -565,12 +573,14 @@ object MediaPipeAnalyzer {
             AnalysisLog.log(context, TAG, "生成卡住（60 秒無新內容），中止並標記引擎為卡死")
             enginePoisoned = true
             null
-        } catch (t: Throwable) {
-            if (t is kotlinx.coroutines.CancellationException && generationStarted.get()) {
+        } catch (t: CancellationException) {
+            if (generationStarted.get()) {
                 enginePoisoned = true
                 Log.w(TAG, "Analysis coroutine cancelled during generation; poisoning engine", t)
                 AnalysisLog.log(context, TAG, "分析協程在生成期間被取消，標記引擎為卡死")
             }
+            throw t
+        } catch (t: Throwable) {
             Log.e(TAG, "LiteRT-LM analyze failed", t)
             AnalysisLog.log(context, TAG, "本機模型分析失敗：${t.message ?: t.javaClass.simpleName}")
             null

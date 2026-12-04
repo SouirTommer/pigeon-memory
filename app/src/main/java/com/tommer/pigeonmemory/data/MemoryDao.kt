@@ -86,7 +86,7 @@ interface MemoryDao {
         ocrText: String,
         analyzer: String,
         status: String
-    )
+    ): Int
 
     @Delete
     suspend fun delete(item: MemoryItem)
@@ -109,9 +109,13 @@ interface MemoryDao {
     @Query("SELECT * FROM memory_items WHERE status = 'pending' AND sourceLabel = :sourceLabel")
     suspend fun getPendingBySourceLabel(sourceLabel: String): List<MemoryItem>
 
-    /** 原子認領：pending（首次分析）或 done（重新分析）嘅項目可進入 analyzing。 */
+    /** 一般分析認領：只認領 pending。 */
+    @Query("UPDATE memory_items SET status = 'analyzing' WHERE id = :id AND status = 'pending'")
+    suspend fun claimPendingForAnalysis(id: Long): Int
+
+    /** 手動重分析認領：pending 或 done 均可。 */
     @Query("UPDATE memory_items SET status = 'analyzing' WHERE id = :id AND status IN ('pending', 'done')")
-    suspend fun claimAnyForAnalysis(id: Long): Int
+    suspend fun claimForReanalysis(id: Long): Int
 
     /** 原子重設：將仍處於 analyzing 嘅卡住項目退回 pending 以便重新排隊。 */
     @Query("UPDATE memory_items SET status = 'pending' WHERE id = :id AND status = 'analyzing'")

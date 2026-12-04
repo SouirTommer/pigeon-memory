@@ -7,6 +7,7 @@ import android.os.IBinder
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
+import com.tommer.pigeonmemory.util.AnalysisLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,9 +25,17 @@ import kotlinx.coroutines.launch
  */
 class AnalysisService : Service() {
 
+    private data class AnalysisTask(
+        val itemId: Long,
+        val notify: Boolean,
+        val allowDone: Boolean
+    )
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val queue = ArrayDeque<Pair<Long, Boolean>>()
+    private val queue = ArrayDeque<AnalysisTask>()
     private var draining = false
+    @Volatile
+    private var currentItemId: Long = -1L
     private var latestStartId = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -34,6 +43,7 @@ class AnalysisService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val itemId = intent?.getLongExtra(EXTRA_ITEM_ID, -1L) ?: -1L
         val notify = intent?.getBooleanExtra(EXTRA_NOTIFY, true) ?: true
+        val allowDone = intent?.getBooleanExtra(EXTRA_ALLOW_DONE, false) ?: false
         synchronized(queue) { latestStartId = startId }
 
         // 一定要即刻 startForeground：系統 5 秒內見唔到前景通知就會殺服務
@@ -55,14 +65,23 @@ class AnalysisService : Service() {
             return START_NOT_STICKY
         }
 
+        var deduplicated = false
         val shouldDrain = synchronized(queue) {
-            if (queue.none { it.first == itemId }) queue.addLast(itemId to notify)
-            if (draining) {
+            if (queue.none { it.itemId == itemId } && currentItemId != itemId) {
+                queue.addLast(AnalysisTask(itemId, notify, allowDone))
+                activeIds.add(itemId)
+            } else {
+                deduplicated = true
+            }
+            if (draining || queue.isEmpty()) {
                 false
             } else {
                 draining = true
                 true
             }
+        }
+        if (deduplicated) {
+            AnalysisLog.log(this, TAG, "項目已在佇列或執行中，略過重複排入 #$itemId")
         }
         if (shouldDrain) drain()
         return START_NOT_STICKY
@@ -86,17 +105,28 @@ class AnalysisService : Service() {
             try {
                 recoverStuckAnalyzing()
                 while (true) {
-                    val (next, notify) = synchronized(queue) { queue.removeFirstOrNull() } ?: break
+                    val task = synchronized(queue) {
+                        queue.removeFirstOrNull()?.also { currentItemId = it.itemId }
+                    } ?: break
+                    val (next, notify, allowDone) = task
                     lastItemId = next
                     try {
                         CaptureCoordinator.analyzePending(
                             this@AnalysisService,
                             next,
                             notify = notify,
-                            unloadAfter = false
+                            unloadAfter = false,
+                            allowDone = allowDone
                         )
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (t: Throwable) {
                         Log.w(TAG, "analyzePending($next) failed", t)
+                    } finally {
+                        synchronized(queue) {
+                            currentItemId = -1L
+                            activeIds.remove(next)
+                        }
                     }
                 }
             } finally {
@@ -138,6 +168,10 @@ class AnalysisService : Service() {
     }
 
     override fun onDestroy() {
+        synchronized(queue) {
+            queue.forEach { activeIds.remove(it.itemId) }
+            queue.clear()
+        }
         scope.cancel()
         super.onDestroy()
     }
@@ -147,14 +181,20 @@ class AnalysisService : Service() {
 
         const val EXTRA_ITEM_ID = "itemId"
         const val EXTRA_NOTIFY = "notify"
+        const val EXTRA_ALLOW_DONE = "allowDone"
+
+        private val activeIds = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+
+        fun isActive(itemId: Long): Boolean = activeIds.contains(itemId)
 
         /** 由 BroadcastReceiver 或協調器交棒俾前景服務（要喺 onReceive 內同步叫）。 */
-        fun start(context: Context, itemId: Long, notify: Boolean = true) {
+        fun start(context: Context, itemId: Long, notify: Boolean = true, allowDone: Boolean = false) {
             ContextCompat.startForegroundService(
                 context,
                 Intent(context, AnalysisService::class.java).apply {
                     putExtra(EXTRA_ITEM_ID, itemId)
                     putExtra(EXTRA_NOTIFY, notify)
+                    putExtra(EXTRA_ALLOW_DONE, allowDone)
                 }
             )
         }
