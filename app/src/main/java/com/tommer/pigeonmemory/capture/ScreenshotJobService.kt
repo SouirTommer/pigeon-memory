@@ -27,6 +27,7 @@ class ScreenshotJobService : JobService() {
         const val JOB_ID = 4001
 
         fun schedule(context: Context, force: Boolean = false) {
+            if (!Prefs(context).screenshotWatch) return
             val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
             if (!force && scheduler.getPendingJob(JOB_ID) != null) return
             // 第一次啟用監聽：記低現有最新 id，唔好將舊截圖全部入倉
@@ -67,6 +68,7 @@ class ScreenshotJobService : JobService() {
     }
 
     override fun onStartJob(params: JobParameters): Boolean {
+        if (!Prefs(applicationContext).screenshotWatch) return false
         scope.launch {
             try {
                 val watcher = ScreenshotWatcher(applicationContext)
@@ -83,15 +85,18 @@ class ScreenshotJobService : JobService() {
             } catch (e: Exception) {
                 // 查詢失敗／權限未授予：靜默等下一次觸發
             } finally {
-                // 執行中嘅 job 未完成前 getPendingJob 仍非 null，要 force 確保重新排程
-                schedule(applicationContext, force = true)
+                if (Prefs(applicationContext).screenshotWatch) {
+                    // 執行中嘅 job 未完成前 getPendingJob 仍非 null，要 force 確保重新排程
+                    schedule(applicationContext, force = true)
+                }
                 jobFinished(params, false)
             }
         }
         return true
     }
 
-    override fun onStopJob(params: JobParameters): Boolean = true
+    override fun onStopJob(params: JobParameters): Boolean =
+        Prefs(applicationContext).screenshotWatch
 
     override fun onDestroy() {
         scope.cancel()

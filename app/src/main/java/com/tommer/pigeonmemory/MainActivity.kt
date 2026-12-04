@@ -252,7 +252,8 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
-        if (intent?.action == "com.tommer.pigeonmemory.START_WATCH") {
+        // 用 BUILD_TYPE 而唔用 BuildConfig.DEBUG：debug buildType 設咗 isDebuggable=false，DEBUG 恆為 false，會連 smoke 都封埋
+        if (BuildConfig.BUILD_TYPE == "debug" && intent?.action == "com.tommer.pigeonmemory.START_WATCH") {
             Prefs(this).screenshotWatch = true
             ScreenshotJobService.schedule(this)
             lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
