@@ -180,10 +180,10 @@ class Prefs(context: Context) {
         get() = sp.getLong("last_trigger_delay_sec", -1L)
         set(v) = sp.edit().putLong("last_trigger_delay_sec", v).apply()
 
-    /** 分析完成後刪除圖庫原截圖（App 內副本保留）。預設關。 */
-    var removeOriginalAfterAnalyze: Boolean
-        get() = sp.getBoolean("remove_original_after_analyze", false)
-        set(v) = sp.edit().putBoolean("remove_original_after_analyze", v).apply()
+    /** 是否於首頁顯示已入庫原圖的清理提示；預設關閉。 */
+    var showOriginalCleanupPrompt: Boolean
+        get() = sp.getBoolean("show_original_cleanup_prompt", false)
+        set(v) = sp.edit().putBoolean("show_original_cleanup_prompt", v).apply()
 
     /** 本地模型用 GPU 加速（快但分析時手機可能 lag）；預設關＝用 CPU。 */
     var localModelUseGpu: Boolean

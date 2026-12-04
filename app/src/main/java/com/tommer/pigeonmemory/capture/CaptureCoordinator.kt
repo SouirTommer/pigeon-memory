@@ -561,8 +561,7 @@ object CaptureCoordinator {
         app: PigeonApp, itemId: Long, ocrText: String,
         result: com.tommer.pigeonmemory.analysis.AnalysisResult, analyzer: String
     ) {
-        val saved = app.repository.getById(itemId) ?: return
-        val updated = app.repository.updateAnalysisResult(
+        app.repository.updateAnalysisResult(
             id = itemId,
             title = result.title,
             summary = result.summary,
@@ -575,16 +574,6 @@ object CaptureCoordinator {
             analyzer = analyzer,
             status = "done"
         )
-        if (updated <= 0) return
-        // 設定開咗就刪圖庫原圖（App 副本保留）；冇 MANAGE_MEDIA 授權就唔刪
-        val uriStr = saved.sourceUri
-        if (!uriStr.isNullOrBlank() && Prefs(app).removeOriginalAfterAnalyze && canManageMedia(app)) {
-            try {
-                app.contentResolver.delete(android.net.Uri.parse(uriStr), null, null)
-                val done = app.repository.getById(itemId)
-                if (done != null) app.repository.update(done.copy(sourceUri = null))
-            } catch (e: Exception) { /* 刪唔到就留低，唔好影響分析結果 */ }
-        }
     }
 
     fun saveText(context: Context, text: String, sourceLabel: String) {
@@ -627,9 +616,6 @@ object CaptureCoordinator {
             throw e
         }
     }
-
-    private fun canManageMedia(context: Context): Boolean =
-        android.os.Build.VERSION.SDK_INT >= 31 && android.provider.MediaStore.canManageMedia(context)
 
     private fun vibrate(context: Context) {
         try {

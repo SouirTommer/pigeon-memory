@@ -2,8 +2,12 @@
 
 package com.tommer.pigeonmemory.ui
 
+import android.app.Activity
+import android.provider.MediaStore
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -83,7 +87,11 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
@@ -150,6 +158,22 @@ fun HomeScreen(
     }
     val usedCategories by vm.categories.collectAsStateWithLifecycle()
     val sourceApps by vm.sourceApps.collectAsStateWithLifecycle()
+    val ingestedOriginals by vm.ingestedOriginals.collectAsStateWithLifecycle()
+    val showOriginalCleanupPrompt by vm.showOriginalCleanupPrompt.collectAsStateWithLifecycle()
+    val originalCount = remember(ingestedOriginals) {
+        ingestedOriginals.distinctBy { it.uri }.size
+    }
+    val launchOriginalsCleanup = rememberOriginalsCleanupLauncher(vm)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                vm.refreshIngestedOriginals()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -711,7 +735,14 @@ fun HomeScreen(
                     CircularWavyProgressIndicator()
                 }
             } else if (items.isEmpty()) {
-                Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+                if (showOriginalCleanupPrompt && originalCount > 0) {
+                    OriginalCleanupPromptCard(
+                        count = originalCount,
+                        onCleanup = { launchOriginalsCleanup(ingestedOriginals) },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                }
+                Box(Modifier.weight(1f).fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Surface(
                             shape = CircleShape,
@@ -778,6 +809,14 @@ fun HomeScreen(
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 80.dp),
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
+                    if (showOriginalCleanupPrompt && originalCount > 0) {
+                        item(key = "original_cleanup_prompt", contentType = "cleanup_prompt") {
+                            OriginalCleanupPromptCard(
+                                count = originalCount,
+                                onCleanup = { launchOriginalsCleanup(ingestedOriginals) }
+                            )
+                        }
+                    }
                     items(visibleItems, key = { it.id }, contentType = { "memory" }) { item ->
                         MemoryCard(
                             item,
@@ -1090,4 +1129,83 @@ private fun ActiveFilterChip(
             selectedTrailingIconColor = MaterialTheme.colorScheme.onPrimary
         )
     )
+}
+
+@Composable
+internal fun rememberOriginalsCleanupLauncher(
+    vm: MemoryViewModel
+): (List<IngestedOriginal>) -> Unit {
+    val context = LocalContext.current
+    var pendingIds by rememberSaveable { mutableStateOf(longArrayOf()) }
+    var pendingCount by rememberSaveable { mutableStateOf(0) }
+    val deleteLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val ids = pendingIds.toList()
+        val count = pendingCount
+        pendingIds = longArrayOf()
+        pendingCount = 0
+        if (result.resultCode == Activity.RESULT_OK && ids.isNotEmpty()) {
+            vm.onOriginalsDeleted(ids)
+            Toast.makeText(context, "已清理 $count 張原圖", Toast.LENGTH_SHORT).show()
+        }
+    }
+    return { originals ->
+        if (originals.isNotEmpty()) {
+            val uris = originals.map { it.uri }.distinct()
+            val ids = originals.map { it.id }.toLongArray()
+            try {
+                val pendingIntent = MediaStore.createDeleteRequest(context.contentResolver, uris)
+                pendingIds = ids
+                pendingCount = uris.size
+                deleteLauncher.launch(
+                    IntentSenderRequest.Builder(pendingIntent.intentSender).build()
+                )
+            } catch (_: Exception) {
+                pendingIds = longArrayOf()
+                pendingCount = 0
+                vm.refreshIngestedOriginals()
+                Toast.makeText(context, "無法啟動原圖清理，請重試", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+}
+
+@Composable
+private fun OriginalCleanupPromptCard(
+    count: Int,
+    onCleanup: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer
+        ),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            Icon(
+                Icons.Filled.PhotoLibrary,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                text = "有 $count 張已入庫原圖仍在圖庫",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.weight(1f)
+            )
+            Button(onClick = onCleanup) {
+                Text("清理")
+            }
+        }
+    }
 }

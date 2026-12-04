@@ -1,17 +1,23 @@
 package com.tommer.pigeonmemory.ui
 
 import android.app.Application
+import android.content.ContentResolver
+import android.net.Uri
+import android.provider.MediaStore
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tommer.pigeonmemory.PigeonApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.withContext
 import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import com.tommer.pigeonmemory.capture.LiveUpdateManager
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.data.MemoryListItem
+import com.tommer.pigeonmemory.data.MemorySourceUri
+import com.tommer.pigeonmemory.util.Prefs
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -23,8 +29,20 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+data class IngestedOriginal(
+    val id: Long,
+    val uri: Uri
+)
+
+private enum class MediaStoreCheck {
+    EXISTS,
+    MISSING,
+    ERROR
+}
 
 private data class MemoryFilter(
     val category: String,
@@ -110,6 +128,96 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
     val archivedItems: StateFlow<List<MemoryListItem>> =
         repo.observeArchived()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _showOriginalCleanupPrompt = MutableStateFlow(Prefs(app).showOriginalCleanupPrompt)
+    val showOriginalCleanupPrompt: StateFlow<Boolean> = _showOriginalCleanupPrompt
+
+    fun setShowOriginalCleanupPrompt(enabled: Boolean) {
+        Prefs(getApplication<Application>()).showOriginalCleanupPrompt = enabled
+        _showOriginalCleanupPrompt.value = enabled
+    }
+
+    private val originalsRefreshTrigger = MutableStateFlow(0)
+
+    fun refreshIngestedOriginals() {
+        originalsRefreshTrigger.value += 1
+    }
+
+    /** 已入庫且仍存在於 MediaStore 的圖庫原圖清單。 */
+    val ingestedOriginals: StateFlow<List<IngestedOriginal>> =
+        combine(
+            repo.observeIngestedSourceUris(),
+            originalsRefreshTrigger
+        ) { rows, _ -> rows }
+            .mapLatest { rows -> verifyIngestedOriginals(rows) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun onOriginalsDeleted(ids: List<Long>) = viewModelScope.launch {
+        if (ids.isNotEmpty()) {
+            repo.clearSourceUris(ids)
+        }
+    }
+
+    private suspend fun verifyIngestedOriginals(
+        rows: List<MemorySourceUri>
+    ): List<IngestedOriginal> {
+        if (rows.isEmpty()) return emptyList()
+        val context = getApplication<Application>()
+        if (!hasPhotoPermission(context)) return emptyList()
+        return withContext(Dispatchers.IO) {
+            val resolver = context.contentResolver
+            val valid = mutableListOf<IngestedOriginal>()
+            val staleIds = mutableListOf<Long>()
+            val checkCache = HashMap<String, MediaStoreCheck>()
+            for (row in rows) {
+                ensureActive()
+                val uri = runCatching { Uri.parse(row.sourceUri) }.getOrNull()
+                if (uri == null || !isDeletableMediaStoreUri(uri)) {
+                    staleIds += row.id
+                    continue
+                }
+                val check = checkCache.getOrPut(row.sourceUri) {
+                    checkMediaStoreExists(resolver, uri)
+                }
+                when (check) {
+                    MediaStoreCheck.EXISTS -> valid += IngestedOriginal(row.id, uri)
+                    MediaStoreCheck.MISSING -> staleIds += row.id
+                    MediaStoreCheck.ERROR -> Unit
+                }
+            }
+            if (staleIds.isNotEmpty()) {
+                repo.clearSourceUris(staleIds)
+            }
+            valid
+        }
+    }
+
+    private fun isDeletableMediaStoreUri(uri: Uri): Boolean {
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return false
+        if (uri.authority != MediaStore.AUTHORITY) return false
+        val firstSegment = uri.pathSegments.firstOrNull() ?: return false
+        if (firstSegment.startsWith("picker", ignoreCase = true)) return false
+        return true
+    }
+
+    private fun checkMediaStoreExists(resolver: ContentResolver, uri: Uri): MediaStoreCheck {
+        return try {
+            val exists = resolver.query(
+                uri,
+                arrayOf(MediaStore.MediaColumns._ID),
+                null,
+                null,
+                null
+            )?.use { cursor -> cursor.moveToFirst() } == true
+            if (exists) MediaStoreCheck.EXISTS else MediaStoreCheck.MISSING
+        } catch (_: IllegalArgumentException) {
+            MediaStoreCheck.MISSING
+        } catch (_: SecurityException) {
+            MediaStoreCheck.ERROR
+        } catch (_: Exception) {
+            MediaStoreCheck.ERROR
+        }
+    }
 
     fun observeItem(id: Long): Flow<MemoryItem?> = repo.observeById(id)
 

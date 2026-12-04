@@ -104,6 +104,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tommer.pigeonmemory.analysis.CloudAnalyzer
 import com.tommer.pigeonmemory.analysis.CloudProvider
 import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
@@ -142,7 +145,6 @@ fun SettingsScreen(
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
     var watch by remember { mutableStateOf(prefs.screenshotWatch) }
-    var removeOriginal by remember { mutableStateOf(prefs.removeOriginalAfterAnalyze) }
     var localModelUseGpu by remember { mutableStateOf(prefs.localModelUseGpu) }
     var cloudEnabled by remember { mutableStateOf(prefs.cloudEnabled) }
     var cloudProvider by remember { mutableStateOf(prefs.cloudProvider) }
@@ -176,6 +178,15 @@ fun SettingsScreen(
     )
 
     val activity = remember(context) { context.findActivity() }
+    val vmStoreOwner = (activity as? ViewModelStoreOwner)
+        ?: checkNotNull(LocalViewModelStoreOwner.current)
+    val vm: MemoryViewModel = viewModel(viewModelStoreOwner = vmStoreOwner)
+    val ingestedOriginals by vm.ingestedOriginals.collectAsStateWithLifecycle()
+    val showOriginalCleanupPrompt by vm.showOriginalCleanupPrompt.collectAsStateWithLifecycle()
+    val originalCount = remember(ingestedOriginals) {
+        ingestedOriginals.distinctBy { it.uri }.size
+    }
+    val launchOriginalsCleanup = rememberOriginalsCleanupLauncher(vm)
     var photoGranted by remember {
         mutableStateOf(hasPhotoPermission(context))
     }
@@ -228,6 +239,7 @@ fun SettingsScreen(
                 photoGranted = hasPhotoPermission(context)
                 partialPhotoGranted = hasPartialPhotoPermission(context)
                 notifGranted = isNotificationPermissionGranted(context)
+                vm.refreshIngestedOriginals()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -394,24 +406,48 @@ fun SettingsScreen(
                             prefs.autoAnalyze = v
                         }
                     )
-                    SettingsSwitchRow(
-                        title = "分析後移除圖庫原圖",
-                        supporting = "分析完成後刪除圖庫原截圖，App 內副本會保留",
-                        checked = removeOriginal,
-                        onCheckedChange = { v ->
-                            removeOriginal = v
-                            prefs.removeOriginalAfterAnalyze = v
-                            if (v && android.os.Build.VERSION.SDK_INT >= 31 &&
-                                !android.provider.MediaStore.canManageMedia(context)
+                    val canCleanOriginals = originalCount > 0
+                    ListItem(
+                        headlineContent = {
+                            Text(
+                                "清理已入庫原圖（$originalCount 張）",
+                                color = if (canCleanOriginals) {
+                                    MaterialTheme.colorScheme.onSurface
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                }
+                            )
+                        },
+                        supportingContent = {
+                            Text(
+                                "刪除圖庫中已入庫記憶的原截圖，App 內副本會保留",
+                                color = if (canCleanOriginals) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                                }
+                            )
+                        },
+                        trailingContent = {
+                            FilledTonalButton(
+                                onClick = { launchOriginalsCleanup(ingestedOriginals) },
+                                enabled = canCleanOriginals
                             ) {
-                                safeStartActivity(
-                                    context,
-                                    Intent(
-                                        Settings.ACTION_REQUEST_MANAGE_MEDIA,
-                                        Uri.parse("package:" + context.packageName)
-                                    )
-                                )
+                                Text("清理")
                             }
+                        },
+                        modifier = if (canCleanOriginals) {
+                            Modifier.clickable { launchOriginalsCleanup(ingestedOriginals) }
+                        } else {
+                            Modifier
+                        }
+                    )
+                    SettingsSwitchRow(
+                        title = "首頁顯示原圖清理提示",
+                        supporting = "首頁會提示清理仍在圖庫的已入庫原圖",
+                        checked = showOriginalCleanupPrompt,
+                        onCheckedChange = { v ->
+                            vm.setShowOriginalCleanupPrompt(v)
                         }
                     )
                 }

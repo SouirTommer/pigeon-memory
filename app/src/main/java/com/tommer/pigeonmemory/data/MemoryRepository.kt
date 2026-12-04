@@ -88,4 +88,9 @@ class MemoryRepository(private val dao: MemoryDao) {
     suspend fun setArchived(id: Long, archived: Boolean) = dao.setArchived(id, archived)
     suspend fun setArchivedByIds(ids: List<Long>, archived: Boolean) = dao.setArchivedByIds(ids, archived)
     fun observeArchived(): Flow<List<MemoryListItem>> = dao.observeArchived()
+    fun observeIngestedSourceUris(): Flow<List<MemorySourceUri>> = dao.observeIngestedSourceUris()
+    suspend fun clearSourceUris(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        ids.chunked(500).forEach { chunk -> dao.clearSourceUris(chunk) }
+    }
 }

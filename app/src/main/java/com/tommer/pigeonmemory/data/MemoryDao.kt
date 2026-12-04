@@ -14,7 +14,7 @@ interface MemoryDao {
         SELECT id, createdAt, sourcePackage, sourceLabel, screenshotPath, title, summary, category, subcategory, tagsCsv, entitiesJson, actionItemsCsv, status, analyzer, pinned, sourceUri, archived
         FROM memory_items
         WHERE status IN ('done', 'analyzing')
-        AND (archived = 0 OR :query != '')
+        AND archived = 0
         AND (:category = '全部' OR category = :category)
         AND (:subcategory = '全部' OR subcategory = :subcategory)
         AND (:sourceLabel = '全部' OR sourceLabel = :sourceLabel)
@@ -190,7 +190,14 @@ interface MemoryDao {
     )
     fun observeArchived(): Flow<List<MemoryListItem>>
 
+    @Query("SELECT id, sourceUri FROM memory_items WHERE status = 'done' AND sourceUri IS NOT NULL AND sourceUri != ''")
+    fun observeIngestedSourceUris(): Flow<List<MemorySourceUri>>
+
+    @Query("UPDATE memory_items SET sourceUri = NULL WHERE id IN (:ids)")
+    suspend fun clearSourceUris(ids: List<Long>)
+
 }
 
 data class CategoryPair(val category: String, val subcategory: String)
 data class CategoryCount(val category: String, val cnt: Int)
+data class MemorySourceUri(val id: Long, val sourceUri: String)
