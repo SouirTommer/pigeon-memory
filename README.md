@@ -33,7 +33,7 @@ Screenshots are easy to take—and easy to forget. **Pigeon Memory** is a person
 - 🧠 **Structured memories** — generates a title, summary bullets, tags, follow-ups, and a dynamic two-level category（大分類／細分類）.
 - 🔎 **Useful facts, conservatively extracted** — finds dates, places, people, phone numbers, and codes without inventing missing details.
 - 📴 **Fully offline option** — Gemma 4 E2B runs locally through LiteRT-LM, including during background analysis.
-- ☁️ **Optional Cloud AI (BYOK)** — disabled by default; choose OpenCode Go, Gemini, OpenAI, or OpenRouter, each with your own API key and model.
+- ☁️ **Optional Cloud AI (BYOK)** — disabled by default; choose OpenCode Go, Gemini, OpenAI, or OpenRouter, each with your own API key and model. OpenRouter works with a free API key and :free models (e.g. nvidia/nemotron-3.5-super-vl:free, 50 free requests/day).
 - 🀄 **Chinese OCR** — ML Kit Chinese text recognition (Play services) powers search indexing and anchors proper nouns and numbers for AI analysis.
 
 ### Organization
