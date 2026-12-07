@@ -9,7 +9,7 @@ enum class CloudProvider(
     OPENCODE("opencode", "OpenCode Go", "https://opencode.ai/zen/go/v1", "kimi-k3.1-pro"),
     GEMINI("gemini", "Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-3.5-flash-lite"),
     OPENAI("openai", "OpenAI", "https://api.openai.com/v1", "gpt-5.4-mini"),
-    OPENROUTER("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "google/gemini-3.5-flash-lite");
+    OPENROUTER("openrouter", "OpenRouter", "https://openrouter.ai/api/v1", "google/gemma-4-31b-it:free");
 
     companion object {
         fun fromId(id: String?): CloudProvider =
