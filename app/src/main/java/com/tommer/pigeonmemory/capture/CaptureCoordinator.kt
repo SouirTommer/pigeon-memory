@@ -181,7 +181,15 @@ object CaptureCoordinator {
                     file.delete()
                     throw e
                 }
-                analyzePending(appContext, itemId, notify = false)
+                try {
+                    AnalysisService.start(appContext, itemId, notify = false)
+                } catch (e: Exception) {
+                    AnalysisLog.log(
+                        appContext, TAG,
+                        "分析服務啟動失敗 #$itemId：${e.message ?: e.javaClass.simpleName}，改用背景協程分析"
+                    )
+                    analyzePending(appContext, itemId, notify = false)
+                }
             } catch (e: Exception) {
                 AnalysisLog.log(appContext, TAG, "手動加圖失敗：${e.message ?: e.javaClass.simpleName}")
             }

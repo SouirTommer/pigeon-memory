@@ -61,6 +61,10 @@ class CaptureActionReceiver : BroadcastReceiver() {
                     LiveUpdateManager.dismissPickupCode(context)
                 }
             }
+            ACTION_DISMISS_CODE_ONLY -> {
+                // 劃走通知／清除全部：只收起通知，絕對唔刪任何資料
+                LiveUpdateManager.dismissPickupCode(context)
+            }
             ACTION_DISMISS_DONE -> { LiveUpdateManager.dismissDone(context) }
         }
     }
@@ -85,6 +89,7 @@ class CaptureActionReceiver : BroadcastReceiver() {
         const val ACTION_DISCARD = "com.tommer.pigeonmemory.DISCARD_PENDING"
         const val ACTION_DISMISS_PENDING = "com.tommer.pigeonmemory.DISMISS_PENDING"
         const val ACTION_DISMISS_CODE = "com.tommer.pigeonmemory.DISMISS_CODE"
+        const val ACTION_DISMISS_CODE_ONLY = "com.tommer.pigeonmemory.DISMISS_CODE_ONLY"
         const val ACTION_DISMISS_DONE = "com.tommer.pigeonmemory.DISMISS_DONE"
         const val EXTRA_ITEM_ID = "item_id"
     }

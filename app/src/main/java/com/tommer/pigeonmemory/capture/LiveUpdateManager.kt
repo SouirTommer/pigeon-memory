@@ -180,6 +180,14 @@ object LiveUpdateManager {
             context, itemId.toInt() + 5_000_000, doneIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val dismissIntent = Intent(context, CaptureActionReceiver::class.java).apply {
+            action = CaptureActionReceiver.ACTION_DISMISS_CODE_ONLY
+            putExtra(CaptureActionReceiver.EXTRA_ITEM_ID, itemId)
+        }
+        val dismissPi = PendingIntent.getBroadcast(
+            context, itemId.toInt() + 6_000_000, dismissIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val builder = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_dove)
             .setContentTitle("$kindLabel $code")
@@ -188,7 +196,7 @@ object LiveUpdateManager {
                 else "按「已取餐」收起"
             )
             .setContentIntent(openPi)
-            .setDeleteIntent(donePi)
+            .setDeleteIntent(dismissPi)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setAutoCancel(false)
@@ -214,7 +222,7 @@ object LiveUpdateManager {
         }
     }
 
-    /** 收起取餐碼常駐通知（刪記錄、撳「已取餐」、劃走通知都會行）。 */
+    /** 收起取餐碼常駐通知，本身唔刪資料（刪記錄、撳「已取餐」之後、或者劃走通知只收起時都會行）。 */
     fun dismissPickupCode(context: Context) {
         currentPickupItemId = null
         Prefs(context).pickupNotificationItemId = -1L

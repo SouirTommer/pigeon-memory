@@ -99,7 +99,15 @@ class QuickCaptureService : Service() {
                         screenshot.delete()
                         throw e
                     }
-                    CaptureCoordinator.startAnalyzePending(applicationContext, itemId)
+                    try {
+                        AnalysisService.start(applicationContext, itemId)
+                    } catch (e: Exception) {
+                        AnalysisLog.log(
+                            this@QuickCaptureService, TAG,
+                            "分析服務啟動失敗 #$itemId：${e.message ?: e.javaClass.simpleName}，改用背景協程分析"
+                        )
+                        CaptureCoordinator.startAnalyzePending(applicationContext, itemId)
+                    }
                     AnalysisLog.log(this@QuickCaptureService, TAG, "快速擷取完成，開始分析 #$itemId")
                 } catch (e: Exception) {
                     AnalysisLog.log(

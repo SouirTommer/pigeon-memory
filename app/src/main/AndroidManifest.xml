@@ -15,7 +15,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
@@ -61,10 +60,9 @@
         <activity
             android:name=".capture.QuickCaptureActivity"
             android:exported="true"
-            android:launchMode="singleInstance"
+            android:launchMode="singleTask"
             android:taskAffinity="com.tommer.pigeonmemory.quickcapture"
             android:excludeFromRecents="true"
-            android:noHistory="true"
             android:icon="@mipmap/ic_quickcapture"
             android:label="鴿子擷取"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
@@ -126,6 +124,7 @@
                 <action android:name="com.tommer.pigeonmemory.DISCARD_PENDING" />
                 <action android:name="com.tommer.pigeonmemory.ANALYZE_PENDING_BG" />
                 <action android:name="com.tommer.pigeonmemory.DISMISS_CODE" />
+                <action android:name="com.tommer.pigeonmemory.DISMISS_CODE_ONLY" />
             </intent-filter>
         </receiver>
 
@@ -139,13 +138,5 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <receiver
-            android:name=".capture.BootReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-            </intent-filter>
-        </receiver>
     </application>
 </manifest>

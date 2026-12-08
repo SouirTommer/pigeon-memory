@@ -1,7 +1,6 @@
 package com.tommer.pigeonmemory.capture
 
 import android.app.Activity
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
@@ -9,7 +8,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 
-import com.tommer.pigeonmemory.util.Prefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -122,14 +120,3 @@ class ShareReceiverActivity : Activity() {
     }
 }
 
-/** 開機自動恢復截圖監聽（如果用戶開咗）。 */
-class BootReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        val action = intent.action
-        val restart = action == Intent.ACTION_BOOT_COMPLETED ||
-            action == Intent.ACTION_MY_PACKAGE_REPLACED
-        if (restart && Prefs(context).screenshotWatch) {
-            ScreenshotJobService.schedule(context)
-        }
-    }
-}
