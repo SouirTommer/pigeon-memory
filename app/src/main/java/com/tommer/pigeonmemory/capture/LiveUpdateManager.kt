@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Build
 import android.util.Log
@@ -36,6 +37,9 @@ object LiveUpdateManager {
 
     /** 取餐碼／取件碼專用：常駐到用戶撳「完成」為止，同分析流程分開唔會互相覆蓋。 */
     private const val NOTIF_ID_CODE = 3100
+
+    /** 通知 LargeIcon 最長邊上限（px），避免大圖超過 Android 1 MB Binder IPC 限制。 */
+    private const val LARGE_ICON_MAX_PX = 256
 
     @Volatile private var analysisNotificationItemId: Long? = null
     @Volatile private var doneNotificationItemId: Long? = null
@@ -108,7 +112,7 @@ object LiveUpdateManager {
         // 解碼失敗就照原樣出通知，唔好阻住「分析／取消」流程。
         if (!imagePath.isNullOrBlank()) {
             try {
-                val thumbnail = com.tommer.pigeonmemory.util.decodeBitmapDownsampled(imagePath, 1024)
+                val thumbnail = decodeNotificationLargeIcon(imagePath)
                 if (thumbnail != null) {
                     // BigPictureStyle 會取代 ProgressStyle，令通知失去 Live Update promotion；只用大圖示顯示縮圖。
                     builder.setLargeIcon(thumbnail)
@@ -124,6 +128,34 @@ object LiveUpdateManager {
             nm.notify(NOTIF_ID, notification)
         } catch (e: Exception) {
             logNotificationFailure(context, "顯示待分析通知", e)
+        }
+    }
+
+    /** 以 maxDim = 256 解碼並縮放至最長邊 <= 256 px，回收中間 bitmap。 */
+    private fun decodeNotificationLargeIcon(imagePath: String): Bitmap? {
+        val decoded = com.tommer.pigeonmemory.util.decodeBitmapDownsampled(
+            imagePath,
+            LARGE_ICON_MAX_PX
+        ) ?: return null
+        val w = decoded.width
+        val h = decoded.height
+        val maxSide = maxOf(w, h)
+        if (maxSide <= LARGE_ICON_MAX_PX) return decoded
+        return try {
+            val scale = LARGE_ICON_MAX_PX.toFloat() / maxSide
+            val targetW = (w * scale).toInt().coerceAtLeast(1)
+            val targetH = (h * scale).toInt().coerceAtLeast(1)
+            val scaled = Bitmap.createScaledBitmap(decoded, targetW, targetH, true)
+            if (scaled !== decoded) {
+                decoded.recycle()
+            }
+            scaled
+        } catch (_: OutOfMemoryError) {
+            decoded.recycle()
+            null
+        } catch (e: Exception) {
+            decoded.recycle()
+            throw e
         }
     }
 

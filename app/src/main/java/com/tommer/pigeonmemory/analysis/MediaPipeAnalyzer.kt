@@ -146,6 +146,15 @@ object MediaPipeAnalyzer {
         downloadJob?.cancel()
     }
 
+    private class PermanentDownloadException(message: String) : IOException(message)
+
+    private fun parseContentRangeTotal(header: String?): Long {
+        if (header.isNullOrBlank()) return -1L
+        val slash = header.lastIndexOf('/')
+        if (slash < 0 || slash == header.lastIndex) return -1L
+        return header.substring(slash + 1).trim().toLongOrNull() ?: -1L
+    }
+
     suspend fun download(context: Context): Boolean {
         val appCtx = context.applicationContext
         return withContext(Dispatchers.IO) {
@@ -161,8 +170,9 @@ object MediaPipeAnalyzer {
                 var conn: HttpURLConnection? = null
                 try {
                     target.parentFile?.mkdirs()
+                    val existingBytes = if (tmp.exists() && tmp.length() > 0L) tmp.length() else 0L
                     val requiredBytes = MIN_MODEL_SIZE_BYTES + 512L * 1024L * 1024L
-                    if (appCtx.filesDir.usableSpace < requiredBytes) {
+                    if (appCtx.filesDir.usableSpace + existingBytes < requiredBytes) {
                         throw IOException("儲存空間不足，至少需要 ${requiredBytes / (1024L * 1024L)} MB")
                     }
                     downloadState.value = DownloadState.Downloading(0, 0, 0)
@@ -172,22 +182,44 @@ object MediaPipeAnalyzer {
                         connectTimeout = 30_000
                         readTimeout = 60_000
                         requestMethod = "GET"
+                        if (existingBytes > 0L) {
+                            setRequestProperty("Range", "bytes=$existingBytes-")
+                        }
                     }
                     currentCoroutineContext().ensureActive()
                     conn.connect()
                     currentCoroutineContext().ensureActive()
 
                     val code = conn.responseCode
+                    if (code in 400..499) throw PermanentDownloadException("HTTP $code")
                     if (code !in 200..299) throw IOException("HTTP $code")
 
-                    val total = conn.contentLengthLong
-                    val totalMb = if (total > 0) total / (1024L * 1024L) else 0L
+                    val resuming = existingBytes > 0L && code == HttpURLConnection.HTTP_PARTIAL
+                    if (!resuming && tmp.exists()) {
+                        tmp.delete()
+                    }
+                    val startOffset = if (resuming) existingBytes else 0L
+                    val contentLen = conn.contentLengthLong
+                    val total = when {
+                        resuming && contentLen > 0L -> startOffset + contentLen
+                        resuming -> parseContentRangeTotal(conn.getHeaderField("Content-Range"))
+                        else -> contentLen
+                    }
+                    val totalMb = if (total > 0L) total / (1024L * 1024L) else 0L
+                    if (startOffset > 0L) {
+                        val initPercent = if (total > 0L) ((startOffset * 100L) / total).toInt().coerceIn(0, 100) else 0
+                        downloadState.value = DownloadState.Downloading(
+                            percent = initPercent,
+                            downloadedMb = startOffset / (1024L * 1024L),
+                            totalMb = totalMb
+                        )
+                    }
 
                     conn.inputStream.use { input ->
-                        FileOutputStream(tmp).use { output ->
+                        FileOutputStream(tmp, resuming).use { output ->
                             val buffer = ByteArray(8 * 1024)
-                            var downloaded = 0L
-                            var lastReported = 0L
+                            var downloaded = startOffset
+                            var lastReported = startOffset
                             var read: Int
                             while (input.read(buffer).also { read = it } != -1) {
                                 currentCoroutineContext().ensureActive()
@@ -209,7 +241,7 @@ object MediaPipeAnalyzer {
 
                     val expected = if (total > 0) total else MIN_MODEL_SIZE_BYTES
                     if (tmp.length() < expected) {
-                        throw IOException("模型檔案大小不符：${tmp.length()} / $expected")
+                        throw PermanentDownloadException("模型檔案大小不符：${tmp.length()} / $expected")
                     }
                     if (target.exists()) target.delete()
                     if (!tmp.renameTo(target)) {
@@ -230,6 +262,15 @@ object MediaPipeAnalyzer {
                     runCatching { if (tmp.exists()) tmp.delete() }
                     downloadState.value = DownloadState.Idle
                     throw e
+                } catch (e: PermanentDownloadException) {
+                    Log.e(TAG, "Model download failed permanently", e)
+                    downloadState.value = DownloadState.Error(e.message ?: "下載失敗")
+                    runCatching { if (tmp.exists()) tmp.delete() }
+                    false
+                } catch (e: IOException) {
+                    Log.e(TAG, "Model download failed (transient, keeping partial file)", e)
+                    downloadState.value = DownloadState.Error(e.message ?: "下載失敗")
+                    false
                 } catch (e: Exception) {
                     Log.e(TAG, "Model download failed", e)
                     downloadState.value = DownloadState.Error(e.message ?: "下載失敗")

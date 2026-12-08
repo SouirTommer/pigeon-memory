@@ -141,9 +141,17 @@ class MainActivity : ComponentActivity() {
                     ) {
                         composable("onboarding") {
                             OnboardingScreen(onFinish = {
-                                prefs.onboardingDone = true
-                                nav.navigate("home") {
-                                    popUpTo("onboarding") { inclusive = true }
+                                if (prefs.onboardingDone) {
+                                    if (!nav.popBackStack()) {
+                                        nav.navigate("home") {
+                                            popUpTo("onboarding") { inclusive = true }
+                                        }
+                                    }
+                                } else {
+                                    prefs.onboardingDone = true
+                                    nav.navigate("home") {
+                                        popUpTo("onboarding") { inclusive = true }
+                                    }
                                 }
                             })
                         }

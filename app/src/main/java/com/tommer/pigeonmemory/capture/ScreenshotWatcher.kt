@@ -44,10 +44,22 @@ class ScreenshotWatcher(private val context: Context) {
     /** 最新一張圖嘅 DATE_ADDED（秒），量度觸發延遲用；揾唔到回 0。 */
     fun latestScreenshotDateAddedSec(): Long {
         return try {
+            val queryArgs = Bundle().apply {
+                putStringArray(
+                    ContentResolver.QUERY_ARG_SORT_COLUMNS,
+                    arrayOf(MediaStore.Images.Media._ID)
+                )
+                putInt(
+                    ContentResolver.QUERY_ARG_SORT_DIRECTION,
+                    ContentResolver.QUERY_SORT_DIRECTION_DESCENDING
+                )
+                putInt(ContentResolver.QUERY_ARG_LIMIT, 1)
+            }
             context.contentResolver.query(
                 MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
                 arrayOf(MediaStore.Images.Media.DATE_ADDED),
-                null, null, "${MediaStore.Images.Media._ID} DESC"
+                queryArgs,
+                null
             )?.use { c -> if (c.moveToFirst()) c.getLong(0) else 0L } ?: 0L
         } catch (e: Exception) {
             0L
@@ -163,6 +175,7 @@ class ScreenshotWatcher(private val context: Context) {
                                 continue
                             }
                             AnalysisLog.log(context, "ScreenshotWatch", "截圖解碼失敗，稍後重試 #$id（$attempts/5）")
+                            scheduleDelayedRecheck()
                             return
                         }
 

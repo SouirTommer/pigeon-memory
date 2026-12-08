@@ -158,21 +158,29 @@ fun HomeScreen(
     }
     val usedCategories by vm.categories.collectAsStateWithLifecycle()
     val sourceApps by vm.sourceApps.collectAsStateWithLifecycle()
-    val ingestedOriginals by vm.ingestedOriginals.collectAsStateWithLifecycle()
     val showOriginalCleanupPrompt by vm.showOriginalCleanupPrompt.collectAsStateWithLifecycle()
+    val ingestedOriginals = if (showOriginalCleanupPrompt) {
+        vm.ingestedOriginals.collectAsStateWithLifecycle().value
+    } else {
+        emptyList()
+    }
     val originalCount = remember(ingestedOriginals) {
         ingestedOriginals.distinctBy { it.uri }.size
     }
     val launchOriginalsCleanup = rememberOriginalsCleanupLauncher(vm)
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                vm.refreshIngestedOriginals()
+    DisposableEffect(lifecycleOwner, showOriginalCleanupPrompt) {
+        if (!showOriginalCleanupPrompt) {
+            onDispose { }
+        } else {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    vm.refreshIngestedOriginals()
+                }
             }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
         }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current

@@ -181,8 +181,12 @@ fun SettingsScreen(
     val vmStoreOwner = (activity as? ViewModelStoreOwner)
         ?: checkNotNull(LocalViewModelStoreOwner.current)
     val vm: MemoryViewModel = viewModel(viewModelStoreOwner = vmStoreOwner)
-    val ingestedOriginals by vm.ingestedOriginals.collectAsStateWithLifecycle()
     val showOriginalCleanupPrompt by vm.showOriginalCleanupPrompt.collectAsStateWithLifecycle()
+    val ingestedOriginals = if (showOriginalCleanupPrompt) {
+        vm.ingestedOriginals.collectAsStateWithLifecycle().value
+    } else {
+        emptyList()
+    }
     val originalCount = remember(ingestedOriginals) {
         ingestedOriginals.distinctBy { it.uri }.size
     }
@@ -239,7 +243,9 @@ fun SettingsScreen(
                 photoGranted = hasPhotoPermission(context)
                 partialPhotoGranted = hasPartialPhotoPermission(context)
                 notifGranted = isNotificationPermissionGranted(context)
-                vm.refreshIngestedOriginals()
+                if (vm.showOriginalCleanupPrompt.value) {
+                    vm.refreshIngestedOriginals()
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -621,7 +627,11 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.End
                     ) {
-                        if ((mpReady || modelSizeMb > 0) && mpState !is MediaPipeAnalyzer.DownloadState.Downloading) {
+                        if (downloading != null) {
+                            OutlinedButton(
+                                onClick = { MediaPipeAnalyzer.cancelDownload() }
+                            ) { Text("取消下載") }
+                        } else if (mpReady || modelSizeMb > 0) {
                             OutlinedButton(
                                 onClick = {
                                     deletingModel = true
@@ -656,8 +666,7 @@ fun SettingsScreen(
                             ) { Text(if (deletingModel) "刪除中…" else "刪除模型") }
                         } else {
                             FilledTonalButton(
-                                onClick = { MediaPipeAnalyzer.startDownload(context) },
-                                enabled = mpState !is MediaPipeAnalyzer.DownloadState.Downloading
+                                onClick = { MediaPipeAnalyzer.startDownload(context) }
                             ) { Text("下載本地模型") }
                         }
                     }

@@ -27,7 +27,9 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
@@ -43,6 +45,14 @@ private enum class MediaStoreCheck {
     MISSING,
     ERROR
 }
+
+private sealed interface BatchQueryResult {
+    data class Found(val existingIds: Set<Long>) : BatchQueryResult
+    object Missing : BatchQueryResult
+    object Error : BatchQueryResult
+}
+
+private const val MEDIA_STORE_BATCH_SIZE = 500
 
 private data class MemoryFilter(
     val category: String,
@@ -140,16 +150,24 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
     private val originalsRefreshTrigger = MutableStateFlow(0)
 
     fun refreshIngestedOriginals() {
+        if (!_showOriginalCleanupPrompt.value) return
         originalsRefreshTrigger.value += 1
     }
 
-    /** 已入庫且仍存在於 MediaStore 的圖庫原圖清單。 */
+    /** 已入庫且仍存在於 MediaStore 的圖庫原圖清單。僅在開啟原圖清理提示時查詢。 */
     val ingestedOriginals: StateFlow<List<IngestedOriginal>> =
-        combine(
-            repo.observeIngestedSourceUris(),
-            originalsRefreshTrigger
-        ) { rows, _ -> rows }
-            .mapLatest { rows -> verifyIngestedOriginals(rows) }
+        _showOriginalCleanupPrompt
+            .flatMapLatest { enabled ->
+                if (!enabled) {
+                    flowOf(emptyList())
+                } else {
+                    combine(
+                        repo.observeIngestedSourceUris().distinctUntilChanged(),
+                        originalsRefreshTrigger
+                    ) { rows, _ -> rows }
+                        .mapLatest { rows -> verifyIngestedOriginals(rows) }
+                }
+            }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun onOriginalsDeleted(ids: List<Long>) = viewModelScope.launch {
@@ -166,29 +184,125 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
         if (!hasPhotoPermission(context)) return emptyList()
         return withContext(Dispatchers.IO) {
             val resolver = context.contentResolver
-            val valid = mutableListOf<IngestedOriginal>()
-            val staleIds = mutableListOf<Long>()
+            val parsedRows = ArrayList<Pair<MemorySourceUri, Uri?>>(rows.size)
+            val batchedByCollection = LinkedHashMap<Uri, MutableMap<Long, MutableSet<String>>>()
+            val fallbackUris = LinkedHashMap<String, Uri>()
             val checkCache = HashMap<String, MediaStoreCheck>()
+
             for (row in rows) {
                 ensureActive()
                 val uri = runCatching { Uri.parse(row.sourceUri) }.getOrNull()
                 if (uri == null || !isDeletableMediaStoreUri(uri)) {
+                    parsedRows += row to null
+                    continue
+                }
+                parsedRows += row to uri
+                val collectionAndId = extractCollectionAndId(uri)
+                if (collectionAndId != null) {
+                    val (collectionUri, mediaId) = collectionAndId
+                    batchedByCollection
+                        .getOrPut(collectionUri) { LinkedHashMap() }
+                        .getOrPut(mediaId) { LinkedHashSet() }
+                        .add(row.sourceUri)
+                } else {
+                    fallbackUris.putIfAbsent(row.sourceUri, uri)
+                }
+            }
+
+            for ((collectionUri, idToRawUris) in batchedByCollection) {
+                val ids = idToRawUris.keys.toList()
+                for (chunk in ids.chunked(MEDIA_STORE_BATCH_SIZE)) {
+                    ensureActive()
+                    val chunkResult = queryMediaStoreBatch(resolver, collectionUri, chunk)
+                    for (mediaId in chunk) {
+                        val status = when (chunkResult) {
+                            is BatchQueryResult.Found ->
+                                if (mediaId in chunkResult.existingIds) MediaStoreCheck.EXISTS
+                                else MediaStoreCheck.MISSING
+                            BatchQueryResult.Missing -> MediaStoreCheck.MISSING
+                            BatchQueryResult.Error -> MediaStoreCheck.ERROR
+                        }
+                        idToRawUris[mediaId]?.forEach { raw ->
+                            checkCache[raw] = status
+                        }
+                    }
+                }
+            }
+
+            for ((raw, uri) in fallbackUris) {
+                ensureActive()
+                checkCache[raw] = checkMediaStoreExists(resolver, uri)
+            }
+
+            val valid = mutableListOf<IngestedOriginal>()
+            val staleIds = mutableListOf<Long>()
+            for ((row, uri) in parsedRows) {
+                if (uri == null) {
                     staleIds += row.id
                     continue
                 }
-                val check = checkCache.getOrPut(row.sourceUri) {
-                    checkMediaStoreExists(resolver, uri)
-                }
-                when (check) {
+                when (checkCache[row.sourceUri] ?: MediaStoreCheck.ERROR) {
                     MediaStoreCheck.EXISTS -> valid += IngestedOriginal(row.id, uri)
                     MediaStoreCheck.MISSING -> staleIds += row.id
                     MediaStoreCheck.ERROR -> Unit
                 }
             }
             if (staleIds.isNotEmpty()) {
-                repo.clearSourceUris(staleIds)
+                staleIds.chunked(MEDIA_STORE_BATCH_SIZE).forEach { batch ->
+                    repo.clearSourceUris(batch)
+                }
             }
             valid
+        }
+    }
+
+    private fun extractCollectionAndId(uri: Uri): Pair<Uri, Long>? {
+        if (uri.query != null) return null
+        val segments = uri.pathSegments
+        if (segments.size < 2) return null
+        val mediaId = segments.last().toLongOrNull() ?: return null
+        val collectionUri = Uri.Builder()
+            .scheme(uri.scheme)
+            .authority(uri.authority)
+            .apply {
+                for (i in 0 until segments.size - 1) {
+                    appendPath(segments[i])
+                }
+            }
+            .build()
+        return collectionUri to mediaId
+    }
+
+    private fun queryMediaStoreBatch(
+        resolver: ContentResolver,
+        collectionUri: Uri,
+        ids: List<Long>
+    ): BatchQueryResult {
+        if (ids.isEmpty()) return BatchQueryResult.Found(emptySet())
+        val placeholders = ids.joinToString(",") { "?" }
+        val selection = "${MediaStore.MediaColumns._ID} IN ($placeholders)"
+        val args = Array(ids.size) { ids[it].toString() }
+        return try {
+            val cursor = resolver.query(
+                collectionUri,
+                arrayOf(MediaStore.MediaColumns._ID),
+                selection,
+                args,
+                null
+            ) ?: return BatchQueryResult.Error
+            val found = HashSet<Long>(ids.size)
+            cursor.use { c ->
+                while (c.moveToNext()) {
+                    found += c.getLong(0)
+                }
+            }
+            BatchQueryResult.Found(found)
+        } catch (_: IllegalArgumentException) {
+            BatchQueryResult.Missing
+        } catch (_: SecurityException) {
+            BatchQueryResult.Error
+        } catch (_: Exception) {
+            BatchQueryResult.Error
         }
     }
 

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -51,6 +52,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,7 +86,7 @@ private const val STEP_DONE = 7
 @Composable
 fun OnboardingScreen(onFinish: () -> Unit) {
     val context = LocalContext.current
-    var step by remember { mutableStateOf(STEP_WELCOME) }
+    var step by rememberSaveable { mutableStateOf(STEP_WELCOME) }
 
     var photoGranted by remember { mutableStateOf(hasPhotoPermission(context)) }
     var notifGranted by remember { mutableStateOf(isNotificationPermissionGranted(context)) }
@@ -134,7 +136,12 @@ fun OnboardingScreen(onFinish: () -> Unit) {
     val downloading = downloadState as? MediaPipeAnalyzer.DownloadState.Downloading
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 32.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .systemBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 32.dp)
+        ) {
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -247,8 +254,9 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                     Spacer(Modifier.width(8.dp))
                     Button(onClick = {
                         if (step == STEP_DONE) {
-                            if (hasPhotoPermission(context)) {
-                                Prefs(context).screenshotWatch = true
+                            val prefs = Prefs(context)
+                            if (!prefs.onboardingDone && hasPhotoPermission(context)) {
+                                prefs.screenshotWatch = true
                                 ScreenshotJobService.schedule(context)
                             }
                             onFinish()

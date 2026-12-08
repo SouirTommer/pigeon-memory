@@ -6,6 +6,7 @@ import android.provider.CalendarContract
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.TimeZone
 
 import android.content.Context
 import android.content.SharedPreferences
@@ -267,15 +268,18 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putString("accent_color", v).apply()
 }
 
-/** 解析 "yyyy-MM-dd HH:mm" 或 "yyyy-MM-dd" 成 epoch millis；解析唔到回 null。 */
-fun parseEventTimeMillis(s: String): Long? {
+/** 解析 "yyyy-MM-dd HH:mm" 或 "yyyy-MM-dd" 成 epoch millis；解析唔到回 null。
+ *  allDayUtc 為 true 時，純日期（"yyyy-MM-dd"）以 UTC 午夜解析（供 CalendarContract 全日事件使用）。 */
+fun parseEventTimeMillis(s: String, allDayUtc: Boolean = false): Long? {
     val value = s.trim()
     val timed = try {
         SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).parse(value)?.time
     } catch (e: Exception) { null }
     if (timed != null) return timed
     return try {
-        SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(value)?.time
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            if (allDayUtc) timeZone = TimeZone.getTimeZone("UTC")
+        }.parse(value)?.time
     } catch (e: Exception) { null }
 }
 
@@ -309,7 +313,7 @@ fun extractUrls(text: String): List<String> {
         .toList()
 }
 
-/** 開日曆 App 預填新活動（用戶確認先入）。冇結束時間時預設長度 1 小時。 */
+/** 開日曆 App 預填新活動（用戶確認先入）。全日事件預設結束時間為下一日 UTC 午夜（exclusive end）；有時間事件預設長度 1 小時。 */
 fun buildCalendarInsertIntent(
     title: String,
     beginMillis: Long,
@@ -317,17 +321,19 @@ fun buildCalendarInsertIntent(
     description: String,
     endMillis: Long? = null,
     allDay: Boolean = false
-): Intent =
-    Intent(Intent.ACTION_INSERT)
+): Intent {
+    val resolvedEnd = endMillis ?: (beginMillis + if (allDay) 86_400_000L else 3600_000L)
+    return Intent(Intent.ACTION_INSERT)
         .setData(CalendarContract.Events.CONTENT_URI)
         .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, beginMillis)
-        .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, endMillis ?: beginMillis + 3600_000L)
+        .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, resolvedEnd)
         .putExtra(CalendarContract.Events.TITLE, title)
         .putExtra(CalendarContract.Events.EVENT_LOCATION, location ?: "")
         .putExtra(CalendarContract.Events.DESCRIPTION, description)
         .apply {
             if (allDay) putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, true)
         }
+}
 
 /** 開 Google Maps 搜尋地址。 */
 fun buildMapsIntent(place: String): Intent =

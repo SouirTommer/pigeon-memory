@@ -260,14 +260,24 @@ fun DetailScreen(
         else (0 until arr.length()).mapNotNull { i -> arr.optString(i).takeIf { it.isNotBlank() } }
     }
     val eventTime = rawEventTimes.firstOrNull()
-    val eventMillis = remember(eventTime) { eventTime?.let { parseEventTimeMillis(it) } }
+    val eventAllDay = eventTime?.trim()?.length == 10
+    val eventMillis = remember(eventTime, eventAllDay) {
+        eventTime?.let { parseEventTimeMillis(it, allDayUtc = eventAllDay) }
+    }
     val eventEndTime = remember(parsedJson) {
         parsedJson?.optJSONArray("eventEndTime")?.optString(0)?.takeIf { it.isNotBlank() }
     }
-    val eventEndMillis = remember(eventEndTime) {
-        eventEndTime?.let { parseEventTimeMillis(it) }
+    val eventEndMillis = remember(eventEndTime, eventAllDay, eventMillis) {
+        eventEndTime?.let { raw ->
+            if (eventAllDay) {
+                if (raw.trim().length != 10) return@let null
+                val parsed = parseEventTimeMillis(raw, allDayUtc = true) ?: return@let null
+                if (eventMillis != null && parsed >= eventMillis) parsed + 86_400_000L else null
+            } else {
+                parseEventTimeMillis(raw)
+            }
+        }
     }
-    val eventAllDay = eventTime?.length == 10
     val dayOnlyFmt = remember { SimpleDateFormat("M月d日", Locale.CHINESE) }
     val dayTimeFmt = remember { SimpleDateFormat("M月d日 HH:mm", Locale.CHINESE) }
     val eventRangeText = remember(eventTime, eventEndTime) {
