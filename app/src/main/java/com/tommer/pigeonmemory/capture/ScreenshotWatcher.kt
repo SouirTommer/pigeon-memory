@@ -58,7 +58,7 @@ class ScreenshotWatcher(private val context: Context) {
         )?.use { c -> if (c.moveToFirst()) c.getLong(0) else 0L } ?: 0L
     }
 
-    /** 找出仍在寫入中（IS_PENDING != 0）且在新鮮度範圍內的最小 _ID，避免初始水位跳過尚未完成的截圖。 */
+    /** 找出仍在寫入中（IS_PENDING != 0）且在新鮮度範圍內、可能為截圖的最小 _ID，避免初始水位跳過尚未完成的截圖。 */
     private fun queryEarliestRecentPendingId(): Long? {
         val cutoffSec = System.currentTimeMillis() / 1000 - FRESHNESS_CUTOFF_SEC
         val queryArgs = Bundle().apply {
@@ -78,15 +78,31 @@ class ScreenshotWatcher(private val context: Context) {
                 ContentResolver.QUERY_ARG_SORT_DIRECTION,
                 ContentResolver.QUERY_SORT_DIRECTION_ASCENDING
             )
-            putInt(ContentResolver.QUERY_ARG_LIMIT, 1)
             putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE)
         }
         return context.contentResolver.query(
             MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-            arrayOf(MediaStore.Images.Media._ID),
+            arrayOf(
+                MediaStore.Images.Media._ID,
+                MediaStore.Images.Media.RELATIVE_PATH,
+                MediaStore.Images.Media.DISPLAY_NAME
+            ),
             queryArgs,
             null
-        )?.use { c -> if (c.moveToFirst()) c.getLong(0) else null }
+        )?.use { c ->
+            var earliestId: Long? = null
+            while (c.moveToNext()) {
+                val id = c.getLong(0)
+                val path = c.getString(1) ?: ""
+                val displayName = c.getString(2) ?: ""
+                if (path.isNotBlank() && !isScreenshotEntry(path, displayName)) {
+                    continue
+                }
+                earliestId = id
+                break
+            }
+            earliestId
+        }
     }
 
     companion object {
@@ -96,6 +112,12 @@ class ScreenshotWatcher(private val context: Context) {
         private val recheckScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         @Volatile
         private var recheckScheduled = false
+
+        internal fun isScreenshotEntry(path: String, displayName: String): Boolean =
+            path.contains("Screenshot", ignoreCase = true) ||
+                path.contains("截圖") ||
+                path.contains("截屏") ||
+                displayName.startsWith("Screenshot", ignoreCase = true)
     }
 
     private fun scheduleDelayedRecheck() {
@@ -165,7 +187,7 @@ class ScreenshotWatcher(private val context: Context) {
                     var lastSkippedId = 0L
                     var latestMatchedDateAddedSec = 0L
                     try {
-                        // 逐張由舊到新處理；遇上仍在寫入（IS_PENDING=1）、解碼失敗或入庫失敗就停在該張之前，不推前水位。
+                        // 逐張由舊到新處理；遇上仍在寫入中的截圖或未知路徑（IS_PENDING=1）、解碼失敗或入庫失敗就停在該張之前，不推前水位。
                         while (c.moveToNext()) {
                             val id = c.getLong(0)
                             val path = c.getString(1) ?: ""
@@ -173,17 +195,18 @@ class ScreenshotWatcher(private val context: Context) {
                             val sizeBytes = c.getLong(3)
                             val displayName = c.getString(4) ?: ""
                             val isPending = c.getInt(5) != 0
-                            if (isPending) {
-                                AnalysisLog.log(context, "ScreenshotWatch", "圖片尚在寫入中（IS_PENDING=1），稍後重試 #$id")
-                                scheduleDelayedRecheck()
-                                return@withContext
-                            }
-                            if (!path.contains("Screenshot", ignoreCase = true)) {
-                                // 非截圖：屬確定略過，於本輪結束時一次推前水位並記錄日誌。
+                            val isScreenshot = isScreenshotEntry(path, displayName)
+                            if (!isScreenshot && (!isPending || path.isNotBlank())) {
+                                // 非截圖（包含已知非截圖路徑但尚在寫入中的圖片）：屬確定略過，於本輪結束時一次推前水位並記錄日誌。
                                 pendingSkippedWatermark = id
                                 skippedNonScreenshotCount++
                                 lastSkippedId = id
                                 continue
+                            }
+                            if (isPending) {
+                                AnalysisLog.log(context, "ScreenshotWatch", "圖片尚在寫入中（IS_PENDING=1），稍後重試 #$id")
+                                scheduleDelayedRecheck()
+                                return@withContext
                             }
                             if (displayName.startsWith("pigeon_", ignoreCase = true)) {
                                 prefs.lastScreenshotId = id

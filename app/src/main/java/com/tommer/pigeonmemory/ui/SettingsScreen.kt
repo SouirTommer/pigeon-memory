@@ -602,6 +602,7 @@ fun SettingsScreen(
                     var mpReady by remember { mutableStateOf(MediaPipeAnalyzer.isReady(context)) }
                     var modelSizeMb by remember { mutableStateOf(MediaPipeAnalyzer.modelSizeMb(context)) }
                     var deletingModel by remember { mutableStateOf(false) }
+                    var showDeleteModelDialog by remember { mutableStateOf(false) }
                     LaunchedEffect(mpState) {
                         if (mpState !is MediaPipeAnalyzer.DownloadState.Downloading) {
                             val (ready, sizeMb) = withContext(Dispatchers.IO) {
@@ -610,6 +611,48 @@ fun SettingsScreen(
                             mpReady = ready
                             modelSizeMb = sizeMb
                         }
+                    }
+                    if (showDeleteModelDialog) {
+                        AlertDialog(
+                            onDismissRequest = { showDeleteModelDialog = false },
+                            title = { Text("刪除本地模型") },
+                            text = { Text("確定刪除本地模型（約 $modelSizeMb MB）？刪除後需重新下載才能離線分析。") },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    showDeleteModelDialog = false
+                                    deletingModel = true
+                                    val appContext = context.applicationContext
+                                    settingsScope.launch {
+                                        val (deleted, ready, sizeMb) = withContext(Dispatchers.IO) {
+                                            val ok = try {
+                                                MediaPipeAnalyzer.deleteModel(appContext)
+                                            } catch (_: Exception) {
+                                                // 刪除過程發生例外仍重查檔案狀態
+                                                true
+                                            }
+                                            Triple(
+                                                ok,
+                                                MediaPipeAnalyzer.isReady(appContext),
+                                                MediaPipeAnalyzer.modelSizeMb(appContext)
+                                            )
+                                        }
+                                        if (!deleted) {
+                                            Toast.makeText(
+                                                appContext,
+                                                "模型使用中，無法刪除，請稍後再試",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                        mpReady = ready
+                                        modelSizeMb = sizeMb
+                                        deletingModel = false
+                                    }
+                                }) { Text("刪除") }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showDeleteModelDialog = false }) { Text("取消") }
+                            }
+                        )
                     }
                     val mpStatus = when (val st = mpState) {
                         is MediaPipeAnalyzer.DownloadState.Downloading ->
@@ -641,35 +684,7 @@ fun SettingsScreen(
                             ) { Text("取消下載") }
                         } else if (mpReady || modelSizeMb > 0) {
                             OutlinedButton(
-                                onClick = {
-                                    deletingModel = true
-                                    val appContext = context.applicationContext
-                                    settingsScope.launch {
-                                        val (deleted, ready, sizeMb) = withContext(Dispatchers.IO) {
-                                            val ok = try {
-                                                MediaPipeAnalyzer.deleteModel(appContext)
-                                            } catch (_: Exception) {
-                                                // 刪除過程發生例外仍重查檔案狀態
-                                                true
-                                            }
-                                            Triple(
-                                                ok,
-                                                MediaPipeAnalyzer.isReady(appContext),
-                                                MediaPipeAnalyzer.modelSizeMb(appContext)
-                                            )
-                                        }
-                                        if (!deleted) {
-                                            Toast.makeText(
-                                                appContext,
-                                                "模型使用中，無法刪除，請稍後再試",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        }
-                                        mpReady = ready
-                                        modelSizeMb = sizeMb
-                                        deletingModel = false
-                                    }
-                                },
+                                onClick = { showDeleteModelDialog = true },
                                 enabled = !deletingModel
                             ) { Text(if (deletingModel) "刪除中…" else "刪除模型") }
                         } else {

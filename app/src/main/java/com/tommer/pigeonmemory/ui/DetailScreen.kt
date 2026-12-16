@@ -970,17 +970,22 @@ fun DetailScreen(
             val usedCategories by vm.categories.collectAsStateWithLifecycle()
             val subcategoriesByCategory by vm.subcategoriesByCategory.collectAsStateWithLifecycle()
             var pickedCategory by remember { mutableStateOf(current.category) }
+            var pickedSubcategory by remember { mutableStateOf(current.subcategory) }
             var showNewCategoryDialog by remember { mutableStateOf(false) }
             var newCategoryName by remember { mutableStateOf("") }
             var showNewSubcategoryDialog by remember { mutableStateOf(false) }
             var newSubcategoryName by remember { mutableStateOf("") }
             val sheetSubs = subcategoriesByCategory[pickedCategory].orEmpty()
+            val displayedSubs = remember(sheetSubs, pickedSubcategory) {
+                (sheetSubs + pickedSubcategory).filter { it.isNotBlank() }.distinct()
+            }
             fun applyCategory(cat: String, sub: String) {
                 val prevCat = current.category
                 val prevSub = current.subcategory
                 vm.updateCategory(current.id, cat, sub)
                 showCategorySheet = false
                 scope.launch {
+                    snackbarHostState.currentSnackbarData?.dismiss()
                     val result = snackbarHostState.showSnackbar(
                         message = "已更新分類",
                         actionLabel = "復原",
@@ -1010,7 +1015,10 @@ fun DetailScreen(
                             onClick = {
                                 val trimmed = newCategoryName.trim().take(24)
                                 if (trimmed.isNotEmpty()) {
-                                    pickedCategory = trimmed
+                                    if (pickedCategory != trimmed) {
+                                        pickedCategory = trimmed
+                                        pickedSubcategory = if (trimmed == current.category) current.subcategory else ""
+                                    }
                                     showNewCategoryDialog = false
                                 }
                             }
@@ -1044,8 +1052,8 @@ fun DetailScreen(
                             onClick = {
                                 val trimmed = newSubcategoryName.trim().take(24)
                                 if (trimmed.isNotEmpty()) {
+                                    pickedSubcategory = trimmed
                                     showNewSubcategoryDialog = false
-                                    applyCategory(pickedCategory, trimmed)
                                 }
                             }
                         ) {
@@ -1059,7 +1067,13 @@ fun DetailScreen(
                     }
                 )
             }
-            ModalBottomSheet(onDismissRequest = { showCategorySheet = false }) {
+            val categorySheetState = androidx.compose.material3.rememberModalBottomSheetState(
+                skipPartiallyExpanded = true
+            )
+            ModalBottomSheet(
+                onDismissRequest = { showCategorySheet = false },
+                sheetState = categorySheetState
+            ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1070,7 +1084,12 @@ fun DetailScreen(
                             val selected = pickedCategory == c
                             FilterChip(
                                 selected = selected,
-                                onClick = { pickedCategory = c },
+                                onClick = {
+                                    if (pickedCategory != c) {
+                                        pickedCategory = c
+                                        pickedSubcategory = if (c == current.category) current.subcategory else ""
+                                    }
+                                },
                                 label = { Text(c) },
                                 leadingIcon = if (selected) {
                                     { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
@@ -1095,21 +1114,21 @@ fun DetailScreen(
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         item {
-                            val selected = current.category == pickedCategory && current.subcategory.isBlank()
+                            val selected = pickedSubcategory.isBlank()
                             FilterChip(
                                 selected = selected,
-                                onClick = { applyCategory(pickedCategory, "") },
+                                onClick = { pickedSubcategory = "" },
                                 label = { Text("無子分類") },
                                 leadingIcon = if (selected) {
                                     { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
                                 } else null
                             )
                         }
-                        items(sheetSubs) { s ->
-                            val selected = current.category == pickedCategory && current.subcategory == s
+                        items(displayedSubs) { s ->
+                            val selected = pickedSubcategory == s
                             FilterChip(
                                 selected = selected,
-                                onClick = { applyCategory(pickedCategory, s) },
+                                onClick = { pickedSubcategory = s },
                                 label = { Text(s) },
                                 leadingIcon = if (selected) {
                                     { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
@@ -1126,6 +1145,19 @@ fun DetailScreen(
                                 label = { Text("＋ 新增子分類") }
                             )
                         }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Button(
+                        onClick = {
+                            if (pickedCategory == current.category && pickedSubcategory == current.subcategory) {
+                                showCategorySheet = false
+                            } else {
+                                applyCategory(pickedCategory, pickedSubcategory)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("完成")
                     }
                 }
             }

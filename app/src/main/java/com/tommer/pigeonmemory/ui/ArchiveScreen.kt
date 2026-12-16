@@ -14,8 +14,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Unarchive
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -29,6 +31,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -57,6 +60,28 @@ fun ArchiveScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var menuItemId by remember { mutableStateOf<Long?>(null) }
+    var deleteItemId by remember { mutableStateOf<Long?>(null) }
+
+    deleteItemId?.let { targetId ->
+        AlertDialog(
+            onDismissRequest = { deleteItemId = null },
+            title = { Text("刪除此則記憶？") },
+            text = { Text("刪除後無法復原。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleteItemId = null
+                    vm.deleteAll(listOf(targetId))
+                }) {
+                    Text("刪除")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteItemId = null }) {
+                    Text("取消")
+                }
+            }
+        )
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -150,6 +175,25 @@ fun ArchiveScreen(
                                             vm.setArchived(item.id, true)
                                         }
                                     }
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        "刪除",
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Filled.Delete,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                },
+                                onClick = {
+                                    menuItemId = null
+                                    deleteItemId = item.id
                                 }
                             )
                         }
