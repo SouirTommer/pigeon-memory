@@ -8,12 +8,14 @@ import com.tommer.pigeonmemory.util.Prefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URL
@@ -28,6 +30,8 @@ object CloudAnalyzer {
     private const val OPENROUTER_TITLE_HEADER = "X-Title"
     private const val OPENROUTER_TITLE_VALUE = "Pigeon Memory"
     private const val CONNECT_TIMEOUT_MS = 15_000
+    private const val TRANSIENT_RETRY_DELAY_MS = 3_000L
+    private const val MAX_OUTER_ATTEMPTS = 2
     private const val MAX_IMAGE_DIM = 2048
     private const val JPEG_QUALITY = 80
 
@@ -56,7 +60,6 @@ object CloudAnalyzer {
                 return@withContext null
             }
 
-            val startedAt = System.currentTimeMillis()
             AnalysisLog.log(
                 context, TAG,
                 "開始分析（${provider.displayName} / $model，rawText：${rawText.length} 字，ocrText：${ocrText.length} 字）"
@@ -99,55 +102,93 @@ object CloudAnalyzer {
                         .put("content", contentParts)
                 )
 
-            val includeResponseFormat = provider != CloudProvider.OPENCODE
-            val requestBody = buildRequestBody(
+            var useResponseFormat = provider != CloudProvider.OPENCODE
+            var requestBody = buildRequestBody(
                 messages = messages,
                 maxTokens = 8192,
                 provider = provider,
                 model = model,
-                includeResponseFormat = includeResponseFormat
+                includeResponseFormat = useResponseFormat
             )
-            var (responseCode, responseBody) = postRequest(
-                provider = provider,
-                apiKey = apiKey,
-                requestBody = requestBody,
-                readTimeoutMs = 120_000
-            )
-            AnalysisLog.log(
-                context, TAG,
-                "HTTP $responseCode，用時 ${System.currentTimeMillis() - startedAt} ms"
-            )
+            var responseCode = -1
+            var responseBody = ""
+            for (attempt in 1..MAX_OUTER_ATTEMPTS) {
+                val attemptStartedAt = System.currentTimeMillis()
+                try {
+                    var (code, body) = postRequest(
+                        provider = provider,
+                        apiKey = apiKey,
+                        requestBody = requestBody,
+                        readTimeoutMs = 120_000
+                    )
+                    AnalysisLog.log(
+                        context, TAG,
+                        "HTTP $code，用時 ${System.currentTimeMillis() - attemptStartedAt} ms"
+                    )
 
-            if (responseCode == HttpURLConnection.HTTP_BAD_REQUEST &&
-                includeResponseFormat &&
-                shouldRetryWithoutResponseFormat(responseBody)
-            ) {
-                val errorDetail = extractErrorDetail(responseBody, apiKey)
-                val detailSuffix = if (errorDetail.isNotEmpty()) "：$errorDetail" else ""
-                AnalysisLog.log(
-                    context, TAG,
-                    "HTTP 400$detailSuffix，改為不附 response_format 重試一次"
-                )
-                val retryStartedAt = System.currentTimeMillis()
-                val retryBody = buildRequestBody(
-                    messages = messages,
-                    maxTokens = 8192,
-                    provider = provider,
-                    model = model,
-                    includeResponseFormat = false
-                )
-                val retryResult = postRequest(
-                    provider = provider,
-                    apiKey = apiKey,
-                    requestBody = retryBody,
-                    readTimeoutMs = 120_000
-                )
-                responseCode = retryResult.first
-                responseBody = retryResult.second
-                AnalysisLog.log(
-                    context, TAG,
-                    "重試 HTTP $responseCode，用時 ${System.currentTimeMillis() - retryStartedAt} ms"
-                )
+                    if (code == HttpURLConnection.HTTP_BAD_REQUEST &&
+                        useResponseFormat &&
+                        shouldRetryWithoutResponseFormat(body)
+                    ) {
+                        val errorDetail = extractErrorDetail(body, apiKey)
+                        val detailSuffix = if (errorDetail.isNotEmpty()) "：$errorDetail" else ""
+                        AnalysisLog.log(
+                            context, TAG,
+                            "HTTP 400$detailSuffix，改為不附 response_format 重試一次"
+                        )
+                        val retryStartedAt = System.currentTimeMillis()
+                        useResponseFormat = false
+                        requestBody = buildRequestBody(
+                            messages = messages,
+                            maxTokens = 8192,
+                            provider = provider,
+                            model = model,
+                            includeResponseFormat = false
+                        )
+                        val retryResult = postRequest(
+                            provider = provider,
+                            apiKey = apiKey,
+                            requestBody = requestBody,
+                            readTimeoutMs = 120_000
+                        )
+                        code = retryResult.first
+                        body = retryResult.second
+                        AnalysisLog.log(
+                            context, TAG,
+                            "重試 HTTP $code，用時 ${System.currentTimeMillis() - retryStartedAt} ms"
+                        )
+                    }
+
+                    responseCode = code
+                    responseBody = body
+
+                    if (attempt < MAX_OUTER_ATTEMPTS && isTransientHttpCode(code)) {
+                        val errorDetail = extractErrorDetail(body, apiKey)
+                        val detailSuffix = if (errorDetail.isNotEmpty()) "：$errorDetail" else ""
+                        AnalysisLog.log(
+                            context, TAG,
+                            "雲端分析暫時失敗（HTTP $code$detailSuffix），3 秒後重試一次"
+                        )
+                        delay(TRANSIENT_RETRY_DELAY_MS)
+                        continue
+                    }
+                    break
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: IOException) {
+                    coroutineContext.ensureActive()
+                    if (attempt < MAX_OUTER_ATTEMPTS) {
+                        val rawMessage = e.message ?: e.javaClass.simpleName
+                        val safeMessage = maskKey(rawMessage, apiKey)
+                        AnalysisLog.log(
+                            context, TAG,
+                            "雲端分析暫時失敗（$safeMessage），3 秒後重試一次"
+                        )
+                        delay(TRANSIENT_RETRY_DELAY_MS)
+                        continue
+                    }
+                    throw e
+                }
             }
 
             if (responseCode != HttpURLConnection.HTTP_OK) {
@@ -313,6 +354,9 @@ object CloudAnalyzer {
             maskKey(responseBody, apiKey).take(200).trim()
         }
     }
+
+    private fun isTransientHttpCode(code: Int): Boolean =
+        code == 429 || code == 502 || code == 503 || code == 504
 
     private fun shouldRetryWithoutResponseFormat(responseBody: String): Boolean =
         responseBody.isBlank() ||

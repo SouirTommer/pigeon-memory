@@ -1,8 +1,6 @@
 package com.tommer.pigeonmemory.capture
 
 import android.app.Activity
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -19,9 +17,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.view.WindowManager
-import androidx.core.app.NotificationCompat
 import com.tommer.pigeonmemory.PigeonApp
-import com.tommer.pigeonmemory.R
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
@@ -44,6 +40,8 @@ class QuickCaptureService : Service() {
     private var projectionCallback: MediaProjection.Callback? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
+    private var foregroundStarted = false
+    private var foregroundHandled = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -84,6 +82,7 @@ class QuickCaptureService : Service() {
 
             val delayMs = Prefs(this).captureDelayMs
             captureJob = scope.launch {
+                var handOffToAnalysis = false
                 try {
                     delay(delayMs.toLong())
                     val captureTimestamp = System.currentTimeMillis()
@@ -125,12 +124,14 @@ class QuickCaptureService : Service() {
                     try {
                         try {
                             AnalysisService.start(applicationContext, itemId)
+                            handOffToAnalysis = true
                         } catch (e: Exception) {
                             AnalysisLog.log(
                                 this@QuickCaptureService, TAG,
                                 "分析服務啟動失敗 #$itemId：${e.message ?: e.javaClass.simpleName}，改用背景協程分析"
                             )
                             CaptureCoordinator.startAnalyzePending(applicationContext, itemId)
+                            handOffToAnalysis = true
                         }
                     } finally {
                         CaptureCoordinator.markAnalysisFinished(itemId)
@@ -143,6 +144,7 @@ class QuickCaptureService : Service() {
                     )
                 } finally {
                     releaseProjection()
+                    stopCaptureForeground(handOffToAnalysis)
                     captureInProgress = false
                     stopSelf()
                 }
@@ -153,6 +155,7 @@ class QuickCaptureService : Service() {
                 "快速擷取啟動失敗：${e.message ?: e.javaClass.simpleName}"
             )
             releaseProjection()
+            stopCaptureForeground(handOffToAnalysis = false)
             captureInProgress = false
             stopSelf()
         }
@@ -162,33 +165,37 @@ class QuickCaptureService : Service() {
     override fun onDestroy() {
         captureJob?.cancel()
         releaseProjection()
+        stopCaptureForeground(handOffToAnalysis = false)
         captureInProgress = false
         super.onDestroy()
     }
 
+    @Synchronized
     private fun startCaptureForeground() {
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(
-            NotificationChannel(
-                CHANNEL_ID,
-                "快速擷取",
-                NotificationManager.IMPORTANCE_LOW
-            )
-        )
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification_dove)
-            .setContentTitle("擷取中…")
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .build()
-
+        val notification = LiveUpdateManager.buildCapturingNotification(this)
         startForeground(
-            NOTIFICATION_ID,
+            LiveUpdateManager.ANALYZING_NOTIFICATION_ID,
             notification,
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
         )
+        foregroundStarted = true
+        foregroundHandled = false
+    }
+
+    @Synchronized
+    private fun stopCaptureForeground(handOffToAnalysis: Boolean) {
+        if (!foregroundStarted || foregroundHandled) return
+        foregroundHandled = true
+        foregroundStarted = false
+        val stopMode = if (handOffToAnalysis || LiveUpdateManager.currentAnalysisItemId() != null) {
+            STOP_FOREGROUND_DETACH
+        } else {
+            STOP_FOREGROUND_REMOVE
+        }
+        try {
+            stopForeground(stopMode)
+        } catch (_: Exception) {
+        }
     }
 
     private suspend fun captureOneFrame(projection: MediaProjection): File {
@@ -317,8 +324,6 @@ class QuickCaptureService : Service() {
         const val EXTRA_RESULT_DATA = "quick_capture_result_data"
 
         private const val TAG = "QuickCapture"
-        private const val CHANNEL_ID = "quick_capture"
-        private const val NOTIFICATION_ID = 7301
 
         @Volatile
         private var captureInProgress = false

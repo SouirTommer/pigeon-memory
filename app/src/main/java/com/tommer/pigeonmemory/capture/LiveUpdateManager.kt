@@ -314,8 +314,30 @@ object LiveUpdateManager {
     /** 前景服務 startForeground 使用的通知 ID：固定為 3000。 */
     const val ANALYZING_NOTIFICATION_ID = NOTIF_ID
 
-    /** 前景服務用：建立「本機 AI 分析中」通知供 startForeground 使用（固定 id 3000）。 */
-    fun buildAnalyzingNotification(context: Context, itemId: Long): Notification {
+    /** 前景服務用：建立「擷取中」通知供 QuickCaptureService 的 startForeground 使用（固定 id 3000）。 */
+    fun buildCapturingNotification(context: Context): Notification =
+        buildForegroundProgressNotification(
+            context = context,
+            itemId = 0L,
+            title = "擷取中",
+            shortText = "擷取中"
+        )
+
+    /** 前景服務用：建立「AI 分析中」通知供 startForeground 使用（固定 id 3000）。 */
+    fun buildAnalyzingNotification(context: Context, itemId: Long): Notification =
+        buildForegroundProgressNotification(
+            context = context,
+            itemId = itemId,
+            title = "AI 分析中",
+            shortText = "分析中"
+        )
+
+    private fun buildForegroundProgressNotification(
+        context: Context,
+        itemId: Long,
+        title: String,
+        shortText: String
+    ): Notification {
         if (itemId > 0L) {
             analysisNotificationItemId = itemId
             if (pendingNotificationItemId == itemId) {
@@ -333,14 +355,23 @@ object LiveUpdateManager {
         )
         val builder = Notification.Builder(context, PENDING_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_dove)
-            .setContentTitle("本機 AI 分析中")
+            .setContentTitle(title)
             .setSubText("鴿子記憶倉")
             .setContentIntent(openIntent)
             .setOngoing(true)
             .setAutoCancel(false)
             .setOnlyAlertOnce(true)
-        applyLiveUpdateStyle(builder, 0, "分析中", indeterminate = true)
+        applyLiveUpdateStyle(builder, 0, shortText, indeterminate = true)
         return builder.build()
+    }
+
+    /** 收起屬於此項目（或未記錄擁有者）的分析進度通知（3000），不影響已完成或待分析通知。 */
+    fun dismissAnalyzing(context: Context, itemId: Long) {
+        val owner = analysisNotificationItemId
+        if (owner == null || owner == itemId) {
+            context.getSystemService(NotificationManager::class.java)?.cancel(NOTIF_ID)
+            analysisNotificationItemId = null
+        }
     }
 
     /** 只收起屬於此項目（或未記錄擁有者）的分析／完成通知；待分析提示僅在確屬同一項目時才收起。 */

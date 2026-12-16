@@ -304,7 +304,11 @@ object CaptureCoordinator {
                 withContext(Dispatchers.Main) {
                     Toast.makeText(appContext, "重新分析失敗，已保留原內容", Toast.LENGTH_SHORT).show()
                 }
-                if (notify) LiveUpdateManager.finish(appContext, itemId)
+                if (notify) {
+                    LiveUpdateManager.finish(appContext, itemId)
+                } else {
+                    LiveUpdateManager.dismissAnalyzing(appContext, itemId)
+                }
             } else {
                 val result = bareFallbackResult(item.rawText, ocrText, item.sourceLabel)
                 completeAnalysis(appContext, app, itemId, ocrText, result, "none", notify)
@@ -317,9 +321,7 @@ object CaptureCoordinator {
                 bmp = com.tommer.pigeonmemory.util.decodeBitmapDownsampled(item.screenshotPath, 2048)
             }
             if (ocrText.isBlank() && bmp != null) {
-                if (notify) {
-                    LiveUpdateManager.showProgress(appContext, itemId, "辨識文字中", 35, "分析中")
-                }
+                LiveUpdateManager.showProgress(appContext, itemId, "辨識文字中", 35, "分析中")
                 ocrText = OcrUtil.recognize(bmp, appContext)
             }
 
@@ -327,9 +329,7 @@ object CaptureCoordinator {
             val categoryTree = app.repository.categoryTree()
             val cloudReady = CloudAnalyzer.isReady(appContext)
             val cloudResult = if (cloudReady) {
-                if (notify) {
-                    LiveUpdateManager.showProgress(appContext, itemId, "雲端 AI 分析中", 75, "分析中")
-                }
+                LiveUpdateManager.showProgress(appContext, itemId, "雲端 AI 分析中", 75, "分析中")
                 AnalysisLog.log(appContext, TAG, "使用雲端 AI 分析 #$itemId")
                 CloudAnalyzer.analyze(
                     appContext, item.rawText, ocrText, item.sourceLabel, categoryTree, bmp
@@ -343,11 +343,9 @@ object CaptureCoordinator {
                 if (cloudReady) {
                     AnalysisLog.log(appContext, TAG, "雲端 AI 無結果，改用本機模型 #$itemId")
                 }
-                if (notify) {
-                    LiveUpdateManager.showProgress(appContext, itemId, "本機 AI 分析中", 75, "分析中")
-                }
                 // 只用本地模型（LiteRT-LM，可直接讀圖）；模型未下載／失敗就只留基本記錄
                 val mpResult = if (MediaPipeAnalyzer.isReady(appContext)) {
+                    LiveUpdateManager.showProgress(appContext, itemId, "本機 AI 分析中", 75, "分析中")
                     AnalysisLog.log(appContext, TAG, "使用本機模型分析 #$itemId")
                     MediaPipeAnalyzer.analyze(
                         appContext, item.rawText, ocrText, item.sourceLabel, categoryTree, bmp
@@ -572,6 +570,8 @@ object CaptureCoordinator {
         )
         if (notify) {
             showCompletionNotification(context, app, itemId, result.category)
+        } else {
+            LiveUpdateManager.dismissAnalyzing(context, itemId)
         }
     }
 
