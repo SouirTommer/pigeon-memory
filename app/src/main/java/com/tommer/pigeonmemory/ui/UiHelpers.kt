@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import com.tommer.pigeonmemory.data.MemoryItem
@@ -85,9 +86,18 @@ internal fun photoPermissionName(): String =
 internal fun hasPhotoPermission(context: Context): Boolean =
     isPermissionGranted(context, photoPermissionName())
 
+internal fun hasPartialPhotoPermission(context: Context): Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+        !hasPhotoPermission(context) &&
+        isPermissionGranted(context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+
 internal fun isNotificationPermissionGranted(context: Context): Boolean =
     Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
         isPermissionGranted(context, Manifest.permission.POST_NOTIFICATIONS)
+
+internal fun isIgnoringBatteryOptimizations(context: Context): Boolean =
+    context.getSystemService(PowerManager::class.java)
+        ?.isIgnoringBatteryOptimizations(context.packageName) == true
 
 internal fun openAppSettings(context: Context) {
     safeStartActivity(

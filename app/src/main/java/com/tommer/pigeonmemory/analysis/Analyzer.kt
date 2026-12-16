@@ -183,10 +183,11 @@ $trailingBlock
                 values = when (key) {
                     "dates" -> values.filter { v -> v.any { it.isDigit() } }
                     "people" -> values.filterNot { v -> Regex("""^[A-Z]{2,5}$""").matches(v.trim()) }
+                    "phones" -> values.filter { v -> v.count { it.isDigit() } >= 3 }
                     "codes" -> {
                         val trimmed = values.map { it.trim() }.filter { it.isNotBlank() }
                         if (sourceText.isBlank()) {
-                            trimmed.distinct()
+                            trimmed
                         } else {
                             fun normalize(value: String): String = value.uppercase()
                                 .filter { it in 'A'..'Z' || it in '0'..'9' || it in '\u4E00'..'\u9FFF' }
@@ -194,12 +195,12 @@ $trailingBlock
                             trimmed.filter { code ->
                                 val normalizedCode = normalize(code)
                                 normalizedCode.isNotEmpty() && normalizedSource.contains(normalizedCode)
-                            }.distinct()
+                            }
                         }
                     }
                     "places" -> values.map { it.trim() }.filter { it.isNotBlank() && !Regex("""(?i)app$""").containsMatchIn(it) }
                     else -> values
-                }
+                }.distinct()
                 if (values.isNotEmpty()) entities[key] = values
             }
             val eventTime = optCleanString(obj, "eventTime", "")

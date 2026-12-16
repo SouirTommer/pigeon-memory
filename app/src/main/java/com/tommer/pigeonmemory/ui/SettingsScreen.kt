@@ -120,17 +120,13 @@ import com.tommer.pigeonmemory.util.Prefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
 }
-
-private fun hasPartialPhotoPermission(context: Context): Boolean =
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
-        !hasPhotoPermission(context) &&
-        isPermissionGranted(context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -235,9 +231,10 @@ fun SettingsScreen(
         }
     }
 
-    // 使用情況存取權狀態：每次返到前景（ON_RESUME）重新檢查
+    // 使用情況存取權與電池設定狀態：每次返回前景（ON_RESUME）重新檢查
     val lifecycleOwner = LocalLifecycleOwner.current
     var usageAccess by remember { mutableStateOf(ForegroundAppResolver.hasUsageAccess(context)) }
+    var batteryUnrestricted by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
     DisposableEffect(lifecycleOwner) {
         var hasPaused = false
         val observer = LifecycleEventObserver { _, event ->
@@ -245,6 +242,7 @@ fun SettingsScreen(
                 Lifecycle.Event.ON_PAUSE -> hasPaused = true
                 Lifecycle.Event.ON_RESUME -> {
                     usageAccess = ForegroundAppResolver.hasUsageAccess(context)
+                    batteryUnrestricted = isIgnoringBatteryOptimizations(context)
                     photoGranted = hasPhotoPermission(context)
                     partialPhotoGranted = hasPartialPhotoPermission(context)
                     notifGranted = isNotificationPermissionGranted(context)
@@ -374,7 +372,9 @@ fun SettingsScreen(
                             Slider(
                                 value = captureDelayMs.toFloat(),
                                 onValueChange = { value ->
-                                    captureDelayMs = value.toInt()
+                                    captureDelayMs = value.roundToInt()
+                                },
+                                onValueChangeFinished = {
                                     prefs.captureDelayMs = captureDelayMs
                                 },
                                 valueRange = 0f..1000f,
@@ -749,20 +749,13 @@ fun SettingsScreen(
                         }
                     )
                     val dynamicColorSupported = Build.VERSION.SDK_INT >= 31
-                    SettingsRow(
+                    SettingsSwitchRow(
                         icon = Icons.Filled.Brush,
                         title = "Material You",
                         supporting = if (dynamicColorSupported) "依系統桌布自動配色" else "此裝置的 Android 版本不支援動態配色",
-                        onClick = if (dynamicColorSupported) {
-                            { onUseDynamicColorChange(!useDynamicColor) }
-                        } else null,
-                        trailing = {
-                            Switch(
-                                checked = useDynamicColor,
-                                onCheckedChange = onUseDynamicColorChange,
-                                enabled = dynamicColorSupported
-                            )
-                        }
+                        checked = dynamicColorSupported && useDynamicColor,
+                        enabled = dynamicColorSupported,
+                        onCheckedChange = onUseDynamicColorChange
                     )
                     SettingsRow(
                         icon = Icons.Filled.DarkMode,
@@ -860,12 +853,14 @@ fun SettingsScreen(
                     SettingsRow(
                         icon = Icons.Filled.BatteryChargingFull,
                         title = "將電池設為不受限制",
-                        supporting = "避免監聽服務被系統終止",
+                        supporting = if (batteryUnrestricted) "已不受限制" else "尚未設定（避免監聽服務被系統終止）",
                         onClick = {
                             val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
                                 data = Uri.parse("package:${context.packageName}")
                             }
-                            safeStartActivity(context, intent)
+                            if (!safeStartActivity(context, intent)) {
+                                openAppSettings(context)
+                            }
                         }
                     )
                     SettingsRow(

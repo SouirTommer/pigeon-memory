@@ -38,14 +38,19 @@ object AnalysisLog {
 
     /** 讀取最後 [maxLines] 行（最舊在前、最新在後）。 */
     fun read(context: Context, maxLines: Int = DEFAULT_READ_LINES): String = runCatching {
-        val file = logFile(context)
-        if (!file.exists()) return@runCatching ""
-        file.readLines().takeLast(maxLines).joinToString("\n")
+        synchronized(lock) {
+            val file = logFile(context)
+            if (!file.exists()) "" else file.readLines().takeLast(maxLines).joinToString("\n")
+        }
     }.getOrDefault("")
 
     /** 清空日誌檔。 */
     fun clear(context: Context) {
-        runCatching { logFile(context).delete() }
+        runCatching {
+            synchronized(lock) {
+                logFile(context).delete()
+            }
+        }
     }
 
     /** 呼叫者必須持有 [lock]。只保留最後 [KEEP_LINES] 行。 */

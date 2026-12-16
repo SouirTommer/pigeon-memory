@@ -5,13 +5,12 @@ package com.tommer.pigeonmemory.ui
 import android.Manifest
 import android.app.StatusBarManager
 import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon as AndroidIcon
 import android.net.Uri
 import android.os.Build
-import android.os.PowerManager
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -65,6 +64,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tommer.pigeonmemory.R
 import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
 import com.tommer.pigeonmemory.capture.ForegroundAppResolver
 import com.tommer.pigeonmemory.capture.QuickCaptureTileService
@@ -89,6 +89,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
     var step by rememberSaveable { mutableStateOf(STEP_WELCOME) }
 
     var photoGranted by remember { mutableStateOf(hasPhotoPermission(context)) }
+    var photoPartial by remember { mutableStateOf(hasPartialPhotoPermission(context)) }
     var notifGranted by remember { mutableStateOf(isNotificationPermissionGranted(context)) }
     var usageGranted by remember { mutableStateOf(ForegroundAppResolver.hasUsageAccess(context)) }
     var batteryUnrestricted by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
@@ -100,6 +101,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
     ) {
         photoRequested = true
         photoGranted = hasPhotoPermission(context)
+        photoPartial = hasPartialPhotoPermission(context)
     }
     val notifLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -114,6 +116,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 photoGranted = hasPhotoPermission(context)
+                photoPartial = hasPartialPhotoPermission(context)
                 notifGranted = isNotificationPermissionGranted(context)
                 usageGranted = ForegroundAppResolver.hasUsageAccess(context)
                 batteryUnrestricted = isIgnoringBatteryOptimizations(context)
@@ -161,6 +164,8 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                         requestLabel = "允許讀取相片",
                         granted = photoGranted,
                         requested = photoRequested,
+                        partial = photoPartial,
+                        partialGuidance = "目前已授予部分相片存取權。截圖監聽需要完整相片權限才能讀取新產生的截圖，請前往應用程式設定改選「一律全部允許」。",
                         onRequest = { photoLauncher.launch(photoPermissionName()) },
                         onOpenSettings = { openAppSettings(context) }
                     )
@@ -372,16 +377,31 @@ private fun RuntimePermissionStep(
     granted: Boolean,
     requested: Boolean,
     onRequest: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    partial: Boolean = false,
+    partialLabel: String = "僅部分授權",
+    partialGuidance: String = ""
 ) {
     StepHeader(icon = icon, title = title, body = body)
-    StatusText(granted)
+    StatusText(
+        granted = granted,
+        deniedLabel = if (partial) partialLabel else "未授權"
+    )
     if (granted) {
         Text(
             "權限已開啟，可以按「下一步」繼續。",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    } else if (partial) {
+        Text(
+            partialGuidance,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Button(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
+            Text("開啟應用程式設定")
+        }
     } else {
         Button(onClick = onRequest, modifier = Modifier.fillMaxWidth()) {
             Text(requestLabel)
@@ -451,14 +471,29 @@ private fun QuickCaptureStep() {
             onClick = {
                 try {
                     val manager = context.getSystemService(StatusBarManager::class.java)
-                    manager?.requestAddTileService(
-                        ComponentName(context, QuickCaptureTileService::class.java),
-                        "鴿子擷取",
-                        AndroidIcon.createWithResource(context, android.R.drawable.ic_menu_camera),
-                        ContextCompat.getMainExecutor(context)
-                    ) { _ -> }
+                    if (manager == null) {
+                        Toast.makeText(context, "加入快速設定磚失敗，請從系統快速設定手動加入", Toast.LENGTH_SHORT).show()
+                    } else {
+                        manager.requestAddTileService(
+                            ComponentName(context, QuickCaptureTileService::class.java),
+                            "鴿子擷取",
+                            AndroidIcon.createWithResource(context, R.drawable.ic_tile_dove),
+                            ContextCompat.getMainExecutor(context)
+                        ) { resultCode ->
+                            val message = when (resultCode) {
+                                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> "已加入快速設定磚"
+                                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> "快速設定磚已存在"
+                                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> null
+                                else -> "加入快速設定磚失敗，請從系統快速設定手動加入"
+                            }
+                            if (message != null) {
+                                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
                 } catch (_: Exception) {
                     // 部分裝置不支援由 App 要求加入快速設定磚，仍可手動加入。
+                    Toast.makeText(context, "此裝置不支援自動加入，請從系統快速設定手動加入", Toast.LENGTH_SHORT).show()
                 }
             },
             modifier = Modifier.fillMaxWidth()
@@ -562,7 +597,3 @@ private fun HowToRow(number: String, text: String) {
         Text(text, style = MaterialTheme.typography.bodyLarge)
     }
 }
-
-private fun isIgnoringBatteryOptimizations(context: Context): Boolean =
-    context.getSystemService(PowerManager::class.java)
-        ?.isIgnoringBatteryOptimizations(context.packageName) == true

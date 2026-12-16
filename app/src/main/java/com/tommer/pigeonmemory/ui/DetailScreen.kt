@@ -123,13 +123,16 @@ import com.tommer.pigeonmemory.util.buildCalendarInsertIntent
 import com.tommer.pigeonmemory.util.buildMapsIntent
 import com.tommer.pigeonmemory.util.extractUrls
 import com.tommer.pigeonmemory.util.parseEventTimeMillis
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -171,6 +174,7 @@ fun DetailScreen(
     var showCategorySheet by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showFullImage by remember(itemId) { mutableStateOf(false) }
+    var savingToGallery by remember { mutableStateOf(false) }
 
     var showOverflowMenu by remember { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
@@ -299,14 +303,27 @@ fun DetailScreen(
     }
     val dayOnlyFmt = remember { SimpleDateFormat("M月d日", Locale.CHINESE) }
     val dayTimeFmt = remember { SimpleDateFormat("M月d日 HH:mm", Locale.CHINESE) }
-    val eventRangeText = remember(eventTime, eventEndTime) {
-        fun formatEventValue(value: String): String? =
-            parseEventTimeMillis(value)?.let { millis ->
-                val fmt = if (value.length == 10) dayOnlyFmt else dayTimeFmt
+    val yearDayOnlyFmt = remember { SimpleDateFormat("yyyy年M月d日", Locale.CHINESE) }
+    val yearDayTimeFmt = remember { SimpleDateFormat("yyyy年M月d日 HH:mm", Locale.CHINESE) }
+    val eventRangeText = remember(eventTime, eventEndTime, eventEndMillis) {
+        val currentYear = Calendar.getInstance().get(Calendar.YEAR)
+        fun formatEventValue(value: String): String? {
+            val trimmed = value.trim()
+            return parseEventTimeMillis(trimmed)?.let { millis ->
+                val eventYear = Calendar.getInstance().apply { timeInMillis = millis }.get(Calendar.YEAR)
+                val sameYear = eventYear == currentYear
+                val isDateOnly = trimmed.length == 10
+                val fmt = when {
+                    sameYear && isDateOnly -> dayOnlyFmt
+                    sameYear -> dayTimeFmt
+                    isDateOnly -> yearDayOnlyFmt
+                    else -> yearDayTimeFmt
+                }
                 fmt.format(Date(millis))
             }
+        }
         val startText = eventTime?.let { formatEventValue(it) }
-        val endText = eventEndTime?.let { formatEventValue(it) }
+        val endText = if (eventEndMillis != null) eventEndTime?.let { formatEventValue(it) } else null
         if (startText == null) null
         else "活動時間：" + startText + (endText?.let { " – $it" } ?: "")
     }
@@ -545,12 +562,20 @@ fun DetailScreen(
 
             if (shot != null && shotExists) {
                 OutlinedButton(
-                    onClick = { saveScreenshotToGallery(scope, context, shot) },
+                    onClick = {
+                        if (!savingToGallery) {
+                            savingToGallery = true
+                            saveScreenshotToGallery(scope, context, shot) {
+                                savingToGallery = false
+                            }
+                        }
+                    },
+                    enabled = !savingToGallery,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("存回圖庫")
+                    Text(if (savingToGallery) "儲存中…" else "存回圖庫")
                 }
             }
 
@@ -1152,8 +1177,12 @@ private fun shareItem(scope: CoroutineScope, context: Context, item: MemoryItem)
             }
             safeStartActivity(context, Intent.createChooser(intent, "分享截圖"))
         } else {
-            val text = buildString {
-                append(item.title).append("\n").append(item.summary)
+            val title = item.title.trim()
+            val body = item.summary.trim().ifBlank { item.rawText.trim() }
+            val text = when {
+                title.isBlank() -> body
+                body.isBlank() || body == title -> title
+                else -> "$title\n$body"
             }
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
@@ -1164,56 +1193,70 @@ private fun shareItem(scope: CoroutineScope, context: Context, item: MemoryItem)
     }
 }
 
-/** 將 App 私有截圖副本存返去圖庫（Pictures/Screenshots）。 */
+/** 將 App 私有截圖副本存回圖庫（Pictures/Screenshots）。 */
 private fun saveScreenshotToGallery(
-    scope: kotlinx.coroutines.CoroutineScope,
+    scope: CoroutineScope,
     context: Context,
-    path: String
+    path: String,
+    onFinished: () -> Unit
 ) {
+    val appContext = context.applicationContext
     scope.launch {
-        val success = withContext(Dispatchers.IO) {
-            var pendingUri: Uri? = null
-            try {
-                val file = File(path)
-                val isPng = file.extension.equals("png", ignoreCase = true)
-                val extension = if (isPng) "png" else "jpg"
-                val values = android.content.ContentValues().apply {
-                    put(
-                        android.provider.MediaStore.Images.Media.DISPLAY_NAME,
-                        "pigeon_${System.currentTimeMillis()}.$extension"
-                    )
-                    put(
-                        android.provider.MediaStore.Images.Media.MIME_TYPE,
-                        if (isPng) "image/png" else "image/jpeg"
-                    )
-                    put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Screenshots")
-                    put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
+        try {
+            val success = withContext(Dispatchers.IO) {
+                var pendingUri: Uri? = null
+                try {
+                    val file = File(path)
+                    val isPng = file.extension.equals("png", ignoreCase = true)
+                    val extension = if (isPng) "png" else "jpg"
+                    val values = android.content.ContentValues().apply {
+                        put(
+                            android.provider.MediaStore.Images.Media.DISPLAY_NAME,
+                            "pigeon_${System.currentTimeMillis()}.$extension"
+                        )
+                        put(
+                            android.provider.MediaStore.Images.Media.MIME_TYPE,
+                            if (isPng) "image/png" else "image/jpeg"
+                        )
+                        put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Screenshots")
+                        put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
+                    }
+                    val uri = appContext.contentResolver.insert(
+                        android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                        values
+                    ) ?: throw java.io.IOException("Cannot create MediaStore entry")
+                    pendingUri = uri
+                    val output = appContext.contentResolver.openOutputStream(uri)
+                        ?: throw java.io.IOException("Cannot open output stream")
+                    output.use { out ->
+                        file.inputStream().use { input -> input.copyTo(out) }
+                    }
+                    values.clear()
+                    values.put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
+                    appContext.contentResolver.update(uri, values, null, null)
+                    pendingUri = null
+                    true
+                } catch (e: CancellationException) {
+                    pendingUri?.let { uri ->
+                        withContext(NonCancellable) {
+                            runCatching { appContext.contentResolver.delete(uri, null, null) }
+                        }
+                    }
+                    throw e
+                } catch (e: Exception) {
+                    pendingUri?.let { uri ->
+                        runCatching { appContext.contentResolver.delete(uri, null, null) }
+                    }
+                    false
                 }
-                val uri = context.contentResolver.insert(
-                    android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                    values
-                ) ?: throw java.io.IOException("Cannot create MediaStore entry")
-                pendingUri = uri
-                val output = context.contentResolver.openOutputStream(uri)
-                    ?: throw java.io.IOException("Cannot open output stream")
-                output.use { out ->
-                    file.inputStream().use { input -> input.copyTo(out) }
-                }
-                values.clear()
-                values.put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
-                context.contentResolver.update(uri, values, null, null)
-                true
-            } catch (e: Exception) {
-                pendingUri?.let { uri ->
-                    runCatching { context.contentResolver.delete(uri, null, null) }
-                }
-                false
             }
+            Toast.makeText(
+                appContext,
+                if (success) "已存回圖庫" else "存回失敗",
+                Toast.LENGTH_SHORT
+            ).show()
+        } finally {
+            onFinished()
         }
-        Toast.makeText(
-            context,
-            if (success) "已存回圖庫" else "存回失敗",
-            Toast.LENGTH_SHORT
-        ).show()
     }
 }
