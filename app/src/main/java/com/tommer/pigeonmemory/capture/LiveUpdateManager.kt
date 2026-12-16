@@ -7,19 +7,20 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.Color
 import android.os.Build
 import android.util.Log
+import androidx.annotation.RequiresApi
 import com.tommer.pigeonmemory.MainActivity
 import com.tommer.pigeonmemory.R
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Android 16 Live Updates（即時活動）支援：
- * 跟 Google 規範發 promoted ongoing 通知，就會喺系統嘅 Live Update 介面顯示「AI 分析中」進度。
- * ProgressStyle / setRequestPromotedOngoing 係 API 36 先有，專案 compileSdk 35，
- * 所以用反射呼叫，API 36 以下自動退返普通通知，唔影響編譯。
+ * 依 Google 規範發送 promoted ongoing 通知，即可於系統的 Live Update 介面顯示「AI 分析中」進度。
+ * ProgressStyle / setRequestPromotedOngoing 等 API 於 API 36 新增，直接於 SDK_INT >= 36 條件下呼叫，
+ * API 36 以下自動退回普通通知。
  *
  * 流程：截圖 -> Live Update 即時顯示 AI 分析進度 -> 分析完顯示已存入分類。
  */
@@ -44,6 +45,10 @@ object LiveUpdateManager {
     /** 通知 LargeIcon 最長邊上限（px），避免大圖超過 Android 1 MB Binder IPC 限制。 */
     private const val LARGE_ICON_MAX_PX = 256
 
+    private const val SEGMENT_COLOR = 0xFF3F7CAC.toInt()
+
+    private val createdChannels = ConcurrentHashMap.newKeySet<String>()
+
     @Volatile private var analysisNotificationItemId: Long? = null
     @Volatile private var pendingNotificationItemId: Long? = null
     @Volatile private var doneNotificationItemId: Long? = null
@@ -53,6 +58,17 @@ object LiveUpdateManager {
     var currentPickupItemId: Long? = null
         private set
 
+    private fun ensureChannel(
+        nm: NotificationManager,
+        channelId: String,
+        name: String,
+        importance: Int
+    ) {
+        if (channelId in createdChannels) return
+        nm.createNotificationChannel(NotificationChannel(channelId, name, importance))
+        createdChannels.add(channelId)
+    }
+
     /**
      * 擷取完成、等用戶決定：用高重要性 channel 以 heads-up 橫幅顯示「分析」同「取消」掣。
      * 撳「分析」（或撳通知本身）喺背景做分析入庫，唔開 App；
@@ -61,9 +77,7 @@ object LiveUpdateManager {
      */
     fun showPending(context: Context, itemId: Long, sourceLabel: String, imagePath: String? = null) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        nm.createNotificationChannel(
-            NotificationChannel(PENDING_CHANNEL_ID, "待分析提示", NotificationManager.IMPORTANCE_HIGH)
-        )
+        ensureChannel(nm, PENDING_CHANNEL_ID, "待分析提示", NotificationManager.IMPORTANCE_HIGH)
         val analyzeIntent = Intent(context, CaptureActionReceiver::class.java).apply {
             action = CaptureActionReceiver.ACTION_ANALYZE
             putExtra(CaptureActionReceiver.EXTRA_ITEM_ID, itemId)
@@ -204,9 +218,7 @@ object LiveUpdateManager {
             return false
         }
         val nm = context.getSystemService(NotificationManager::class.java) ?: return false
-        nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "分析進度", NotificationManager.IMPORTANCE_DEFAULT)
-        )
+        ensureChannel(nm, CHANNEL_ID, "分析進度", NotificationManager.IMPORTANCE_DEFAULT)
         val openPi = PendingIntent.getActivity(
             context, itemId.toInt() + 3_000_000,
             Intent(context, MainActivity::class.java),
@@ -311,9 +323,9 @@ object LiveUpdateManager {
                 pendingNotificationItemId = null
             }
         }
-        context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
-            NotificationChannel(PENDING_CHANNEL_ID, "待分析提示", NotificationManager.IMPORTANCE_HIGH)
-        )
+        context.getSystemService(NotificationManager::class.java)?.let { nm ->
+            ensureChannel(nm, PENDING_CHANNEL_ID, "待分析提示", NotificationManager.IMPORTANCE_HIGH)
+        }
         val openIntent = PendingIntent.getActivity(
             context, itemId.toInt(),
             Intent(context, MainActivity::class.java),
@@ -379,7 +391,7 @@ object LiveUpdateManager {
         val channelId = if (notifId == NOTIF_ID) PENDING_CHANNEL_ID else CHANNEL_ID
         val channelName = if (notifId == NOTIF_ID) "待分析提示" else "分析進度"
         val importance = if (notifId == NOTIF_ID) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT
-        nm.createNotificationChannel(NotificationChannel(channelId, channelName, importance))
+        ensureChannel(nm, channelId, channelName, importance)
         val openIntent = PendingIntent.getActivity(
             context, itemId.toInt(),
             Intent(context, MainActivity::class.java).apply {
@@ -456,100 +468,57 @@ object LiveUpdateManager {
         )
     }
 
-    /**
-     * 反射 handle（ProgressStyle / Segment / Builder 方法）同 parseColor 結果只做一次。
-     * 第一次用到先初始化；初始化失敗會 cache 做 null，之後每次呼叫都喺 try/catch 內靜靜咁失敗。
-     */
-    private class LiveStyleHandles(
-        val styleCtor: java.lang.reflect.Constructor<*>,
-        val segCtor: java.lang.reflect.Constructor<*>,
-        val setColor: java.lang.reflect.Method,
-        val setProgressSegments: java.lang.reflect.Method,
-        val setProgress: java.lang.reflect.Method,
-        val setStyledByProgress: java.lang.reflect.Method,
-        val setStyle: java.lang.reflect.Method,
-        val setRequestPromotedOngoing: java.lang.reflect.Method,
-        val setShortCriticalText: java.lang.reflect.Method,
-        val segmentColor: Int
-    )
-
-    private val liveStyleHandles: LiveStyleHandles? by lazy {
-        runCatching { createLiveStyleHandles() }.getOrNull()
-    }
-
-    private val setProgressIndeterminateMethod: java.lang.reflect.Method? by lazy {
-        runCatching {
-            Class.forName("android.app.Notification\$ProgressStyle")
-                .getMethod("setProgressIndeterminate", Boolean::class.javaPrimitiveType)
-        }.getOrNull()
-    }
-
-    private fun createLiveStyleHandles(): LiveStyleHandles {
-        val styleClass = Class.forName("android.app.Notification\$ProgressStyle")
-        val segmentClass = Class.forName("android.app.Notification\$ProgressStyle\$Segment")
-        val styleIface = Class.forName("android.app.Notification\$Style")
-        val builderClass = Notification.Builder::class.java
-        return LiveStyleHandles(
-            styleCtor = styleClass.getDeclaredConstructor(),
-            segCtor = segmentClass.getDeclaredConstructor(Int::class.javaPrimitiveType),
-            setColor = segmentClass.getMethod("setColor", Int::class.javaPrimitiveType),
-            setProgressSegments = styleClass.getMethod("setProgressSegments", List::class.java),
-            setProgress = styleClass.getMethod("setProgress", Int::class.javaPrimitiveType),
-            setStyledByProgress = styleClass.getMethod(
-                "setStyledByProgress", Boolean::class.javaPrimitiveType
-            ),
-            setStyle = builderClass.getMethod("setStyle", styleIface),
-            setRequestPromotedOngoing = builderClass.getMethod(
-                "setRequestPromotedOngoing", Boolean::class.javaPrimitiveType
-            ),
-            setShortCriticalText = builderClass.getMethod("setShortCriticalText", String::class.java),
-            segmentColor = Color.parseColor("#3F7CAC")
-        )
-    }
-
     private fun applyLiveUpdateStyle(
         builder: Notification.Builder,
         progress: Int,
         shortText: String,
         indeterminate: Boolean = false
     ) {
-        if (Build.VERSION.SDK_INT < 36) return
+        if (Build.VERSION.SDK_INT >= 36) {
+            applyLiveUpdateStyleApi36(builder, progress, shortText, indeterminate)
+        }
+    }
+
+    @RequiresApi(36)
+    private fun applyLiveUpdateStyleApi36(
+        builder: Notification.Builder,
+        progress: Int,
+        shortText: String,
+        indeterminate: Boolean
+    ) {
         try {
-            val h = liveStyleHandles
-                ?: throw IllegalStateException("Live Update reflection unavailable")
-            val style = h.styleCtor.newInstance()
-
-            val segments = listOf(h.segCtor.newInstance(100).also {
-                h.setColor.invoke(it, h.segmentColor)
-            })
-            h.setProgressSegments.invoke(style, segments)
-            if (indeterminate) {
-                val setIndeterminate = setProgressIndeterminateMethod
-                if (setIndeterminate != null) {
-                    setIndeterminate.invoke(style, true)
-                } else {
-                    h.setProgress.invoke(style, 0)
-                }
-            } else {
-                h.setProgress.invoke(style, progress)
+            val segment = Notification.ProgressStyle.Segment(100).apply {
+                setColor(SEGMENT_COLOR)
             }
-            h.setStyledByProgress.invoke(style, true)
-
-            h.setStyle.invoke(builder, style)
-            h.setRequestPromotedOngoing.invoke(builder, true)
-            h.setShortCriticalText.invoke(builder, shortText)
+            val style = Notification.ProgressStyle()
+                .setProgressSegments(listOf(segment))
+                .setStyledByProgress(true)
+            if (indeterminate) {
+                style.setProgressIndeterminate(true)
+            } else {
+                style.setProgress(progress)
+            }
+            builder
+                .setStyle(style)
+                .setRequestPromotedOngoing(true)
+                .setShortCriticalText(shortText)
         } catch (e: Exception) {
             Log.w("LiveUpdate", "applyLiveUpdateStyle failed", e)
         }
     }
 
     private fun applyPromotedOnly(builder: Notification.Builder, shortText: String) {
-        if (Build.VERSION.SDK_INT < 36) return
+        if (Build.VERSION.SDK_INT >= 36) {
+            applyPromotedOnlyApi36(builder, shortText)
+        }
+    }
+
+    @RequiresApi(36)
+    private fun applyPromotedOnlyApi36(builder: Notification.Builder, shortText: String) {
         try {
-            val h = liveStyleHandles
-                ?: throw IllegalStateException("Live Update reflection unavailable")
-            h.setRequestPromotedOngoing.invoke(builder, true)
-            h.setShortCriticalText.invoke(builder, shortText)
+            builder
+                .setRequestPromotedOngoing(true)
+                .setShortCriticalText(shortText)
         } catch (e: Exception) {
             Log.w("LiveUpdate", "applyPromotedOnly failed", e)
         }
@@ -560,16 +529,17 @@ object LiveUpdateManager {
      * 與 canPostPromotedNotifications()（用戶端是否允許 promotion）。只記錄，不影響通知送出。
      */
     private fun logPromotable(context: Context, label: String, notification: Notification) {
-        if (Build.VERSION.SDK_INT < 36) return
+        if (Build.VERSION.SDK_INT >= 36) {
+            logPromotableApi36(context, label, notification)
+        }
+    }
+
+    @RequiresApi(36)
+    private fun logPromotableApi36(context: Context, label: String, notification: Notification) {
         runCatching {
-            val hasPromotable = Notification::class.java
-                .getMethod("hasPromotableCharacteristics")
-                .invoke(notification) as? Boolean
-            val canPost = context.getSystemService(NotificationManager::class.java)?.let { nm ->
-                NotificationManager::class.java
-                    .getMethod("canPostPromotedNotifications")
-                    .invoke(nm) as? Boolean
-            }
+            val hasPromotable = notification.hasPromotableCharacteristics()
+            val canPost = context.getSystemService(NotificationManager::class.java)
+                ?.canPostPromotedNotifications()
             AnalysisLog.log(
                 context, "LiveUpdate",
                 "promotion 資格[$label]：hasPromotable=$hasPromotable，canPostPromoted=$canPost"

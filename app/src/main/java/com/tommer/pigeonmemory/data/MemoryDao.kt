@@ -15,6 +15,7 @@ interface MemoryDao {
         FROM memory_items
         WHERE status IN ('done', 'analyzing')
         AND archived = 0
+        AND (:pinnedOnly = 0 OR pinned = 1)
         AND (:category = '全部' OR category = :category)
         AND (:subcategory = '全部' OR subcategory = :subcategory)
         AND (:sourceLabel = '全部' OR sourceLabel = :sourceLabel)
@@ -34,7 +35,8 @@ interface MemoryDao {
         category: String,
         subcategory: String,
         query: String,
-        sourceLabel: String
+        sourceLabel: String,
+        pinnedOnly: Boolean = false
     ): Flow<List<MemoryListItem>>
 
     @Query("SELECT * FROM memory_items WHERE id = :id")
@@ -100,6 +102,9 @@ interface MemoryDao {
     @Query("SELECT COUNT(*) FROM memory_items WHERE screenshotPath = :path")
     suspend fun countByScreenshotPath(path: String): Int
 
+    @Query("SELECT DISTINCT screenshotPath FROM memory_items WHERE screenshotPath IN (:paths)")
+    suspend fun existingScreenshotPaths(paths: List<String>): List<String>
+
     @Query("SELECT screenshotPath FROM memory_items WHERE screenshotPath IS NOT NULL")
     suspend fun allScreenshotPaths(): List<String>
 
@@ -156,9 +161,6 @@ interface MemoryDao {
         ocrText: String,
         analyzer: String
     ): Int
-
-    @Query("SELECT DISTINCT category FROM memory_items WHERE status != 'pending' AND category != '待分類' AND archived = 0")
-    fun observeCategories(): Flow<List<String>>
 
     /** 分類樹（大分類＋各自細分類）：俾分析 prompt 用，AI 先揀現有、冇先開新。 */
     @Query("SELECT DISTINCT category, subcategory FROM memory_items WHERE status != 'pending' AND category != '待分類'")

@@ -7,9 +7,10 @@ class MemoryRepository(private val dao: MemoryDao) {
         category: String,
         subcategory: String,
         query: String,
-        sourceLabel: String
+        sourceLabel: String,
+        pinnedOnly: Boolean = false
     ): Flow<List<MemoryListItem>> =
-        dao.observeFiltered(category, subcategory, query, sourceLabel)
+        dao.observeFiltered(category, subcategory, query, sourceLabel, pinnedOnly)
 
     /** 分類樹字串：最多 60 個分類名，名稱截至 24 字，避免 prompt 無限膨脹。 */
     suspend fun categoryTree(): String {
@@ -65,6 +66,12 @@ class MemoryRepository(private val dao: MemoryDao) {
     }
 
     suspend fun countByScreenshotPath(path: String): Int = dao.countByScreenshotPath(path)
+
+    suspend fun existingScreenshotPaths(paths: List<String>): Set<String> {
+        if (paths.isEmpty()) return emptySet()
+        return paths.chunked(IN_QUERY_CHUNK_SIZE)
+            .flatMapTo(HashSet()) { chunk -> dao.existingScreenshotPaths(chunk) }
+    }
     suspend fun allScreenshotPaths(): List<String> = dao.allScreenshotPaths()
 
     suspend fun setPinnedByIds(ids: List<Long>, pinned: Boolean) {
@@ -93,7 +100,6 @@ class MemoryRepository(private val dao: MemoryDao) {
         id, title, summary, category, subcategory, tagsCsv, entitiesJson,
         actionItemsCsv, ocrText, analyzer
     )
-    fun observeCategories(): Flow<List<String>> = dao.observeCategories()
     fun observeCategoryCounts(): Flow<List<CategoryCount>> = dao.observeCategoryCounts()
     fun observeCategoryPairs(): Flow<List<CategoryPair>> = dao.observeCategoryPairs()
     fun observeSourceLabels(): Flow<List<String>> = dao.observeSourceLabels()

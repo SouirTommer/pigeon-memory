@@ -20,6 +20,8 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.coroutines.resume
 
 /** 解碼圖片並縮到最長邊 maxDim，避免全尺寸 bitmap 食記憶體。 */
@@ -29,7 +31,7 @@ fun decodeBitmapDownsampled(path: String, maxDim: Int = 1024): Bitmap? {
         BitmapFactory.decodeFile(path, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         var sample = 1
-        while (bounds.outWidth / (sample * 2) >= maxDim || bounds.outHeight / (sample * 2) >= maxDim) {
+        while (bounds.outWidth / sample > maxDim || bounds.outHeight / sample > maxDim) {
             sample *= 2
         }
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
@@ -46,14 +48,14 @@ fun decodeBitmapDownsampled(
     maxDim: Int = 2048,
     applyExif: Boolean = false
 ): Bitmap? {
-    val size = runCatching {
+    fun queryStatSize(): Long = runCatching {
         context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1L
     }.getOrDefault(-1L)
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     val decoded = try {
         val boundsStream = context.contentResolver.openInputStream(uri)
         if (boundsStream == null) {
-            AnalysisLog.log(context, "Decode", "解碼失敗：無法開啟串流，uri=$uri，size=$size")
+            AnalysisLog.log(context, "Decode", "解碼失敗：無法開啟串流，uri=$uri，size=${queryStatSize()}")
             return null
         }
         boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
@@ -61,18 +63,18 @@ fun decodeBitmapDownsampled(
             AnalysisLog.log(
                 context,
                 "Decode",
-                "解碼失敗：bounds 無效，uri=$uri，size=$size，bounds=${bounds.outWidth}x${bounds.outHeight}，mime=${bounds.outMimeType}"
+                "解碼失敗：bounds 無效，uri=$uri，size=${queryStatSize()}，bounds=${bounds.outWidth}x${bounds.outHeight}，mime=${bounds.outMimeType}"
             )
             return null
         }
         var sample = 1
-        while (bounds.outWidth / (sample * 2) >= maxDim || bounds.outHeight / (sample * 2) >= maxDim) {
+        while (bounds.outWidth / sample > maxDim || bounds.outHeight / sample > maxDim) {
             sample *= 2
         }
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
         val decodeStream = context.contentResolver.openInputStream(uri)
         if (decodeStream == null) {
-            AnalysisLog.log(context, "Decode", "解碼失敗：無法開啟串流，uri=$uri，size=$size")
+            AnalysisLog.log(context, "Decode", "解碼失敗：無法開啟串流，uri=$uri，size=${queryStatSize()}")
             return null
         }
         val result = decodeStream.use { BitmapFactory.decodeStream(it, null, opts) }
@@ -80,7 +82,7 @@ fun decodeBitmapDownsampled(
             AnalysisLog.log(
                 context,
                 "Decode",
-                "解碼失敗：decodeStream 回傳 null，uri=$uri，size=$size，bounds=${bounds.outWidth}x${bounds.outHeight}，mime=${bounds.outMimeType}，sample=$sample"
+                "解碼失敗：decodeStream 回傳 null，uri=$uri，size=${queryStatSize()}，bounds=${bounds.outWidth}x${bounds.outHeight}，mime=${bounds.outMimeType}，sample=$sample"
             )
             return null
         }
@@ -89,14 +91,14 @@ fun decodeBitmapDownsampled(
         AnalysisLog.log(
             context,
             "Decode",
-            "解碼失敗：${e.javaClass.name}：${e.message}，uri=$uri，size=$size，bounds=${bounds.outWidth}x${bounds.outHeight}，mime=${bounds.outMimeType}"
+            "解碼失敗：${e.javaClass.name}：${e.message}，uri=$uri，size=${queryStatSize()}，bounds=${bounds.outWidth}x${bounds.outHeight}，mime=${bounds.outMimeType}"
         )
         return null
     } catch (e: Exception) {
         AnalysisLog.log(
             context,
             "Decode",
-            "解碼失敗：${e.javaClass.name}：${e.message}，uri=$uri，size=$size，bounds=${bounds.outWidth}x${bounds.outHeight}，mime=${bounds.outMimeType}"
+            "解碼失敗：${e.javaClass.name}：${e.message}，uri=$uri，size=${queryStatSize()}，bounds=${bounds.outWidth}x${bounds.outHeight}，mime=${bounds.outMimeType}"
         )
         return null
     }
@@ -352,20 +354,38 @@ fun buildMapsIntent(place: String): Intent =
 
 object OcrUtil {
     private const val TAG = "OcrUtil"
+    private val recognizeMutex = Mutex()
+    private val recognizer by lazy {
+        TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build())
+    }
 
     suspend fun recognize(bitmap: Bitmap, context: Context? = null): String =
-        suspendCancellableCoroutine { cont ->
-            val recognizer = TextRecognition.getClient(
-                ChineseTextRecognizerOptions.Builder().build()
-            )
-            cont.invokeOnCancellation { runCatching { recognizer.close() } }
-            recognizer.process(InputImage.fromBitmap(bitmap, 0))
-                .addOnSuccessListener {
-                    runCatching { recognizer.close() }
-                    if (cont.isActive) cont.resume(it.text)
-                }
-                .addOnFailureListener { e ->
-                    runCatching { recognizer.close() }
+        recognizeMutex.withLock {
+            suspendCancellableCoroutine { cont ->
+                try {
+                    recognizer.process(InputImage.fromBitmap(bitmap, 0))
+                        .addOnSuccessListener {
+                            if (cont.isActive) cont.resume(it.text)
+                        }
+                        .addOnFailureListener { e ->
+                            Log.w(TAG, "文字辨識失敗", e)
+                            if (context != null) {
+                                AnalysisLog.log(
+                                    context,
+                                    "OCR",
+                                    "文字辨識失敗：${e.message ?: e.javaClass.simpleName}"
+                                )
+                            }
+                            if (cont.isActive) cont.resume("")
+                        }
+                        .addOnCanceledListener {
+                            Log.w(TAG, "文字辨識已取消")
+                            if (context != null) {
+                                AnalysisLog.log(context, "OCR", "文字辨識已取消")
+                            }
+                            if (cont.isActive) cont.resume("")
+                        }
+                } catch (e: Exception) {
                     Log.w(TAG, "文字辨識失敗", e)
                     if (context != null) {
                         AnalysisLog.log(
@@ -376,13 +396,6 @@ object OcrUtil {
                     }
                     if (cont.isActive) cont.resume("")
                 }
-                .addOnCanceledListener {
-                    runCatching { recognizer.close() }
-                    Log.w(TAG, "文字辨識已取消")
-                    if (context != null) {
-                        AnalysisLog.log(context, "OCR", "文字辨識已取消")
-                    }
-                    if (cont.isActive) cont.resume("")
-                }
+            }
         }
 }

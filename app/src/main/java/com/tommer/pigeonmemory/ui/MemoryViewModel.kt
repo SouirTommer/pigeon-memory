@@ -100,19 +100,18 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
             query.debounce { if (it.isBlank()) 0L else 300L },
             appFilter
         ) { c, s, q, a ->
-            MemoryFilter(c, s, q, a)
+            MemoryFilter(c, s, q.trim(), a)
         }
+            .distinctUntilChanged()
             .flatMapLatest { f ->
+                val pinnedOnly = f.category == "最愛"
                 repo.observeFiltered(
-                    if (f.category == "最愛") "全部" else f.category,
-                    f.subcategory,
-                    f.query.trim(),
-                    f.appFilter
-                ).map { list ->
-                    var result = list
-                    if (f.category == "最愛") result = result.filter { it.pinned }
-                    result
-                }
+                    category = if (pinnedOnly) "全部" else f.category,
+                    subcategory = f.subcategory,
+                    query = f.query,
+                    sourceLabel = f.appFilter,
+                    pinnedOnly = pinnedOnly
+                )
             }
             .onStart { _isLoading.value = true }
             .onEach { _isLoading.value = false }
@@ -135,7 +134,9 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 現有分類 = 預設分類 + 資料庫入面用緊嘅（連 AI 動態生成嘅）。 */
     val categories: StateFlow<List<String>> =
-        repo.observeCategories()
+        categoryCounts
+            .map { counts -> counts.keys.filter { it != "待分類" } }
+            .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** 用過嘅來源 App（唔包空字串）。 */
@@ -392,7 +393,7 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteAll(ids: List<Long>) = viewModelScope.launch {
         if (ids.isEmpty()) return@launch
         val context = getApplication<Application>()
-        val paths = repo.screenshotPathsByIds(ids).distinct()
+        val paths = repo.screenshotPathsByIds(ids).filter { it.isNotBlank() }.distinct()
         val pickupOwner = Prefs(context).pickupNotificationItemId
         if (pickupOwner < 0L) {
             LiveUpdateManager.dismissPickupCode(context, ids.first())
@@ -403,10 +404,13 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
             LiveUpdateManager.finish(context, id)
         }
         repo.deleteByIds(ids)
-        withContext(Dispatchers.IO) {
-            paths.forEach { path ->
-                if (path.isNotBlank() && repo.countByScreenshotPath(path) == 0) {
-                    runCatching { File(path).delete() }
+        if (paths.isNotEmpty()) {
+            withContext(Dispatchers.IO) {
+                val stillReferenced = repo.existingScreenshotPaths(paths)
+                paths.forEach { path ->
+                    if (path !in stillReferenced) {
+                        runCatching { File(path).delete() }
+                    }
                 }
             }
         }

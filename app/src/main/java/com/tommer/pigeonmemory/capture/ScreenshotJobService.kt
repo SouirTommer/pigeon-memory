@@ -79,17 +79,8 @@ class ScreenshotJobService : JobService() {
         activeJob?.cancel()
         activeJob = scope.launch {
             try {
-                val watcher = ScreenshotWatcher(applicationContext)
-                // 量度觸發延遲：截圖存檔時間 → 目前執行時間（系統批次喚醒會拉長）
-                val shotSec = watcher.latestScreenshotDateAddedSec()
-                if (shotSec > 0L) {
-                    val delay = System.currentTimeMillis() / 1000 - shotSec
-                    if (delay in 0..3600) Prefs(applicationContext).lastTriggerDelaySec = delay
-                    AnalysisLog.log(applicationContext, "ScreenshotWatch", "監聽觸發，延遲 ${delay} 秒")
-                } else {
-                    AnalysisLog.log(applicationContext, "ScreenshotWatch", "監聽觸發")
-                }
-                watcher.checkLatest()
+                AnalysisLog.log(applicationContext, "ScreenshotWatch", "監聽觸發")
+                ScreenshotWatcher(applicationContext).checkLatest()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
