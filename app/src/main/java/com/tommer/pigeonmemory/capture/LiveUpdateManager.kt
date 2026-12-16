@@ -191,20 +191,19 @@ object LiveUpdateManager {
     }
 
     /**
-     * 抽到取餐碼／取件碼：常駐 promoted ongoing Live Update，膠囊直接顯示個碼。
-     * 得一個「已取餐」掣；撳佢或者劃走通知就收起。
+     * 擷取到取餐碼／取件碼：常駐 promoted ongoing Live Update，膠囊直接顯示號碼。
+     * 僅有一個「已取餐」按鈕；點按或滑除通知即可收起。
+     * 回傳 true 表示已實際發出取餐／取件碼通知；回傳 false 表示未發出（例如設定關閉或通知失敗）。
      */
     fun showPickupCode(
         context: Context, itemId: Long, code: String,
         kindLabel: String, sourceLabel: String
-    ) {
+    ): Boolean {
         if (!Prefs(context).pickupNotificationEnabled) {
             dismissPickupCode(context, itemId)
-            return
+            return false
         }
-        val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        currentPickupItemId = itemId
-        Prefs(context).pickupNotificationItemId = itemId
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return false
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "分析進度", NotificationManager.IMPORTANCE_DEFAULT)
         )
@@ -252,8 +251,11 @@ object LiveUpdateManager {
             val notification = builder.build()
             logPromotable(context, "pickup", notification)
             nm.notify(NOTIF_ID_CODE, notification)
+            currentPickupItemId = itemId
+            Prefs(context).pickupNotificationItemId = itemId
         } catch (e: Exception) {
             logNotificationFailure(context, "顯示取件碼通知", e)
+            return false
         }
         // 只收起屬於本次完成項目的分析中通知；若待分析提示也屬於同一項目則一併收起，不影響其他項目。
         val analysisOwner = analysisNotificationItemId
@@ -265,6 +267,7 @@ object LiveUpdateManager {
             nm.cancel(NOTIF_ID_PENDING)
             pendingNotificationItemId = null
         }
+        return true
     }
 
     /** 收起取餐碼常駐通知，本身唔刪資料（刪記錄、撳「已取餐」之後、或者劃走通知只收起時都會行）。 */

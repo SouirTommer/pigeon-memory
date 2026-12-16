@@ -369,6 +369,7 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setPinnedAll(ids: List<Long>, pinned: Boolean) = viewModelScope.launch {
+        if (ids.isEmpty()) return@launch
         repo.setPinnedByIds(ids, pinned)
     }
 

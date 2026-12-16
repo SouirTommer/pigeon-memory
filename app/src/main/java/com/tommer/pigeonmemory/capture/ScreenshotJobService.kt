@@ -9,8 +9,10 @@ import android.content.Context
 import android.provider.MediaStore
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -22,6 +24,10 @@ import kotlinx.coroutines.launch
 class ScreenshotJobService : JobService() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile
+    private var activeJob: Job? = null
+    @Volatile
+    private var stoppedBySystem = false
 
     companion object {
         const val JOB_ID = 4001
@@ -69,10 +75,12 @@ class ScreenshotJobService : JobService() {
 
     override fun onStartJob(params: JobParameters): Boolean {
         if (!Prefs(applicationContext).screenshotWatch) return false
-        scope.launch {
+        stoppedBySystem = false
+        activeJob?.cancel()
+        activeJob = scope.launch {
             try {
                 val watcher = ScreenshotWatcher(applicationContext)
-                // 量度觸發延遲：截圖存檔時間 → 而家執行時間（系統批次喚醒會拉長）
+                // 量度觸發延遲：截圖存檔時間 → 目前執行時間（系統批次喚醒會拉長）
                 val shotSec = watcher.latestScreenshotDateAddedSec()
                 if (shotSec > 0L) {
                     val delay = System.currentTimeMillis() / 1000 - shotSec
@@ -82,23 +90,34 @@ class ScreenshotJobService : JobService() {
                     AnalysisLog.log(applicationContext, "ScreenshotWatch", "監聽觸發")
                 }
                 watcher.checkLatest()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 // 查詢失敗／權限未授予：靜默等下一次觸發
             } finally {
-                if (Prefs(applicationContext).screenshotWatch) {
-                    // 執行中嘅 job 未完成前 getPendingJob 仍非 null，要 force 確保重新排程
-                    schedule(applicationContext, force = true)
+                if (!stoppedBySystem) {
+                    if (Prefs(applicationContext).screenshotWatch) {
+                        // 執行中的 job 未完成前 getPendingJob 仍非 null，需 force 確保重新排程
+                        schedule(applicationContext, force = true)
+                    }
+                    jobFinished(params, false)
                 }
-                jobFinished(params, false)
             }
         }
         return true
     }
 
-    override fun onStopJob(params: JobParameters): Boolean =
-        Prefs(applicationContext).screenshotWatch
+    override fun onStopJob(params: JobParameters): Boolean {
+        stoppedBySystem = true
+        val job = activeJob
+        activeJob = null
+        val interrupted = job?.isActive == true
+        job?.cancel()
+        return interrupted && Prefs(applicationContext).screenshotWatch
+    }
 
     override fun onDestroy() {
+        activeJob = null
         scope.cancel()
         super.onDestroy()
     }

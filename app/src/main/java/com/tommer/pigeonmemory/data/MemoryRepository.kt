@@ -54,11 +54,23 @@ class MemoryRepository(private val dao: MemoryDao) {
         actionItemsCsv, ocrText, analyzer, status
     )
     suspend fun delete(item: MemoryItem) = dao.delete(item)
-    suspend fun deleteByIds(ids: List<Long>) = dao.deleteByIds(ids)
-    suspend fun screenshotPathsByIds(ids: List<Long>): List<String> = dao.screenshotPathsByIds(ids)
+    suspend fun deleteByIds(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        ids.chunked(IN_QUERY_CHUNK_SIZE).forEach { chunk -> dao.deleteByIds(chunk) }
+    }
+
+    suspend fun screenshotPathsByIds(ids: List<Long>): List<String> {
+        if (ids.isEmpty()) return emptyList()
+        return ids.chunked(IN_QUERY_CHUNK_SIZE).flatMap { chunk -> dao.screenshotPathsByIds(chunk) }
+    }
+
     suspend fun countByScreenshotPath(path: String): Int = dao.countByScreenshotPath(path)
     suspend fun allScreenshotPaths(): List<String> = dao.allScreenshotPaths()
-    suspend fun setPinnedByIds(ids: List<Long>, pinned: Boolean) = dao.setPinnedByIds(ids, pinned)
+
+    suspend fun setPinnedByIds(ids: List<Long>, pinned: Boolean) {
+        if (ids.isEmpty()) return
+        ids.chunked(IN_QUERY_CHUNK_SIZE).forEach { chunk -> dao.setPinnedByIds(chunk, pinned) }
+    }
     suspend fun pendingBySourceLabel(sourceLabel: String): List<MemoryItem> =
         dao.getPendingBySourceLabel(sourceLabel)
     suspend fun claimPendingForAnalysis(id: Long): Int = dao.claimPendingForAnalysis(id)
@@ -86,11 +98,19 @@ class MemoryRepository(private val dao: MemoryDao) {
     fun observeCategoryPairs(): Flow<List<CategoryPair>> = dao.observeCategoryPairs()
     fun observeSourceLabels(): Flow<List<String>> = dao.observeSourceLabels()
     suspend fun setArchived(id: Long, archived: Boolean) = dao.setArchived(id, archived)
-    suspend fun setArchivedByIds(ids: List<Long>, archived: Boolean) = dao.setArchivedByIds(ids, archived)
+    suspend fun setArchivedByIds(ids: List<Long>, archived: Boolean) {
+        if (ids.isEmpty()) return
+        ids.chunked(IN_QUERY_CHUNK_SIZE).forEach { chunk -> dao.setArchivedByIds(chunk, archived) }
+    }
+
     fun observeArchived(): Flow<List<MemoryListItem>> = dao.observeArchived()
     fun observeIngestedSourceUris(): Flow<List<MemorySourceUri>> = dao.observeIngestedSourceUris()
     suspend fun clearSourceUris(ids: List<Long>) {
         if (ids.isEmpty()) return
-        ids.chunked(500).forEach { chunk -> dao.clearSourceUris(chunk) }
+        ids.chunked(IN_QUERY_CHUNK_SIZE).forEach { chunk -> dao.clearSourceUris(chunk) }
+    }
+
+    companion object {
+        private const val IN_QUERY_CHUNK_SIZE = 500
     }
 }

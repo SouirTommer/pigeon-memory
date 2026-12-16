@@ -44,9 +44,10 @@ class AnalysisService : Service() {
         val itemId = intent?.getLongExtra(EXTRA_ITEM_ID, -1L) ?: -1L
         val notify = intent?.getBooleanExtra(EXTRA_NOTIFY, true) ?: true
         val allowDone = intent?.getBooleanExtra(EXTRA_ALLOW_DONE, false) ?: false
+        val hadPendingStart = if (itemId > 0L) consumePendingStart(itemId) else false
         synchronized(queue) { latestStartId = startId }
 
-        // 一定要即刻 startForeground：系統 5 秒內見唔到前景通知就會殺服務
+        // 一定要立刻 startForeground：系統 5 秒內看不到前景通知就會終止服務
         try {
             val foregroundItemId = if (itemId > 0L) itemId else currentItemId
             startForeground(
@@ -55,12 +56,15 @@ class AnalysisService : Service() {
             )
         } catch (t: Throwable) {
             Log.e(TAG, "startForeground failed", t)
+            if (hadPendingStart) {
+                CaptureCoordinator.markAnalysisFinished(itemId)
+            }
             stopSelf()
             return START_NOT_STICKY
         }
 
         if (itemId <= 0) {
-            // 冇嘢做（例如重啟）就即刻收工，但唔好干擾緊跑緊嘅 batch
+            // 無需處理（例如重啟）就立刻結束，但不要干擾執行中的 batch
             val idle = synchronized(queue) { !draining && queue.isEmpty() }
             if (idle) finishUp(startId, -1L)
             return START_NOT_STICKY
@@ -69,10 +73,16 @@ class AnalysisService : Service() {
         var deduplicated = false
         val shouldDrain = synchronized(queue) {
             if (queue.none { it.itemId == itemId } && currentItemId != itemId) {
+                if (!hadPendingStart) {
+                    CaptureCoordinator.markAnalysisStarted(itemId)
+                }
                 queue.addLast(AnalysisTask(itemId, notify, allowDone))
                 activeIds.add(itemId)
             } else {
                 deduplicated = true
+                if (hadPendingStart) {
+                    CaptureCoordinator.markAnalysisFinished(itemId)
+                }
             }
             if (draining || queue.isEmpty()) {
                 false
@@ -128,6 +138,7 @@ class AnalysisService : Service() {
                             currentItemId = -1L
                             activeIds.remove(next)
                         }
+                        CaptureCoordinator.markAnalysisFinished(next)
                     }
                 }
             } finally {
@@ -172,10 +183,13 @@ class AnalysisService : Service() {
     }
 
     override fun onDestroy() {
-        synchronized(queue) {
-            queue.forEach { activeIds.remove(it.itemId) }
+        val remaining = synchronized(queue) {
+            val items = queue.toList()
             queue.clear()
+            items.forEach { activeIds.remove(it.itemId) }
+            items
         }
+        remaining.forEach { CaptureCoordinator.markAnalysisFinished(it.itemId) }
         scope.cancel()
         super.onDestroy()
     }
@@ -188,19 +202,46 @@ class AnalysisService : Service() {
         const val EXTRA_ALLOW_DONE = "allowDone"
 
         private val activeIds = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+        private val pendingStartCounts = java.util.concurrent.ConcurrentHashMap<Long, Int>()
 
-        fun isActive(itemId: Long): Boolean = activeIds.contains(itemId)
+        fun isActive(itemId: Long): Boolean =
+            activeIds.contains(itemId) || (pendingStartCounts[itemId] ?: 0) > 0
 
-        /** 由 BroadcastReceiver 或協調器交棒俾前景服務（要喺 onReceive 內同步叫）。 */
-        fun start(context: Context, itemId: Long, notify: Boolean = true, allowDone: Boolean = false) {
-            ContextCompat.startForegroundService(
-                context,
-                Intent(context, AnalysisService::class.java).apply {
-                    putExtra(EXTRA_ITEM_ID, itemId)
-                    putExtra(EXTRA_NOTIFY, notify)
-                    putExtra(EXTRA_ALLOW_DONE, allowDone)
+        private fun consumePendingStart(itemId: Long): Boolean {
+            var consumed = false
+            pendingStartCounts.compute(itemId) { _, count ->
+                if (count != null && count > 0) {
+                    consumed = true
+                    if (count > 1) count - 1 else null
+                } else {
+                    null
                 }
-            )
+            }
+            return consumed
+        }
+
+        /** 由 BroadcastReceiver 或協調器交棒給前景服務（需於 onReceive 內同步呼叫）。 */
+        fun start(context: Context, itemId: Long, notify: Boolean = true, allowDone: Boolean = false) {
+            if (itemId > 0L) {
+                CaptureCoordinator.markAnalysisStarted(itemId)
+                pendingStartCounts.compute(itemId) { _, count -> (count ?: 0) + 1 }
+            }
+            try {
+                ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, AnalysisService::class.java).apply {
+                        putExtra(EXTRA_ITEM_ID, itemId)
+                        putExtra(EXTRA_NOTIFY, notify)
+                        putExtra(EXTRA_ALLOW_DONE, allowDone)
+                    }
+                )
+            } catch (t: Throwable) {
+                if (itemId > 0L) {
+                    consumePendingStart(itemId)
+                    CaptureCoordinator.markAnalysisFinished(itemId)
+                }
+                throw t
+            }
         }
     }
 }

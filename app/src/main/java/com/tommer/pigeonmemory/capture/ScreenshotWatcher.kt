@@ -4,11 +4,18 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
-import android.os.Handler
-import android.os.HandlerThread
 import android.provider.MediaStore
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * 截圖偵測（銀行安全版）：用戶用系統截圖（例如實體鍵），
@@ -109,18 +116,16 @@ class ScreenshotWatcher(private val context: Context) {
 
     companion object {
         private const val FRESHNESS_CUTOFF_SEC = 600L
-        private val lock = Any()
+        private val checkMutex = Mutex()
+        private val recheckLock = Any()
+        private val recheckScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         @Volatile
         private var recheckScheduled = false
-        private val recheckHandler: Handler by lazy {
-            val thread = HandlerThread("screenshot-recheck").apply { start() }
-            Handler(thread.looper)
-        }
     }
 
     private fun scheduleDelayedRecheck() {
         val appContext = context.applicationContext
-        val shouldSchedule = synchronized(lock) {
+        val shouldSchedule = synchronized(recheckLock) {
             if (recheckScheduled) {
                 false
             } else {
@@ -129,15 +134,19 @@ class ScreenshotWatcher(private val context: Context) {
             }
         }
         if (!shouldSchedule) return
-        recheckHandler.postDelayed({
-            synchronized(lock) { recheckScheduled = false }
+        recheckScope.launch {
+            try {
+                delay(5_000L)
+            } finally {
+                synchronized(recheckLock) { recheckScheduled = false }
+            }
             ScreenshotWatcher(appContext).checkLatest()
-        }, 5_000L)
+        }
         AnalysisLog.log(appContext, "ScreenshotWatch", "已排程 5 秒後重檢")
     }
 
-    fun checkLatest() {
-        synchronized(lock) {
+    suspend fun checkLatest(): Unit = withContext(Dispatchers.IO) {
+        checkMutex.withLock {
             AnalysisLog.log(context, "ScreenshotWatch", "checkLatest 被呼叫")
             val prefs = Prefs(context)
             try {
@@ -175,7 +184,7 @@ class ScreenshotWatcher(private val context: Context) {
                     queryArgs,
                     null
                 )?.use { c ->
-                    // 逐張由舊到新處理；遇上仍在寫入（IS_PENDING=1）或解碼失敗就停在該張之前，不推前水位。
+                    // 逐張由舊到新處理；遇上仍在寫入（IS_PENDING=1）、解碼失敗或入庫失敗就停在該張之前，不推前水位。
                     while (c.moveToNext()) {
                         val id = c.getLong(0)
                         val path = c.getString(1) ?: ""
@@ -186,10 +195,10 @@ class ScreenshotWatcher(private val context: Context) {
                         if (isPending) {
                             AnalysisLog.log(context, "ScreenshotWatch", "圖片尚在寫入中（IS_PENDING=1），稍後重試 #$id")
                             scheduleDelayedRecheck()
-                            return
+                            return@withContext
                         }
                         if (!path.contains("Screenshots", ignoreCase = true)) {
-                            // 唔係截圖：屬確定略過，可以推前水位。
+                            // 非截圖：屬確定略過，可以推前水位。
                             prefs.lastScreenshotId = id
                             AnalysisLog.log(context, "ScreenshotWatch", "新圖非截圖，略過 #$id")
                             continue
@@ -218,7 +227,7 @@ class ScreenshotWatcher(private val context: Context) {
                             if (sizeBytes <= 0L && (nowMs / 1000L - dateAddedSec) <= 30L) {
                                 AnalysisLog.log(context, "ScreenshotWatch", "截圖檔案未就緒（size=0），稍後重試 #$id")
                                 scheduleDelayedRecheck()
-                                return
+                                return@withContext
                             }
                             val isNewId = prefs.failedScreenshotId != id
                             if (isNewId) {
@@ -226,7 +235,7 @@ class ScreenshotWatcher(private val context: Context) {
                             } else if (nowMs - prefs.lastFailedAtMs < 5_000L) {
                                 AnalysisLog.log(context, "ScreenshotWatch", "截圖解碼失敗，冷卻中不計次 #$id")
                                 scheduleDelayedRecheck()
-                                return
+                                return@withContext
                             }
                             val attempts = if (isNewId) 1 else prefs.failedScreenshotAttempts + 1
                             prefs.failedScreenshotId = id
@@ -243,12 +252,17 @@ class ScreenshotWatcher(private val context: Context) {
                             }
                             AnalysisLog.log(context, "ScreenshotWatch", "截圖解碼失敗，稍後重試 #$id（$attempts/5）")
                             scheduleDelayedRecheck()
-                            return
+                            return@withContext
                         }
 
-                        // 用 UsageStats 揾截圖嗰刻嘅前景 App（需要「使用情況存取權」）
+                        // 使用 UsageStats 找出截圖當下的前景 App（需要「使用情況存取權」）
                         val pkg = ForegroundAppResolver.foregroundPackageAt(context, dateAddedSec * 1000)
-                        CaptureCoordinator.captureNow(context, bitmap, "", pkg, uri.toString())
+                        val itemId = CaptureCoordinator.captureNow(context, bitmap, "", pkg, uri.toString())
+                        if (itemId == null) {
+                            AnalysisLog.log(context, "ScreenshotWatch", "截圖寫入失敗，稍後重試 #$id")
+                            scheduleDelayedRecheck()
+                            return@withContext
+                        }
                         prefs.lastScreenshotId = id
                         if (prefs.failedScreenshotId == id) {
                             prefs.failedScreenshotId = 0L
@@ -258,6 +272,8 @@ class ScreenshotWatcher(private val context: Context) {
                         AnalysisLog.log(context, "ScreenshotWatch", "新截圖入倉 #$id")
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 // 每次檢查只記一行，避免預期中的權限拒絕洗版。
                 AnalysisLog.log(
@@ -265,6 +281,7 @@ class ScreenshotWatcher(private val context: Context) {
                     "截圖查詢失敗（可能未授權）：${e.message ?: e.javaClass.simpleName}"
                 )
             }
+            Unit
         }
     }
 }

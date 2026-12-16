@@ -14,6 +14,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
+import android.util.Log
 import com.tommer.pigeonmemory.analysis.CloudProvider
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
@@ -340,23 +341,38 @@ fun buildMapsIntent(place: String): Intent =
     Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=" + Uri.encode(place)))
 
 object OcrUtil {
-    suspend fun recognize(bitmap: Bitmap): String = suspendCancellableCoroutine { cont ->
-        val recognizer = TextRecognition.getClient(
-            ChineseTextRecognizerOptions.Builder().build()
-        )
-        cont.invokeOnCancellation { runCatching { recognizer.close() } }
-        recognizer.process(InputImage.fromBitmap(bitmap, 0))
-            .addOnSuccessListener {
-                runCatching { recognizer.close() }
-                if (cont.isActive) cont.resume(it.text)
-            }
-            .addOnFailureListener {
-                runCatching { recognizer.close() }
-                if (cont.isActive) cont.resume("")
-            }
-            .addOnCanceledListener {
-                runCatching { recognizer.close() }
-                if (cont.isActive) cont.resume("")
-            }
-    }
+    private const val TAG = "OcrUtil"
+
+    suspend fun recognize(bitmap: Bitmap, context: Context? = null): String =
+        suspendCancellableCoroutine { cont ->
+            val recognizer = TextRecognition.getClient(
+                ChineseTextRecognizerOptions.Builder().build()
+            )
+            cont.invokeOnCancellation { runCatching { recognizer.close() } }
+            recognizer.process(InputImage.fromBitmap(bitmap, 0))
+                .addOnSuccessListener {
+                    runCatching { recognizer.close() }
+                    if (cont.isActive) cont.resume(it.text)
+                }
+                .addOnFailureListener { e ->
+                    runCatching { recognizer.close() }
+                    Log.w(TAG, "文字辨識失敗", e)
+                    if (context != null) {
+                        AnalysisLog.log(
+                            context,
+                            "OCR",
+                            "文字辨識失敗：${e.message ?: e.javaClass.simpleName}"
+                        )
+                    }
+                    if (cont.isActive) cont.resume("")
+                }
+                .addOnCanceledListener {
+                    runCatching { recognizer.close() }
+                    Log.w(TAG, "文字辨識已取消")
+                    if (context != null) {
+                        AnalysisLog.log(context, "OCR", "文字辨識已取消")
+                    }
+                    if (cont.isActive) cont.resume("")
+                }
+        }
 }

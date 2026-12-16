@@ -20,13 +20,19 @@ class CaptureActionReceiver : BroadcastReceiver() {
             ACTION_ANALYZE -> {
                 // 只收起此待分析項目的提示通知，不影響其他分析中的通知。
                 LiveUpdateManager.dismissPending(context, itemId)
-                // 交由前景服務（dataSync）執行：CPU 推理期間系統不易中止進程；
-                // 服務會自行 startForeground、分析完成後 unloadEngine 再停止。
+                // 在啟動服務或退回背景協程前先同步標記，避免新截圖在此期間誤刪已點按分析的項目。
+                CaptureCoordinator.markAnalysisStarted(itemId)
                 try {
-                    AnalysisService.start(context, itemId)
-                } catch (e: Exception) {
-                    // 無法啟動前景服務（例如受系統背景限制）時，改於背景協程執行。
-                    CaptureCoordinator.startAnalyzePending(context, itemId)
+                    // 交由前景服務（dataSync）執行：CPU 推理期間系統不易中止進程；
+                    // 服務會自行 startForeground、分析完成後 unloadEngine 再停止。
+                    try {
+                        AnalysisService.start(context, itemId)
+                    } catch (e: Exception) {
+                        // 無法啟動前景服務（例如受系統背景限制）時，改於背景協程執行。
+                        CaptureCoordinator.startAnalyzePending(context, itemId)
+                    }
+                } finally {
+                    CaptureCoordinator.markAnalysisFinished(itemId)
                 }
             }
             ACTION_DISCARD -> {
@@ -78,7 +84,12 @@ class CaptureActionReceiver : BroadcastReceiver() {
     ) {
         val app = context.applicationContext as PigeonApp
         val item = app.repository.getById(itemId) ?: return
-        if (onlyIfPending && item.status != "pending") return
+        if (onlyIfPending && (
+                item.status != "pending" ||
+                    CaptureCoordinator.isAnalysisActive(itemId) ||
+                    AnalysisService.isActive(itemId)
+                )
+        ) return
         val path = item.screenshotPath
         app.repository.delete(item)
         if (!path.isNullOrBlank() && app.repository.countByScreenshotPath(path) == 0) {

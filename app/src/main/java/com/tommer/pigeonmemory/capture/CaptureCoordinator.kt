@@ -39,114 +39,138 @@ object CaptureCoordinator {
     private const val TAG = "Capture"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val captureMutex = Mutex()
-    // 用引用計數追蹤分析中項目：多個入口同時標記同一 id 時，任何一個完成都唔會誤清其他入口嘅標記。
-    private val analysisRefCounts =
-        java.util.concurrent.ConcurrentHashMap<Long, java.util.concurrent.atomic.AtomicInteger>()
+    // 以引用計數追蹤分析中與已排隊項目：多個入口同時標記同一 id 時，任一完成都不會誤清其他入口的標記。
+    private val analysisRefCounts = java.util.concurrent.ConcurrentHashMap<Long, Int>()
     @Volatile
     private var orphanCleanupDone = false
 
-    /** 標記項目正喺本進程內分析中（含 ViewModel 手動重新分析），避免被 cleanupStale 誤判為中斷。 */
+    /** 標記項目正在本進程內排隊或分析中（含 ViewModel 手動重新分析），避免被連拍覆蓋或被 cleanupStale 誤判為中斷。 */
     fun markAnalysisStarted(id: Long) {
-        analysisRefCounts.computeIfAbsent(id) { java.util.concurrent.atomic.AtomicInteger(0) }
-            .incrementAndGet()
+        analysisRefCounts.compute(id) { _, count -> (count ?: 0) + 1 }
     }
 
-    /** 清除項目的分析中標記（引用計數歸零先真正移除）。 */
+    /** 清除項目的分析中標記（引用計數歸零才真正移除）。 */
     fun markAnalysisFinished(id: Long) {
-        val remaining = analysisRefCounts[id]?.decrementAndGet() ?: 0
-        if (remaining <= 0) {
-            analysisRefCounts.remove(id)
+        analysisRefCounts.compute(id) { _, count ->
+            val next = (count ?: 0) - 1
+            if (next > 0) next else null
         }
     }
 
-    fun isAnalysisActive(id: Long): Boolean = (analysisRefCounts[id]?.get() ?: 0) > 0
+    fun isAnalysisActive(id: Long): Boolean = (analysisRefCounts[id] ?: 0) > 0
 
-    fun captureNow(
+    /**
+     * 擷取並寫入本機圖片與資料庫；完成後回傳 itemId，失敗回傳 null。
+     * 分析本身仍為非同步，但呼叫端可等待此函式以確保檔案與資料列已安全入庫。
+     */
+    suspend fun captureNow(
         context: Context,
         bitmap: Bitmap?,
         windowText: String,
         sourcePackage: String,
         sourceUri: String? = null
-    ) {
+    ): Long? = withContext(Dispatchers.IO) {
         val appContext = context.applicationContext
         val app = appContext as PigeonApp
-        scope.launch {
-            try {
-                val label = try {
-                    val pm = appContext.packageManager
-                    pm.getApplicationLabel(pm.getApplicationInfo(sourcePackage, 0)).toString()
-                } catch (e: Exception) {
-                    sourcePackage
-                }
+        try {
+            val label = try {
+                val pm = appContext.packageManager
+                pm.getApplicationLabel(pm.getApplicationInfo(sourcePackage, 0)).toString()
+            } catch (e: Exception) {
+                sourcePackage
+            }
+            // 自動分析：設定已開啟，或偵測到為一鍵閃記（前景 App 為 aimemory）就直接分析，不顯示待分析提示
+            val auto = Prefs(appContext).autoAnalyze || sourcePackage == "com.oplus.aimemory"
 
-                var shotPath: String? = null
-                val itemId = captureMutex.withLock {
-                    var shotFile: File? = null
-                    try {
-                        if (bitmap != null) {
-                            shotFile = try {
-                                writeCaptureBitmap(appContext, bitmap)
-                            } finally {
-                                if (!bitmap.isRecycled) bitmap.recycle()
-                            }
-                            shotPath = shotFile.absolutePath
+            var shotPath: String? = null
+            val itemId = captureMutex.withLock {
+                var shotFile: File? = null
+                try {
+                    if (bitmap != null) {
+                        shotFile = try {
+                            writeCaptureBitmap(appContext, bitmap)
+                        } finally {
+                            if (!bitmap.isRecycled) bitmap.recycle()
                         }
-                        // 只取代同一來源、仍未開始分析嘅 pending；其他來源同 analyzing 項目保留。
+                        shotPath = shotFile.absolutePath
+                    }
+                    // 僅於非自動分析（會顯示單一待分析提示）時，取代同一來源且尚未排入分析的 pending 項目；
+                    // 自動分析、已排隊或分析中的項目一律保留。
+                    if (!auto) {
                         app.repository.pendingBySourceLabel(label).forEach { old ->
                             if (isAnalysisActive(old.id) || AnalysisService.isActive(old.id)) return@forEach
                             old.screenshotPath?.let { File(it).delete() }
                             app.repository.delete(old)
                         }
-                        app.repository.insert(
-                            MemoryItem(
-                                sourcePackage = sourcePackage,
-                                sourceLabel = label,
-                                screenshotPath = shotPath,
-                                rawText = windowText,
-                                title = "待分析",
-                                status = "pending",
-                                analyzer = "none",
-                                sourceUri = sourceUri
-                            )
-                        )
-                    } catch (e: Exception) {
-                        shotFile?.delete()
-                        throw e
                     }
+                    val insertedId = app.repository.insert(
+                        MemoryItem(
+                            sourcePackage = sourcePackage,
+                            sourceLabel = label,
+                            screenshotPath = shotPath,
+                            rawText = windowText,
+                            title = "待分析",
+                            status = "pending",
+                            analyzer = "none",
+                            sourceUri = sourceUri
+                        )
+                    )
+                    if (auto) {
+                        // 在釋放鎖前同步標記為活躍，避免連拍時下一張截圖將此項目誤刪。
+                        markAnalysisStarted(insertedId)
+                    }
+                    insertedId
+                } catch (e: Exception) {
+                    shotFile?.delete()
+                    throw e
                 }
-                // 自動分析：設定開咗，或者偵測到係一鍵閃記（前景 App 係 aimemory）就直接分析，唔出待分析提示
-                val auto = Prefs(appContext).autoAnalyze || sourcePackage == "com.oplus.aimemory"
-                if (auto) {
+            }
+            if (auto) {
+                try {
+                    AnalysisService.start(appContext, itemId)
+                } catch (e: Exception) {
+                    // 擷取已經成功寫入；前景服務受背景限制阻擋時，保留手動分析入口。
+                    AnalysisLog.log(
+                        appContext, TAG,
+                        "自動分析服務啟動失敗 #$itemId：${e.message ?: e.javaClass.simpleName}，改用待分析通知"
+                    )
                     try {
-                        AnalysisService.start(appContext, itemId)
-                    } catch (e: Exception) {
-                        // 擷取已經成功寫入；前景服務被背景限制擋下時，保留可手動分析嘅入口。
+                        LiveUpdateManager.showPending(appContext, itemId, label, imagePath = shotPath)
+                    } catch (fallbackError: Exception) {
                         AnalysisLog.log(
                             appContext, TAG,
-                            "自動分析服務啟動失敗 #$itemId：${e.message ?: e.javaClass.simpleName}，改用待分析通知"
+                            "待分析通知失敗 #$itemId：${fallbackError.message ?: fallbackError.javaClass.simpleName}"
                         )
-                        try {
-                            LiveUpdateManager.showPending(appContext, itemId, label, imagePath = shotPath)
-                        } catch (fallbackError: Exception) {
-                            AnalysisLog.log(
-                                appContext, TAG,
-                                "待分析通知失敗 #$itemId：${fallbackError.message ?: fallbackError.javaClass.simpleName}"
-                            )
-                        }
                     }
-                } else {
+                } finally {
+                    // 交棒完成（已由 AnalysisService 接手，或啟動失敗退回待分析通知）：釋放預先持有的標記。
+                    markAnalysisFinished(itemId)
+                }
+            } else {
+                try {
                     LiveUpdateManager.showPending(appContext, itemId, label, imagePath = shotPath)
+                } catch (e: Exception) {
+                    AnalysisLog.log(
+                        appContext, TAG,
+                        "待分析通知失敗 #$itemId：${e.message ?: e.javaClass.simpleName}"
+                    )
                 }
-                vibrate(appContext)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(appContext, "擷取失敗：${e.message}", Toast.LENGTH_SHORT).show()
-                }
-            } finally {
-                if (bitmap?.isRecycled == false) bitmap.recycle()
             }
+            vibrate(appContext)
+            itemId
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AnalysisLog.log(
+                appContext, TAG,
+                "擷取失敗：${e.message ?: e.javaClass.simpleName}"
+            )
+            withContext(Dispatchers.Main) {
+                Toast.makeText(appContext, "擷取失敗：${e.message}", Toast.LENGTH_SHORT).show()
+            }
+            null
+        } finally {
+            if (bitmap?.isRecycled == false) bitmap.recycle()
         }
     }
 
@@ -181,14 +205,19 @@ object CaptureCoordinator {
                     file.delete()
                     throw e
                 }
+                markAnalysisStarted(itemId)
                 try {
-                    AnalysisService.start(appContext, itemId, notify = false)
-                } catch (e: Exception) {
-                    AnalysisLog.log(
-                        appContext, TAG,
-                        "分析服務啟動失敗 #$itemId：${e.message ?: e.javaClass.simpleName}，改用背景協程分析"
-                    )
-                    analyzePending(appContext, itemId, notify = false)
+                    try {
+                        AnalysisService.start(appContext, itemId, notify = false)
+                    } catch (e: Exception) {
+                        AnalysisLog.log(
+                            appContext, TAG,
+                            "分析服務啟動失敗 #$itemId：${e.message ?: e.javaClass.simpleName}，改用背景協程分析"
+                        )
+                        analyzePending(appContext, itemId, notify = false)
+                    }
+                } finally {
+                    markAnalysisFinished(itemId)
                 }
             } catch (e: Exception) {
                 AnalysisLog.log(appContext, TAG, "手動加圖失敗：${e.message ?: e.javaClass.simpleName}")
@@ -203,20 +232,32 @@ object CaptureCoordinator {
         allowDone: Boolean = false
     ) {
         val appContext = context.applicationContext
-        scope.launch { analyzePending(appContext, itemId, notify, allowDone = allowDone) }
+        markAnalysisStarted(itemId)
+        scope.launch {
+            try {
+                analyzePending(appContext, itemId, notify, allowDone = allowDone)
+            } finally {
+                markAnalysisFinished(itemId)
+            }
+        }
     }
 
     /** 排入前景分析服務（用於手動重新分析及分享文字分析）；服務啟動受阻時退回進程內協程分析。 */
     fun enqueueReanalysis(context: Context, itemId: Long, notify: Boolean = true) {
         val appContext = context.applicationContext
+        markAnalysisStarted(itemId)
         try {
-            AnalysisService.start(appContext, itemId, notify, allowDone = true)
-        } catch (e: Exception) {
-            AnalysisLog.log(
-                appContext, TAG,
-                "分析服務啟動失敗 #$itemId：${e.message ?: e.javaClass.simpleName}，改用背景協程分析"
-            )
-            startAnalyzePending(appContext, itemId, notify, allowDone = true)
+            try {
+                AnalysisService.start(appContext, itemId, notify, allowDone = true)
+            } catch (e: Exception) {
+                AnalysisLog.log(
+                    appContext, TAG,
+                    "分析服務啟動失敗 #$itemId：${e.message ?: e.javaClass.simpleName}，改用背景協程分析"
+                )
+                startAnalyzePending(appContext, itemId, notify, allowDone = true)
+            }
+        } finally {
+            markAnalysisFinished(itemId)
         }
     }
 
@@ -239,10 +280,15 @@ object CaptureCoordinator {
         // DB 原子認領（pending 首次分析／done 重新分析），避免通知、服務同手動入口同時分析同一項目。
         // 先標記再認領：避免認領成功到標記之間嘅空窗被 cleanupStale 誤判為中斷。
         markAnalysisStarted(itemId)
-        val claimed = if (allowDone) {
-            app.repository.claimForReanalysis(itemId)
-        } else {
-            app.repository.claimPendingForAnalysis(itemId)
+        val claimed = try {
+            if (allowDone) {
+                app.repository.claimForReanalysis(itemId)
+            } else {
+                app.repository.claimPendingForAnalysis(itemId)
+            }
+        } catch (t: Throwable) {
+            markAnalysisFinished(itemId)
+            throw t
         }
         if (claimed != 1) {
             markAnalysisFinished(itemId)
@@ -274,7 +320,7 @@ object CaptureCoordinator {
                 if (notify) {
                     LiveUpdateManager.showProgress(appContext, itemId, "辨識文字中", 35, "分析中")
                 }
-                ocrText = OcrUtil.recognize(bmp)
+                ocrText = OcrUtil.recognize(bmp, appContext)
             }
 
             // 分類完全動態：餵實際用過嘅分類樹；一個都冇就交俾 AI 自己作
@@ -360,6 +406,7 @@ object CaptureCoordinator {
         try {
             val now = System.currentTimeMillis()
             app.repository.stalePending(now - 24 * 3600 * 1000L).forEach { item ->
+                if (isAnalysisActive(item.id) || AnalysisService.isActive(item.id)) return@forEach
                 item.screenshotPath?.let { File(it).delete() }
                 app.repository.delete(item)
                 LiveUpdateManager.dismissPending(appContext, item.id)
@@ -386,9 +433,9 @@ object CaptureCoordinator {
         val appContext = context.applicationContext
         val app = appContext as PigeonApp
         app.repository.analyzing()
-            .filterNot { isAnalysisActive(it.id) }
+            .filterNot { isAnalysisActive(it.id) || AnalysisService.isActive(it.id) }
             .forEach { item ->
-                // 首次分析未完成前嘅預設 category 係 "其他"，所以要先確認已有分析痕跡先直接還原 done。
+                // 首次分析未完成前的預設 category 為 "其他"，所以需先確認已有分析痕跡才直接還原 done。
                 val hasExistingAnalysis = (item.title != "待分析" || item.analyzer != "none") &&
                     (item.summary.isNotBlank() || item.category != "待分類")
                 if (hasExistingAnalysis) {
@@ -398,31 +445,37 @@ object CaptureCoordinator {
                 } else {
                     val shotFile = item.screenshotPath?.let { File(it) }
                     if (shotFile != null && shotFile.isFile) {
-                        // 原子退回 pending：若期間已被其他入口處理（狀態已變），就唔好重複排隊
-                        if (app.repository.resetToPendingIfAnalyzing(item.id) != 1) return@forEach
+                        // 預先標記避免退回 pending 後、服務接手前被新擷取或清理刪掉。
+                        markAnalysisStarted(item.id)
                         try {
-                            AnalysisService.start(appContext, item.id)
-                            AnalysisLog.log(appContext, TAG, "恢復中斷分析 #${item.id}：重新排入分析服務")
-                        } catch (e: Exception) {
-                            val result = bareFallbackResult(item.rawText, item.ocrText, item.sourceLabel)
-                            app.repository.updateAnalysisResult(
-                                id = item.id,
-                                title = result.title,
-                                summary = result.summary,
-                                category = result.category,
-                                subcategory = result.subcategory,
-                                tagsCsv = result.tags.joinToString(","),
-                                entitiesJson = JSONObject(result.entities).toString(),
-                                actionItemsCsv = result.actionItems.joinToString("\n"),
-                                ocrText = item.ocrText,
-                                analyzer = "none",
-                                status = "done"
-                            )
-                            LiveUpdateManager.finish(appContext, item.id)
-                            AnalysisLog.log(
-                                appContext, TAG,
-                                "恢復中斷分析 #${item.id}：服務啟動失敗（${e.message ?: e.javaClass.simpleName}），已補基本記錄"
-                            )
+                            // 原子退回 pending：若期間已被其他入口處理（狀態已變），就不要重複排隊
+                            if (app.repository.resetToPendingIfAnalyzing(item.id) != 1) return@forEach
+                            try {
+                                AnalysisService.start(appContext, item.id)
+                                AnalysisLog.log(appContext, TAG, "恢復中斷分析 #${item.id}：重新排入分析服務")
+                            } catch (e: Exception) {
+                                val result = bareFallbackResult(item.rawText, item.ocrText, item.sourceLabel)
+                                app.repository.updateAnalysisResult(
+                                    id = item.id,
+                                    title = result.title,
+                                    summary = result.summary,
+                                    category = result.category,
+                                    subcategory = result.subcategory,
+                                    tagsCsv = result.tags.joinToString(","),
+                                    entitiesJson = JSONObject(result.entities).toString(),
+                                    actionItemsCsv = result.actionItems.joinToString("\n"),
+                                    ocrText = item.ocrText,
+                                    analyzer = "none",
+                                    status = "done"
+                                )
+                                LiveUpdateManager.finish(appContext, item.id)
+                                AnalysisLog.log(
+                                    appContext, TAG,
+                                    "恢復中斷分析 #${item.id}：服務啟動失敗（${e.message ?: e.javaClass.simpleName}），已補基本記錄"
+                                )
+                            }
+                        } finally {
+                            markAnalysisFinished(item.id)
                         }
                     } else {
                         val result = bareFallbackResult(item.rawText, item.ocrText, item.sourceLabel)
@@ -522,14 +575,18 @@ object CaptureCoordinator {
         }
     }
 
-    /** 回傳 true = 已出取餐／取件碼卡。 */
+    /** 回傳 true = 已實際顯示取餐／取件碼通知。 */
     private fun maybeShowPickupCode(context: Context, item: MemoryItem): Boolean {
         val appContext = context.applicationContext
+        if (!Prefs(appContext).pickupNotificationEnabled) {
+            LiveUpdateManager.dismissPickupCode(appContext, item.id)
+            return false
+        }
         return try {
             val codes = codesOf(item.entitiesJson)
             if (codes.isEmpty()) return false
             val text = listOf(item.rawText, item.ocrText, item.title, item.summary).joinToString("\n")
-            // 只認真正嘅取餐號／取件碼；普通訂單號碼（追蹤／付款用、冇取餐指示）唔出卡
+            // 只認真正的取餐號／取件碼；普通訂單號碼（追蹤／付款用、無取餐指示）不顯示碼卡
             val mealLabel = listOf("取餐號", "取餐碼", "取餐編號").any { text.contains(it) }
             val pickupLabel = listOf("取件碼", "取件號", "取件編號").any { text.contains(it) }
             val counterHint = listOf("取餐櫃檯", "取餐處", "取餐口", "櫃檯領取", "到櫃檯領取")
@@ -548,8 +605,7 @@ object CaptureCoordinator {
                 else -> "取件碼"
             }
             LiveUpdateManager.showPickupCode(appContext, item.id, candidate, kind, item.sourceLabel)
-            true
-        } catch (e: Exception) { false /* 出通知失敗唔影響分析流程 */ }
+        } catch (e: Exception) { false /* 顯示通知失敗不影響分析流程 */ }
     }
 
     /**
