@@ -121,18 +121,38 @@ $trailingBlock
             trailingBlock = "\nCaptured text:\n$text"
         )
 
-    /** 清理 AI 回傳嘅 summary：有時會變成 JSON 陣列字串或帶「標籤：」前綴，統一成 • 逐行。 */
+    private fun cleanJsonString(value: Any?, fallback: String = ""): String {
+        if (value == null || value === JSONObject.NULL) return fallback
+        val trimmed = value.toString().trim()
+        if (trimmed.isEmpty() || trimmed.equals("null", ignoreCase = true)) return fallback
+        return trimmed
+    }
+
+    private fun optCleanString(obj: JSONObject, key: String, fallback: String = ""): String {
+        if (obj.isNull(key)) return fallback
+        return cleanJsonString(obj.opt(key), fallback)
+    }
+
+    private fun JSONArray.toCleanStrings(): List<String> =
+        (0 until length()).mapNotNull { i ->
+            if (isNull(i)) null
+            else cleanJsonString(opt(i), "").takeIf { it.isNotEmpty() }
+        }
+
+    /** 清理 AI 回傳的 summary：有時會變成 JSON 陣列字串或帶「標籤：」前綴，統一成 • 逐行。 */
     private fun cleanSummary(obj: JSONObject): String {
-        var s = obj.optString("summary", "")
         val arr = obj.optJSONArray("summary")
-        if (arr != null) {
-            s = (0 until arr.length()).joinToString("\n") { arr.optString(it) }
-        } else if (s.trim().startsWith("[")) {
+        var s = if (arr != null) {
+            arr.toCleanStrings().joinToString("\n")
+        } else {
+            optCleanString(obj, "summary", "")
+        }
+        if (arr == null && s.startsWith("[")) {
             try {
-                val parsed = JSONArray(s.trim())
-                s = (0 until parsed.length()).joinToString("\n") { parsed.optString(it) }
+                val parsed = JSONArray(s)
+                s = parsed.toCleanStrings().joinToString("\n")
             } catch (e: Exception) {
-                s = s.trim().removePrefix("[").removeSuffix("]")
+                s = s.removePrefix("[").removeSuffix("]")
             }
         }
         return s.lines()
@@ -141,8 +161,9 @@ $trailingBlock
                     .removePrefix("•").trim()
                     .removePrefix("標籤：").removePrefix("標籤:").trim()
                     .removeSurrounding("\"")
+                    .trim()
             }
-            .filter { it.isNotBlank() }
+            .filter { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
             .take(4)
             .joinToString("\n") { "• $it" }
     }
@@ -153,13 +174,11 @@ $trailingBlock
         if (start < 0 || end <= start) return null
         return try {
             val obj = JSONObject(raw.substring(start, end + 1))
-            fun JSONArray.toStrings(): List<String> =
-                (0 until length()).map { getString(it) }
             val entObj = obj.optJSONObject("entities") ?: JSONObject()
             val entities = mutableMapOf<String, List<String>>()
             for (key in listOf("dates", "places", "people", "phones", "codes")) {
                 val arr = entObj.optJSONArray(key) ?: continue
-                var values = arr.toStrings()
+                var values = arr.toCleanStrings()
                 // 後備過濾：AI 亂填嘅嘢喺度截走，寧缺勿濫
                 values = when (key) {
                     "dates" -> values.filter { v -> v.any { it.isDigit() } }
@@ -183,7 +202,7 @@ $trailingBlock
                 }
                 if (values.isNotEmpty()) entities[key] = values
             }
-            val eventTime = obj.optString("eventTime", "").trim()
+            val eventTime = optCleanString(obj, "eventTime", "")
 
             /**
              * 回傳用於比較嘅 millis；全天／無具體時間嘅區分交由 prompt 以 yyyy-MM-dd 處理，
@@ -213,24 +232,22 @@ $trailingBlock
             val eventStartMillis = eventValueMillis(eventTime, dateOnlyEndOfDay = false)
             if (eventStartMillis != null) {
                 entities["eventTime"] = listOf(eventTime)
-                val eventEndTime = obj.optString("eventEndTime", "").trim()
+                val eventEndTime = optCleanString(obj, "eventEndTime", "")
                 val eventEndMillis = eventValueMillis(eventEndTime, dateOnlyEndOfDay = true)
                 if (eventEndMillis != null && eventEndMillis >= eventStartMillis) {
                     entities["eventEndTime"] = listOf(eventEndTime)
                 }
             }
-            // 分類動態生成：接受 AI 作嘅新分類名（短名先收），空白／過長就歸「其他」
-            val rawCategory = obj.optString("category", "").trim()
+            // 分類動態生成：接受 AI 作的新分類名（短名才收），空白／過長則歸「其他」
+            val rawCategory = optCleanString(obj, "category", "")
             val category = if (rawCategory.length in 1..10) rawCategory else "其他"
-            val rawSub = obj.optString("subcategory", "").trim()
+            val rawSub = optCleanString(obj, "subcategory", "")
             val subcategory = if (rawSub.length in 1..10) rawSub else ""
-            val tags = (obj.optJSONArray("tags")?.toStrings() ?: emptyList())
-                .map { it.trim() }
+            val tags = (obj.optJSONArray("tags")?.toCleanStrings() ?: emptyList())
                 .filter { it.isNotBlank() && it != category && it != subcategory }
                 .distinct()
                 .take(4)
-            val actionItems = (obj.optJSONArray("actionItems")?.toStrings() ?: emptyList())
-                .map { it.trim() }
+            val actionItems = (obj.optJSONArray("actionItems")?.toCleanStrings() ?: emptyList())
                 .filterNot { v ->
                     val lower = v.lowercase()
                     lower.contains("follow") || lower.contains("dm") ||
@@ -241,7 +258,7 @@ $trailingBlock
                 .filter { it.isNotBlank() }
                 .distinct()
             AnalysisResult(
-                title = obj.optString("title", "未命名記憶"),
+                title = optCleanString(obj, "title", "未命名記憶"),
                 summary = cleanSummary(obj),
                 category = category,
                 subcategory = subcategory,

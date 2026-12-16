@@ -22,6 +22,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.timeout
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -147,6 +148,7 @@ object MediaPipeAnalyzer {
     }
 
     private class PermanentDownloadException(message: String) : IOException(message)
+    private class StallWatchdogException(message: String) : Exception(message)
 
     private fun parseContentRangeTotal(header: String?): Long {
         if (header.isNullOrBlank()) return -1L
@@ -567,7 +569,7 @@ object MediaPipeAnalyzer {
                             .timeout(60.seconds)
                             .collect { chunk ->
                                 if (watchdogFired.get()) {
-                                    throw kotlinx.coroutines.CancellationException("Stall watchdog fired")
+                                    throw StallWatchdogException("Stall watchdog fired")
                                 }
                                 val text = chunk.contents.contents
                                     .filterIsInstance<Content.Text>()
@@ -638,8 +640,17 @@ object MediaPipeAnalyzer {
                 Log.w(TAG, "Analysis coroutine cancelled during generation; poisoning engine", t)
                 AnalysisLog.log(context, TAG, "分析協程在生成期間被取消，標記引擎為卡死")
             }
-            throw t
+            if (watchdogFired.get() && currentCoroutineContext().isActive) {
+                Log.w(TAG, "Stall watchdog aborted generation via cancellation; falling back", t)
+                AnalysisLog.log(context, TAG, "看門狗中止本機模型生成，改用基本記錄")
+                null
+            } else {
+                throw t
+            }
         } catch (t: Throwable) {
+            if (t is StallWatchdogException && generationStarted.get()) {
+                enginePoisoned = true
+            }
             Log.e(TAG, "LiteRT-LM analyze failed", t)
             AnalysisLog.log(context, TAG, "本機模型分析失敗：${t.message ?: t.javaClass.simpleName}")
             null

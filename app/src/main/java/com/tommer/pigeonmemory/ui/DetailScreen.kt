@@ -269,12 +269,15 @@ fun DetailScreen(
     }
     val eventEndMillis = remember(eventEndTime, eventAllDay, eventMillis) {
         eventEndTime?.let { raw ->
+            val trimmed = raw.trim()
             if (eventAllDay) {
-                if (raw.trim().length != 10) return@let null
-                val parsed = parseEventTimeMillis(raw, allDayUtc = true) ?: return@let null
+                if (trimmed.length != 10) return@let null
+                val parsed = parseEventTimeMillis(trimmed, allDayUtc = true) ?: return@let null
                 if (eventMillis != null && parsed >= eventMillis) parsed + 86_400_000L else null
             } else {
-                parseEventTimeMillis(raw)
+                val parsed = parseEventTimeMillis(trimmed) ?: return@let null
+                val end = if (trimmed.length == 10) parsed + 86_400_000L - 1000L else parsed
+                if (eventMillis != null && end >= eventMillis) end else null
             }
         }
     }

@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class IngestedOriginal(
@@ -147,16 +148,29 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
         _showOriginalCleanupPrompt.value = enabled
     }
 
+    private val settingsOriginalsObserverCount = MutableStateFlow(0)
+
+    fun attachSettingsOriginalsObserver() {
+        settingsOriginalsObserverCount.update { it + 1 }
+    }
+
+    fun detachSettingsOriginalsObserver() {
+        settingsOriginalsObserverCount.update { (it - 1).coerceAtLeast(0) }
+    }
+
     private val originalsRefreshTrigger = MutableStateFlow(0)
 
     fun refreshIngestedOriginals() {
-        if (!_showOriginalCleanupPrompt.value) return
+        if (!_showOriginalCleanupPrompt.value && settingsOriginalsObserverCount.value <= 0) return
         originalsRefreshTrigger.value += 1
     }
 
-    /** 已入庫且仍存在於 MediaStore 的圖庫原圖清單。僅在開啟原圖清理提示時查詢。 */
+    /** 已入庫且仍存在於 MediaStore 的圖庫原圖清單。僅在開啟首頁原圖清理提示或設定頁顯示時查詢。 */
     val ingestedOriginals: StateFlow<List<IngestedOriginal>> =
-        _showOriginalCleanupPrompt
+        combine(_showOriginalCleanupPrompt, settingsOriginalsObserverCount) { promptEnabled, settingsCount ->
+            promptEnabled || settingsCount > 0
+        }
+            .distinctUntilChanged()
             .flatMapLatest { enabled ->
                 if (!enabled) {
                     flowOf(emptyList())

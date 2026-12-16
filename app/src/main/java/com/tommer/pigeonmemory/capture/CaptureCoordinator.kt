@@ -362,7 +362,7 @@ object CaptureCoordinator {
             app.repository.stalePending(now - 24 * 3600 * 1000L).forEach { item ->
                 item.screenshotPath?.let { File(it).delete() }
                 app.repository.delete(item)
-                LiveUpdateManager.finish(appContext, item.id)
+                LiveUpdateManager.dismissPending(appContext, item.id)
             }
             recoverStuckAnalyzing(appContext)
         } catch (e: CancellationException) {

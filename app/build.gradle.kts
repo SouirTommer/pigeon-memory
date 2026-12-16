@@ -44,7 +44,7 @@ android {
             if (!keystoreFile.isNullOrBlank()) {
                 signingConfig = signingConfigs.getByName("stable")
             }
-            // 出街用嘅就係 debug build：關 debuggable 換取接近 release 嘅執行效能
+            // 正式發佈使用 release build；debug buildType 維持 isDebuggable = false，以保持 smoke 測試與效能表現一致
             isDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true

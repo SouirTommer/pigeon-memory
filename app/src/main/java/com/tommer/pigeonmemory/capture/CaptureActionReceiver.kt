@@ -18,12 +18,14 @@ class CaptureActionReceiver : BroadcastReceiver() {
         if (itemId <= 0) return
         when (intent.action) {
             ACTION_ANALYZE -> {
-                // 交俾前景服務（dataSync）做：CPU 推理期間系統唔會殺 process；
-                // 服務會自己 startForeground、分析完 unloadEngine 再停。
+                // 只收起此待分析項目的提示通知，不影響其他分析中的通知。
+                LiveUpdateManager.dismissPending(context, itemId)
+                // 交由前景服務（dataSync）執行：CPU 推理期間系統不易中止進程；
+                // 服務會自行 startForeground、分析完成後 unloadEngine 再停止。
                 try {
                     AnalysisService.start(context, itemId)
                 } catch (e: Exception) {
-                    // 開唔到前景服務（例如被系統限制）就照舊喺背景做，盡力而為
+                    // 無法啟動前景服務（例如受系統背景限制）時，改於背景協程執行。
                     CaptureCoordinator.startAnalyzePending(context, itemId)
                 }
             }
@@ -32,17 +34,17 @@ class CaptureActionReceiver : BroadcastReceiver() {
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
                         deleteItemWithScreenshot(context, itemId, onlyIfPending = true)
-                        LiveUpdateManager.finish(context, itemId)
+                        LiveUpdateManager.dismissPending(context, itemId)
                     } catch (e: Exception) {
-                        /* 刪唔到都唔好 crash，finally 會 finish */
+                        /* 刪除失敗亦不可導致崩潰，finally 會呼叫 finish */
                     } finally {
                         pending.finish()
                     }
                 }
             }
             ACTION_DISMISS_PENDING -> {
-                // 逾時：只收起通知，唔刪 pending 記錄（記錄之後由 24 小時清理／下次擷取覆蓋處理）
-                LiveUpdateManager.dismissPending(context)
+                // 逾時／滑除：只收起此待分析項目的提示通知，不刪除 pending 記錄。
+                LiveUpdateManager.dismissPending(context, itemId)
             }
             ACTION_DISMISS_CODE -> {
                 if (Prefs(context).autoDeleteOnPickup) {
@@ -65,7 +67,7 @@ class CaptureActionReceiver : BroadcastReceiver() {
                 // 劃走通知／清除全部：只收起通知，絕對唔刪任何資料
                 LiveUpdateManager.dismissPickupCode(context)
             }
-            ACTION_DISMISS_DONE -> { LiveUpdateManager.dismissDone(context) }
+            ACTION_DISMISS_DONE -> { LiveUpdateManager.dismissDone(context, itemId) }
         }
     }
 

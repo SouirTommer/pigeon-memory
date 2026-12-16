@@ -48,9 +48,10 @@ class AnalysisService : Service() {
 
         // 一定要即刻 startForeground：系統 5 秒內見唔到前景通知就會殺服務
         try {
+            val foregroundItemId = if (itemId > 0L) itemId else currentItemId
             startForeground(
                 LiveUpdateManager.ANALYZING_NOTIFICATION_ID,
-                LiveUpdateManager.buildAnalyzingNotification(this, itemId)
+                LiveUpdateManager.buildAnalyzingNotification(this, foregroundItemId)
             )
         } catch (t: Throwable) {
             Log.e(TAG, "startForeground failed", t)
@@ -151,10 +152,10 @@ class AnalysisService : Service() {
     }
 
     private fun finishUp(startId: Int, itemId: Long) {
-        // 若期間有新 start，stopSelfResult 會回 false，舊 worker 唔會殺死新 batch。
+        // 若期間有新 start，stopSelfResult 會回 false，舊 worker 不會終止新批次。
         if (!stopSelfResult(startId)) return
         try {
-            // 若 3000 已改屬另一項目（例如新擷取嘅待分析提示），只脫離前景通知，唔好移除佢。
+            // 若 3000 已改屬另一個分析中的項目，只脫離前景通知，不要移除它。
             val owner = LiveUpdateManager.currentAnalysisItemId()
             val stopMode = if (owner != null && owner != itemId) {
                 STOP_FOREGROUND_DETACH
@@ -162,6 +163,9 @@ class AnalysisService : Service() {
                 STOP_FOREGROUND_REMOVE
             }
             stopForeground(stopMode)
+            if (stopMode == STOP_FOREGROUND_REMOVE) {
+                LiveUpdateManager.clearAnalysisNotificationOwner(itemId)
+            }
         } catch (t: Throwable) {
             Log.w(TAG, "stopForeground failed", t)
         }

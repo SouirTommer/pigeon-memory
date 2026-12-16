@@ -19,26 +19,67 @@ class ScreenshotWatcher(private val context: Context) {
 
     fun latestScreenshotId(): Long {
         return try {
-            val queryArgs = Bundle().apply {
-                putStringArray(
-                    ContentResolver.QUERY_ARG_SORT_COLUMNS,
-                    arrayOf(MediaStore.Images.Media._ID)
-                )
-                putInt(
-                    ContentResolver.QUERY_ARG_SORT_DIRECTION,
-                    ContentResolver.QUERY_SORT_DIRECTION_DESCENDING
-                )
-                putInt(ContentResolver.QUERY_ARG_LIMIT, 1)
+            val latestCompletedId = queryLatestCompletedId()
+            val earliestPendingId = queryEarliestRecentPendingId()
+            if (earliestPendingId != null && earliestPendingId > 0L) {
+                minOf(latestCompletedId, earliestPendingId - 1L).coerceAtLeast(0L)
+            } else {
+                latestCompletedId
             }
-            context.contentResolver.query(
-                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                arrayOf(MediaStore.Images.Media._ID),
-                queryArgs,
-                null
-            )?.use { c -> if (c.moveToFirst()) c.getLong(0) else 0L } ?: 0L
         } catch (e: Exception) {
             0L
         }
+    }
+
+    private fun queryLatestCompletedId(): Long {
+        val queryArgs = Bundle().apply {
+            putStringArray(
+                ContentResolver.QUERY_ARG_SORT_COLUMNS,
+                arrayOf(MediaStore.Images.Media._ID)
+            )
+            putInt(
+                ContentResolver.QUERY_ARG_SORT_DIRECTION,
+                ContentResolver.QUERY_SORT_DIRECTION_DESCENDING
+            )
+            putInt(ContentResolver.QUERY_ARG_LIMIT, 1)
+        }
+        return context.contentResolver.query(
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            arrayOf(MediaStore.Images.Media._ID),
+            queryArgs,
+            null
+        )?.use { c -> if (c.moveToFirst()) c.getLong(0) else 0L } ?: 0L
+    }
+
+    /** 找出仍在寫入中（IS_PENDING != 0）且在新鮮度範圍內的最小 _ID，避免初始水位跳過尚未完成的截圖。 */
+    private fun queryEarliestRecentPendingId(): Long? {
+        val cutoffSec = System.currentTimeMillis() / 1000 - FRESHNESS_CUTOFF_SEC
+        val queryArgs = Bundle().apply {
+            putString(
+                ContentResolver.QUERY_ARG_SQL_SELECTION,
+                "${MediaStore.Images.Media.IS_PENDING} != 0 AND ${MediaStore.Images.Media.DATE_ADDED} >= ?"
+            )
+            putStringArray(
+                ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS,
+                arrayOf(cutoffSec.toString())
+            )
+            putStringArray(
+                ContentResolver.QUERY_ARG_SORT_COLUMNS,
+                arrayOf(MediaStore.Images.Media._ID)
+            )
+            putInt(
+                ContentResolver.QUERY_ARG_SORT_DIRECTION,
+                ContentResolver.QUERY_SORT_DIRECTION_ASCENDING
+            )
+            putInt(ContentResolver.QUERY_ARG_LIMIT, 1)
+            putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE)
+        }
+        return context.contentResolver.query(
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            arrayOf(MediaStore.Images.Media._ID),
+            queryArgs,
+            null
+        )?.use { c -> if (c.moveToFirst()) c.getLong(0) else null }
     }
 
     /** 最新一張圖嘅 DATE_ADDED（秒），量度觸發延遲用；揾唔到回 0。 */
@@ -67,6 +108,7 @@ class ScreenshotWatcher(private val context: Context) {
     }
 
     companion object {
+        private const val FRESHNESS_CUTOFF_SEC = 600L
         private val lock = Any()
         @Volatile
         private var recheckScheduled = false
@@ -104,23 +146,48 @@ class ScreenshotWatcher(private val context: Context) {
                     MediaStore.Images.Media.RELATIVE_PATH,
                     MediaStore.Images.Media.DATE_ADDED,
                     MediaStore.Images.Media.SIZE,
-                    MediaStore.Images.Media.DISPLAY_NAME
+                    MediaStore.Images.Media.DISPLAY_NAME,
+                    MediaStore.Images.Media.IS_PENDING
                 )
-                val cutoffSec = System.currentTimeMillis() / 1000 - 600L
+                val cutoffSec = System.currentTimeMillis() / 1000 - FRESHNESS_CUTOFF_SEC
+                val queryArgs = Bundle().apply {
+                    putString(
+                        ContentResolver.QUERY_ARG_SQL_SELECTION,
+                        "${MediaStore.Images.Media._ID} > ? AND ${MediaStore.Images.Media.DATE_ADDED} >= ?"
+                    )
+                    putStringArray(
+                        ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS,
+                        arrayOf(prefs.lastScreenshotId.toString(), cutoffSec.toString())
+                    )
+                    putStringArray(
+                        ContentResolver.QUERY_ARG_SORT_COLUMNS,
+                        arrayOf(MediaStore.Images.Media._ID)
+                    )
+                    putInt(
+                        ContentResolver.QUERY_ARG_SORT_DIRECTION,
+                        ContentResolver.QUERY_SORT_DIRECTION_ASCENDING
+                    )
+                    putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE)
+                }
                 context.contentResolver.query(
                     MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
                     projection,
-                    "${MediaStore.Images.Media._ID} > ? AND ${MediaStore.Images.Media.DATE_ADDED} >= ? AND ${MediaStore.Images.Media.IS_PENDING} = 0",
-                    arrayOf(prefs.lastScreenshotId.toString(), cutoffSec.toString()),
-                    "${MediaStore.Images.Media._ID} ASC"
+                    queryArgs,
+                    null
                 )?.use { c ->
-                    // 逐張由舊到新處理；解碼失敗就停喺呢張之前，等新寫入完成後重試。
+                    // 逐張由舊到新處理；遇上仍在寫入（IS_PENDING=1）或解碼失敗就停在該張之前，不推前水位。
                     while (c.moveToNext()) {
                         val id = c.getLong(0)
                         val path = c.getString(1) ?: ""
                         val dateAddedSec = c.getLong(2)
                         val sizeBytes = c.getLong(3)
                         val displayName = c.getString(4) ?: ""
+                        val isPending = c.getInt(5) != 0
+                        if (isPending) {
+                            AnalysisLog.log(context, "ScreenshotWatch", "圖片尚在寫入中（IS_PENDING=1），稍後重試 #$id")
+                            scheduleDelayedRecheck()
+                            return
+                        }
                         if (!path.contains("Screenshots", ignoreCase = true)) {
                             // 唔係截圖：屬確定略過，可以推前水位。
                             prefs.lastScreenshotId = id

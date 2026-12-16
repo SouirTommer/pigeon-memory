@@ -181,12 +181,12 @@ fun SettingsScreen(
     val vmStoreOwner = (activity as? ViewModelStoreOwner)
         ?: checkNotNull(LocalViewModelStoreOwner.current)
     val vm: MemoryViewModel = viewModel(viewModelStoreOwner = vmStoreOwner)
-    val showOriginalCleanupPrompt by vm.showOriginalCleanupPrompt.collectAsStateWithLifecycle()
-    val ingestedOriginals = if (showOriginalCleanupPrompt) {
-        vm.ingestedOriginals.collectAsStateWithLifecycle().value
-    } else {
-        emptyList()
+    DisposableEffect(vm) {
+        vm.attachSettingsOriginalsObserver()
+        onDispose { vm.detachSettingsOriginalsObserver() }
     }
+    val showOriginalCleanupPrompt by vm.showOriginalCleanupPrompt.collectAsStateWithLifecycle()
+    val ingestedOriginals by vm.ingestedOriginals.collectAsStateWithLifecycle()
     val originalCount = remember(ingestedOriginals) {
         ingestedOriginals.distinctBy { it.uri }.size
     }
@@ -243,9 +243,7 @@ fun SettingsScreen(
                 photoGranted = hasPhotoPermission(context)
                 partialPhotoGranted = hasPartialPhotoPermission(context)
                 notifGranted = isNotificationPermissionGranted(context)
-                if (vm.showOriginalCleanupPrompt.value) {
-                    vm.refreshIngestedOriginals()
-                }
+                vm.refreshIngestedOriginals()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
