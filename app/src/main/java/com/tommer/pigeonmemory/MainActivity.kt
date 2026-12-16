@@ -23,6 +23,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -70,7 +71,9 @@ class MainActivity : ComponentActivity() {
         val prefs = Prefs(this)
         // 未完成設定引導時，交由引導逐項請求權限，避免重複彈出授權視窗
         if (prefs.onboardingDone) requestRuntimePermissionsIfNeeded()
-        handleCaptureIntent(intent)
+        if (savedInstanceState == null) {
+            handleCaptureIntent(intent)
+        }
         setContent {
             var themeMode by remember { mutableStateOf(prefs.themeMode) }
             var useDynamicColor by remember { mutableStateOf(prefs.useDynamicColor) }
@@ -154,12 +157,14 @@ class MainActivity : ComponentActivity() {
                                     if (!nav.popBackStack()) {
                                         nav.navigate("home") {
                                             popUpTo("onboarding") { inclusive = true }
+                                            launchSingleTop = true
                                         }
                                     }
                                 } else {
                                     prefs.onboardingDone = true
                                     nav.navigate("home") {
                                         popUpTo("onboarding") { inclusive = true }
+                                        launchSingleTop = true
                                     }
                                 }
                             })
@@ -167,9 +172,9 @@ class MainActivity : ComponentActivity() {
                         composable("home") {
                             HomeScreen(
                                 vm = memoryViewModel,
-                                onOpenItem = { nav.navigate("detail/$it") },
-                                onOpenSettings = { nav.navigate("settings") },
-                                onOpenArchive = { nav.navigate("archive") },
+                                onOpenItem = { nav.navigate("detail/$it") { launchSingleTop = true } },
+                                onOpenSettings = { nav.navigate("settings") { launchSingleTop = true } },
+                                onOpenArchive = { nav.navigate("archive") { launchSingleTop = true } },
                                 initialQuery = pendingTagQuery,
                                 onQueryConsumed = { pendingTagQuery = null }
                             )
@@ -178,20 +183,22 @@ class MainActivity : ComponentActivity() {
                             ArchiveScreen(
                                 vm = memoryViewModel,
                                 onBack = { nav.popBackStack() },
-                                onOpenItem = { nav.navigate("detail/$it") }
+                                onOpenItem = { nav.navigate("detail/$it") { launchSingleTop = true } }
                             )
                         }
                         composable("detail/{id}") { entry ->
                             val id = entry.arguments?.getString("id")?.toLongOrNull() ?: 0L
-                            DetailScreen(
-                                itemId = id,
-                                vm = memoryViewModel,
-                                onBack = { nav.popBackStack() },
-                                onTagClick = { tag ->
-                                    pendingTagQuery = tag
-                                    if (!nav.popBackStack("home", false)) nav.popBackStack()
-                                }
-                            )
+                            key(id) {
+                                DetailScreen(
+                                    itemId = id,
+                                    vm = memoryViewModel,
+                                    onBack = { nav.popBackStack() },
+                                    onTagClick = { tag ->
+                                        pendingTagQuery = tag
+                                        if (!nav.popBackStack("home", false)) nav.popBackStack()
+                                    }
+                                )
+                            }
                         }
                         composable("settings") {
                             SettingsScreen(
@@ -211,7 +218,7 @@ class MainActivity : ComponentActivity() {
                                     accentColor = it
                                     prefs.accentColor = it
                                 },
-                                onOpenOnboarding = { nav.navigate("onboarding") }
+                                onOpenOnboarding = { nav.navigate("onboarding") { launchSingleTop = true } }
                             )
                         }
                     }
@@ -260,6 +267,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handleCaptureIntent(intent)
     }
 

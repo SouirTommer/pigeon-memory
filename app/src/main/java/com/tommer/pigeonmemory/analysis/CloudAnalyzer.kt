@@ -7,7 +7,10 @@ import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -156,7 +159,7 @@ object CloudAnalyzer {
 
             val responseJson = JSONObject(responseBody)
             val choice = responseJson.optJSONArray("choices")?.optJSONObject(0)
-            val content = choice?.optJSONObject("message")?.optString("content").orEmpty()
+            val content = extractMessageContent(choice?.optJSONObject("message"))
             val finishReason = choice?.optString("finish_reason").orEmpty()
             AnalysisLog.log(
                 context, TAG,
@@ -227,20 +230,25 @@ object CloudAnalyzer {
         }
     }
 
-    private fun postRequest(
+    private suspend fun postRequest(
         provider: CloudProvider,
         apiKey: String,
         requestBody: ByteArray,
         readTimeoutMs: Int
     ): Pair<Int, String> {
-        var connection: HttpURLConnection? = null
+        coroutineContext.ensureActive()
+        val connection = openRequestConnection(
+            provider = provider,
+            apiKey = apiKey,
+            requestBodySize = requestBody.size,
+            readTimeoutMs = readTimeoutMs
+        )
+        val cancelHandle = coroutineContext[Job]?.invokeOnCompletion { cause ->
+            if (cause is CancellationException) {
+                runCatching { connection.disconnect() }
+            }
+        }
         try {
-            connection = openRequestConnection(
-                provider = provider,
-                apiKey = apiKey,
-                requestBodySize = requestBody.size,
-                readTimeoutMs = readTimeoutMs
-            )
             connection.outputStream.use { it.write(requestBody) }
             val responseCode = connection.responseCode
             val stream = if (responseCode == HttpURLConnection.HTTP_OK) {
@@ -253,8 +261,35 @@ object CloudAnalyzer {
                 ?.use { it.readText() }
                 .orEmpty()
             return responseCode to body
+        } catch (e: Exception) {
+            coroutineContext.ensureActive()
+            throw e
         } finally {
-            connection?.disconnect()
+            cancelHandle?.dispose()
+            runCatching { connection.disconnect() }
+        }
+    }
+
+    private fun extractMessageContent(message: JSONObject?): String {
+        if (message == null || message.isNull("content")) return ""
+        return when (val content = message.opt("content")) {
+            is String -> content
+            is JSONArray -> buildString {
+                for (i in 0 until content.length()) {
+                    if (content.isNull(i)) continue
+                    when (val part = content.opt(i)) {
+                        is String -> append(part)
+                        is JSONObject -> {
+                            val type = if (part.isNull("type")) "" else part.optString("type")
+                            if ((type.isEmpty() || type == "text") && !part.isNull("text")) {
+                                val text = part.opt("text")
+                                if (text is String) append(text)
+                            }
+                        }
+                    }
+                }
+            }
+            else -> ""
         }
     }
 

@@ -139,6 +139,9 @@ $trailingBlock
             else cleanJsonString(opt(i), "").takeIf { it.isNotEmpty() }
         }
 
+    private val LEADING_BULLET_REGEX = Regex("""^(?:[•·・][\s\u3000]*|[-*][\s\u3000]+)+""")
+    private val FENCED_JSON_REGEX = Regex("""```json\s*([\s\S]*?)```""", RegexOption.IGNORE_CASE)
+
     /** 清理 AI 回傳的 summary：有時會變成 JSON 陣列字串或帶「標籤：」前綴，統一成 • 逐行。 */
     private fun cleanSummary(obj: JSONObject): String {
         val arr = obj.optJSONArray("summary")
@@ -158,9 +161,12 @@ $trailingBlock
         return s.lines()
             .map { line ->
                 line.trim()
-                    .removePrefix("•").trim()
+                    .replace(LEADING_BULLET_REGEX, "")
+                    .trim()
                     .removePrefix("標籤：").removePrefix("標籤:").trim()
                     .removeSurrounding("\"")
+                    .trim()
+                    .replace(LEADING_BULLET_REGEX, "")
                     .trim()
             }
             .filter { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
@@ -168,12 +174,79 @@ $trailingBlock
             .joinToString("\n") { "• $it" }
     }
 
-    internal fun parse(raw: String, sourceText: String = ""): AnalysisResult? {
+    private fun extractJsonObject(raw: String): JSONObject? {
         val start = raw.indexOf('{')
         val end = raw.lastIndexOf('}')
         if (start < 0 || end <= start) return null
+        try {
+            return JSONObject(raw.substring(start, end + 1))
+        } catch (_: Exception) {
+        }
+        for (match in FENCED_JSON_REGEX.findAll(raw)) {
+            val block = match.groupValues[1].trim()
+            if (block.isEmpty()) continue
+            try {
+                return JSONObject(block)
+            } catch (_: Exception) {
+                scanBalancedJsonObject(block)?.let { return it }
+            }
+        }
+        return scanBalancedJsonObject(raw)
+    }
+
+    private fun scanBalancedJsonObject(raw: String): JSONObject? {
+        var i = 0
+        val n = raw.length
+        while (i < n) {
+            val objStart = raw.indexOf('{', i)
+            if (objStart < 0) return null
+            var depth = 0
+            var inString = false
+            var escaped = false
+            var j = objStart
+            var matchedEnd = -1
+            while (j < n) {
+                val ch = raw[j]
+                if (inString) {
+                    if (escaped) {
+                        escaped = false
+                    } else if (ch == '\\') {
+                        escaped = true
+                    } else if (ch == '"') {
+                        inString = false
+                    }
+                } else {
+                    when (ch) {
+                        '"' -> inString = true
+                        '{' -> depth++
+                        '}' -> {
+                            depth--
+                            if (depth == 0) {
+                                matchedEnd = j
+                                break
+                            }
+                        }
+                    }
+                }
+                j++
+            }
+            if (matchedEnd > objStart) {
+                val candidate = raw.substring(objStart, matchedEnd + 1)
+                try {
+                    return JSONObject(candidate)
+                } catch (_: Exception) {
+                    i = matchedEnd + 1
+                }
+            } else {
+                return null
+            }
+        }
+        return null
+    }
+
+    internal fun parse(raw: String, sourceText: String = ""): AnalysisResult? {
+        val obj = extractJsonObject(raw) ?: return null
         return try {
-            val obj = JSONObject(raw.substring(start, end + 1))
             val entObj = obj.optJSONObject("entities") ?: JSONObject()
             val entities = mutableMapOf<String, List<String>>()
             for (key in listOf("dates", "places", "people", "phones", "codes")) {

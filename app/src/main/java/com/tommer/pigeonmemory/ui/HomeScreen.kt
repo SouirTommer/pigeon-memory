@@ -156,6 +156,9 @@ fun HomeScreen(
     LaunchedEffect(initialQuery) {
         if (!initialQuery.isNullOrBlank()) {
             vm.query.value = initialQuery
+            vm.category.value = "全部"
+            vm.subcategory.value = "全部"
+            vm.appFilter.value = "全部"
             onQueryConsumed()
         }
     }

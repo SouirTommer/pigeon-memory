@@ -22,6 +22,7 @@ import android.os.SystemClock
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import com.tommer.pigeonmemory.PigeonApp
+import com.tommer.pigeonmemory.R
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
@@ -172,7 +173,7 @@ class QuickCaptureService : Service() {
             )
         )
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(applicationInfo.icon)
+            .setSmallIcon(R.drawable.ic_notification_dove)
             .setContentTitle("擷取中…")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -291,5 +292,7 @@ class QuickCaptureService : Service() {
 
         @Volatile
         private var captureInProgress = false
+
+        fun isCaptureInProgress(): Boolean = captureInProgress
     }
 }

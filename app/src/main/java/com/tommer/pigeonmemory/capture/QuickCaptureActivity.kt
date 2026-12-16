@@ -14,6 +14,12 @@ import com.tommer.pigeonmemory.util.AnalysisLog
 class QuickCaptureActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (QuickCaptureService.isCaptureInProgress()) {
+            AnalysisLog.log(applicationContext, TAG, "已有快速擷取進行中，略過授權視窗")
+            finish()
+            return
+        }
+        if (savedInstanceState != null) return
         try {
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             @Suppress("DEPRECATION")
