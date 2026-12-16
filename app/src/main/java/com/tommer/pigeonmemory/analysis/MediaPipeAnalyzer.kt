@@ -78,6 +78,8 @@ object MediaPipeAnalyzer {
     private val downloadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile
     private var downloadJob: Job? = null
+    @Volatile
+    private var activeConnection: HttpURLConnection? = null
     private val abandonedEngineLock = Any()
     private var abandonedEngineCloser: Thread? = null
 
@@ -145,6 +147,10 @@ object MediaPipeAnalyzer {
 
     fun cancelDownload() {
         downloadJob?.cancel()
+        val conn = activeConnection
+        if (conn != null) {
+            downloadScope.launch { runCatching { conn.disconnect() } }
+        }
     }
 
     private class PermanentDownloadException(message: String) : IOException(message)
@@ -188,6 +194,7 @@ object MediaPipeAnalyzer {
                             setRequestProperty("Range", "bytes=$existingBytes-")
                         }
                     }
+                    activeConnection = conn
                     currentCoroutineContext().ensureActive()
                     conn.connect()
                     currentCoroutineContext().ensureActive()
@@ -208,14 +215,16 @@ object MediaPipeAnalyzer {
                         else -> contentLen
                     }
                     val totalMb = if (total > 0L) total / (1024L * 1024L) else 0L
-                    if (startOffset > 0L) {
-                        val initPercent = if (total > 0L) ((startOffset * 100L) / total).toInt().coerceIn(0, 100) else 0
-                        downloadState.value = DownloadState.Downloading(
-                            percent = initPercent,
-                            downloadedMb = startOffset / (1024L * 1024L),
-                            totalMb = totalMb
-                        )
+                    val initPercent = if (total > 0L) {
+                        ((startOffset * 100L) / total).toInt().coerceIn(0, 100)
+                    } else {
+                        0
                     }
+                    downloadState.value = DownloadState.Downloading(
+                        percent = initPercent,
+                        downloadedMb = startOffset / (1024L * 1024L),
+                        totalMb = totalMb
+                    )
 
                     conn.inputStream.use { input ->
                         FileOutputStream(tmp, resuming).use { output ->
@@ -229,7 +238,11 @@ object MediaPipeAnalyzer {
                                 downloaded += read
                                 if (downloaded - lastReported >= 2L * 1024L * 1024L) {
                                     lastReported = downloaded
-                                    val percent = if (total > 0) ((downloaded * 100L) / total).toInt() else 0
+                                    val percent = if (total > 0L) {
+                                        ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
+                                    } else {
+                                        0
+                                    }
                                     downloadState.value = DownloadState.Downloading(
                                         percent = percent,
                                         downloadedMb = downloaded / (1024L * 1024L),
@@ -241,6 +254,7 @@ object MediaPipeAnalyzer {
                         }
                     }
 
+                    currentCoroutineContext().ensureActive()
                     val expected = if (total > 0) total else MIN_MODEL_SIZE_BYTES
                     if (tmp.length() < expected) {
                         throw PermanentDownloadException("模型檔案大小不符：${tmp.length()} / $expected")
@@ -270,15 +284,26 @@ object MediaPipeAnalyzer {
                     runCatching { if (tmp.exists()) tmp.delete() }
                     false
                 } catch (e: IOException) {
+                    if (!currentCoroutineContext().isActive) {
+                        runCatching { if (tmp.exists()) tmp.delete() }
+                        downloadState.value = DownloadState.Idle
+                        currentCoroutineContext().ensureActive()
+                    }
                     Log.e(TAG, "Model download failed (transient, keeping partial file)", e)
                     downloadState.value = DownloadState.Error(e.message ?: "下載失敗")
                     false
                 } catch (e: Exception) {
+                    if (!currentCoroutineContext().isActive) {
+                        runCatching { if (tmp.exists()) tmp.delete() }
+                        downloadState.value = DownloadState.Idle
+                        currentCoroutineContext().ensureActive()
+                    }
                     Log.e(TAG, "Model download failed", e)
                     downloadState.value = DownloadState.Error(e.message ?: "下載失敗")
                     runCatching { if (tmp.exists()) tmp.delete() }
                     false
                 } finally {
+                    activeConnection = null
                     runCatching { conn?.disconnect() }
                 }
             }

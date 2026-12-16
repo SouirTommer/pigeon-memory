@@ -995,15 +995,21 @@ internal fun MemoryCard(
                     ) {
                         val secondaryInfoColor =
                             MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                        Icon(
-                            Icons.Filled.Language,
-                            contentDescription = null,
-                            tint = secondaryInfoColor,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
+                        val source = displaySourceLabel(context, item)
+                        val metaText = listOf(source, formatTime(item.createdAt))
+                            .filter { it.isNotBlank() }
+                            .joinToString(" · ")
+                        if (source.isNotBlank()) {
+                            Icon(
+                                Icons.Filled.Language,
+                                contentDescription = null,
+                                tint = secondaryInfoColor,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                        }
                         Text(
-                            "${displaySourceLabel(context, item)} · ${formatTime(item.createdAt)}",
+                            metaText,
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 11.sp,
                             color = secondaryInfoColor,

@@ -393,8 +393,14 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
         if (ids.isEmpty()) return@launch
         val context = getApplication<Application>()
         val paths = repo.screenshotPathsByIds(ids).distinct()
+        val pickupOwner = Prefs(context).pickupNotificationItemId
+        if (pickupOwner < 0L) {
+            LiveUpdateManager.dismissPickupCode(context, ids.first())
+        } else if (pickupOwner in ids) {
+            LiveUpdateManager.dismissPickupCode(context, pickupOwner)
+        }
         ids.forEach { id ->
-            LiveUpdateManager.dismissPickupCode(context, id)
+            LiveUpdateManager.finish(context, id)
         }
         repo.deleteByIds(ids)
         withContext(Dispatchers.IO) {

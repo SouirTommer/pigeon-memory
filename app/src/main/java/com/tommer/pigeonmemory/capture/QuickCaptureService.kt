@@ -19,6 +19,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import com.tommer.pigeonmemory.PigeonApp
 import com.tommer.pigeonmemory.data.MemoryItem
@@ -187,10 +188,13 @@ class QuickCaptureService : Service() {
     }
 
     private suspend fun captureOneFrame(projection: MediaProjection): File {
-        val metrics = resources.displayMetrics
-        val width = metrics.widthPixels
-        val height = metrics.heightPixels
+        val windowManager = getSystemService(WindowManager::class.java)
+            ?: throw IllegalStateException("無法取得 WindowManager")
+        val bounds = windowManager.maximumWindowMetrics.bounds
+        val width = bounds.width()
+        val height = bounds.height()
         if (width <= 0 || height <= 0) throw IllegalStateException("無效螢幕尺寸")
+        val densityDpi = resources.configuration.densityDpi
 
         val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
         imageReader = reader
@@ -198,7 +202,7 @@ class QuickCaptureService : Service() {
             "QuickCapture",
             width,
             height,
-            metrics.densityDpi,
+            densityDpi,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
             reader.surface,
             null,

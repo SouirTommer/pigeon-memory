@@ -693,8 +693,11 @@ fun DetailScreen(
                                                                     else -> raw
                                                                 }
                                                                 val uri = Uri.parse(normalized)
-                                                                if (uri.scheme == "http" || uri.scheme == "https") {
-                                                                    Intent(Intent.ACTION_VIEW, uri)
+                                                                val scheme = uri.scheme
+                                                                if (scheme.equals("http", ignoreCase = true) ||
+                                                                    scheme.equals("https", ignoreCase = true)
+                                                                ) {
+                                                                    Intent(Intent.ACTION_VIEW, uri.normalizeScheme())
                                                                 } else {
                                                                     null
                                                                 }

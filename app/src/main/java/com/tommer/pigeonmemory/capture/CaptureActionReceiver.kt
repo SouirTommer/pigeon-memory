@@ -61,17 +61,17 @@ class CaptureActionReceiver : BroadcastReceiver() {
                         } catch (e: Exception) {
                             /* 刪唔到都唔好 crash，通知照樣收起 */
                         } finally {
-                            LiveUpdateManager.dismissPickupCode(context)
+                            LiveUpdateManager.dismissPickupCode(context, itemId)
                             pending.finish()
                         }
                     }
                 } else {
-                    LiveUpdateManager.dismissPickupCode(context)
+                    LiveUpdateManager.dismissPickupCode(context, itemId)
                 }
             }
             ACTION_DISMISS_CODE_ONLY -> {
                 // 劃走通知／清除全部：只收起通知，絕對唔刪任何資料
-                LiveUpdateManager.dismissPickupCode(context)
+                LiveUpdateManager.dismissPickupCode(context, itemId)
             }
             ACTION_DISMISS_DONE -> { LiveUpdateManager.dismissDone(context, itemId) }
         }

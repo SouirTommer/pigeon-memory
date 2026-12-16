@@ -113,6 +113,7 @@ import com.tommer.pigeonmemory.analysis.CloudProvider
 import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
 import kotlinx.coroutines.launch
 import com.tommer.pigeonmemory.capture.ForegroundAppResolver
+import com.tommer.pigeonmemory.capture.LiveUpdateManager
 import com.tommer.pigeonmemory.capture.ScreenshotJobService
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
@@ -699,12 +700,16 @@ fun SettingsScreen(
                         onCheckedChange = { v ->
                             pickupNotification = v
                             prefs.pickupNotificationEnabled = v
+                            if (!v) {
+                                LiveUpdateManager.dismissPickupCode(context)
+                            }
                         }
                     )
                     SettingsSwitchRow(
                         title = "已取餐後自動刪除",
                         supporting = "點按「已取餐」後自動刪除該則記憶",
                         checked = autoDeleteOnPickup,
+                        enabled = pickupNotification,
                         onCheckedChange = { v ->
                             autoDeleteOnPickup = v
                             prefs.autoDeleteOnPickup = v
@@ -1086,18 +1091,32 @@ private fun SettingsSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     supporting: String? = null,
-    icon: ImageVector? = null
+    icon: ImageVector? = null,
+    enabled: Boolean = true
 ) {
     ListItem(
         leadingContent = icon?.let { { TonalIcon(it) } },
-        headlineContent = { Text(title) },
-        supportingContent = supporting?.let { { Text(it) } },
+        headlineContent = {
+            Text(
+                title,
+                color = if (enabled) Color.Unspecified else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+            )
+        },
+        supportingContent = supporting?.let {
+            {
+                Text(
+                    it,
+                    color = if (enabled) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                )
+            }
+        },
         trailingContent = {
-            Switch(checked = checked, onCheckedChange = null)
+            Switch(checked = checked, onCheckedChange = null, enabled = enabled)
         },
         modifier = Modifier
             .toggleable(
                 value = checked,
+                enabled = enabled,
                 role = Role.Switch,
                 onValueChange = onCheckedChange
             )

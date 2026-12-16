@@ -296,18 +296,28 @@ fun codesOf(entitiesJson: String): List<String> {
     }
 }
 
-private val URL_REGEX = Regex("""(?:https?://|www\.)[A-Za-z0-9\-._~:/?#\[\]@!&'()*+,;=%]+""")
+private val URL_REGEX = Regex(
+    """(?:https?://|www\.)[A-Za-z0-9\-._~:/?#\[\]@!&'()*+,;=%]+""",
+    RegexOption.IGNORE_CASE
+)
 
 /**
- * 由文字抽取連結：只認 https?:// 或 www. 開頭、ASCII 合法網址字元，
- * 避開 OCR 將後面中文字／標點黏埋一齊；剔走尾隨標點，www. 補 https://，
- * 以細楷＋去尾端 / 做 key 去重（最多 10 條）。
+ * 從文字抽取連結：僅辨識 https?:// 或 www. 開頭（不分大小寫）的 ASCII 合法網址字元，
+ * 避免 OCR 將後續中文字或標點黏連；剔除尾隨標點，www. 補上 https://，
+ * 將 http/https scheme 正規化為小寫，並以小寫加去尾端 / 作為去重鍵（最多 10 條）。
  */
 fun extractUrls(text: String): List<String> {
     val seen = mutableSetOf<String>()
     return URL_REGEX.findAll(text)
         .map { it.value.trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '}') }
-        .map { if (it.startsWith("www.", ignoreCase = true)) "https://$it" else it }
+        .map {
+            when {
+                it.startsWith("www.", ignoreCase = true) -> "https://$it"
+                it.startsWith("https://", ignoreCase = true) -> "https://" + it.substring(8)
+                it.startsWith("http://", ignoreCase = true) -> "http://" + it.substring(7)
+                else -> it
+            }
+        }
         .filter { it.length > 8 }
         .filter { seen.add(it.lowercase().trimEnd('/')) }
         .take(10)
