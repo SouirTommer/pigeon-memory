@@ -41,6 +41,13 @@ data class IngestedOriginal(
     val uri: Uri
 )
 
+private data class VerifiedOriginalsCache(
+    val refreshVersion: Int,
+    val inputRows: Set<MemorySourceUri>,
+    val validRows: Set<MemorySourceUri>,
+    val result: List<IngestedOriginal>
+)
+
 private enum class MediaStoreCheck {
     EXISTS,
     MISSING,
@@ -160,6 +167,9 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
 
     private val originalsRefreshTrigger = MutableStateFlow(0)
 
+    @Volatile
+    private var verifiedOriginalsCache: VerifiedOriginalsCache? = null
+
     fun refreshIngestedOriginals() {
         if (!_showOriginalCleanupPrompt.value && settingsOriginalsObserverCount.value <= 0) return
         originalsRefreshTrigger.value += 1
@@ -173,13 +183,16 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
             .distinctUntilChanged()
             .flatMapLatest { enabled ->
                 if (!enabled) {
+                    verifiedOriginalsCache = null
                     flowOf(emptyList())
                 } else {
                     combine(
                         repo.observeIngestedSourceUris().distinctUntilChanged(),
                         originalsRefreshTrigger
-                    ) { rows, _ -> rows }
-                        .mapLatest { rows -> verifyIngestedOriginals(rows) }
+                    ) { rows, refreshVersion -> rows to refreshVersion }
+                        .mapLatest { (rows, refreshVersion) ->
+                            verifyIngestedOriginals(rows, refreshVersion)
+                        }
                 }
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -191,11 +204,26 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun verifyIngestedOriginals(
-        rows: List<MemorySourceUri>
+        rows: List<MemorySourceUri>,
+        refreshVersion: Int
     ): List<IngestedOriginal> {
-        if (rows.isEmpty()) return emptyList()
+        if (rows.isEmpty()) {
+            verifiedOriginalsCache = null
+            return emptyList()
+        }
+        val rowSet = rows.toSet()
+        val cached = verifiedOriginalsCache
+        if (cached != null &&
+            cached.refreshVersion == refreshVersion &&
+            (rowSet == cached.inputRows || rowSet == cached.validRows)
+        ) {
+            return cached.result
+        }
         val context = getApplication<Application>()
-        if (!hasPhotoPermission(context)) return emptyList()
+        if (!hasPhotoPermission(context)) {
+            verifiedOriginalsCache = null
+            return emptyList()
+        }
         return withContext(Dispatchers.IO) {
             val resolver = context.contentResolver
             val parsedRows = ArrayList<Pair<MemorySourceUri, Uri?>>(rows.size)
@@ -249,6 +277,7 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
             }
 
             val valid = mutableListOf<IngestedOriginal>()
+            val validRows = HashSet<MemorySourceUri>(parsedRows.size)
             val staleIds = mutableListOf<Long>()
             for ((row, uri) in parsedRows) {
                 if (uri == null) {
@@ -256,11 +285,20 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
                     continue
                 }
                 when (checkCache[row.sourceUri] ?: MediaStoreCheck.ERROR) {
-                    MediaStoreCheck.EXISTS -> valid += IngestedOriginal(row.id, uri)
+                    MediaStoreCheck.EXISTS -> {
+                        valid += IngestedOriginal(row.id, uri)
+                        validRows += row
+                    }
                     MediaStoreCheck.MISSING -> staleIds += row.id
                     MediaStoreCheck.ERROR -> Unit
                 }
             }
+            verifiedOriginalsCache = VerifiedOriginalsCache(
+                refreshVersion = refreshVersion,
+                inputRows = rowSet,
+                validRows = validRows,
+                result = valid.toList()
+            )
             if (staleIds.isNotEmpty()) {
                 staleIds.chunked(MEDIA_STORE_BATCH_SIZE).forEach { batch ->
                     repo.clearSourceUris(batch)

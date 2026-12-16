@@ -99,7 +99,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -173,9 +172,17 @@ fun HomeScreen(
         if (!showOriginalCleanupPrompt) {
             onDispose { }
         } else {
+            var hasPaused = false
             val observer = LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_RESUME) {
-                    vm.refreshIngestedOriginals()
+                when (event) {
+                    Lifecycle.Event.ON_PAUSE -> hasPaused = true
+                    Lifecycle.Event.ON_RESUME -> {
+                        if (hasPaused) {
+                            hasPaused = false
+                            vm.refreshIngestedOriginals()
+                        }
+                    }
+                    else -> Unit
                 }
             }
             lifecycleOwner.lifecycle.addObserver(observer)
@@ -738,6 +745,23 @@ fun HomeScreen(
             }
 
 
+            val listState = rememberLazyListState()
+            val currentFilter = remember(category, subcategory, appFilter, query) {
+                listOf(category, subcategory, appFilter, query)
+            }
+            var lastFilter by rememberSaveable(
+                stateSaver = androidx.compose.runtime.saveable.listSaver<List<String>, String>(
+                    save = { it },
+                    restore = { it }
+                )
+            ) { mutableStateOf(currentFilter) }
+            LaunchedEffect(currentFilter) {
+                if (currentFilter != lastFilter) {
+                    lastFilter = currentFilter
+                    listState.scrollToItem(0)
+                }
+            }
+
             if (isLoading && items.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                     CircularWavyProgressIndicator()
@@ -792,25 +816,6 @@ fun HomeScreen(
                     }
                 }
             } else {
-                val listState = rememberLazyListState()
-                var visibleCount by remember { mutableStateOf(10) }
-                val visibleItems = remember(items, visibleCount) { items.take(visibleCount) }
-                LaunchedEffect(category, subcategory, appFilter, query) {
-                    visibleCount = 10
-                    listState.scrollToItem(0)
-                }
-                LaunchedEffect(listState, items.size) {
-                    snapshotFlow {
-                        val layoutInfo = listState.layoutInfo
-                        val lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-                        lastVisibleIndex to layoutInfo.totalItemsCount
-                    }.collect { (lastVisibleIndex, totalCount) ->
-                        val nearEnd = totalCount > 0 && lastVisibleIndex >= totalCount - 3
-                        if (nearEnd && visibleCount < items.size) {
-                            visibleCount = (visibleCount + 10).coerceAtMost(items.size)
-                        }
-                    }
-                }
                 LazyColumn(
                     state = listState,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -825,7 +830,7 @@ fun HomeScreen(
                             )
                         }
                     }
-                    items(visibleItems, key = { it.id }, contentType = { "memory" }) { item ->
+                    items(items, key = { it.id }, contentType = { "memory" }) { item ->
                         MemoryCard(
                             item,
                             modifier = Modifier.animateItem(placementSpec = null),

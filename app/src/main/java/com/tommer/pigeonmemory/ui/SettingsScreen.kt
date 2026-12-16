@@ -237,13 +237,21 @@ fun SettingsScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     var usageAccess by remember { mutableStateOf(ForegroundAppResolver.hasUsageAccess(context)) }
     DisposableEffect(lifecycleOwner) {
+        var hasPaused = false
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                usageAccess = ForegroundAppResolver.hasUsageAccess(context)
-                photoGranted = hasPhotoPermission(context)
-                partialPhotoGranted = hasPartialPhotoPermission(context)
-                notifGranted = isNotificationPermissionGranted(context)
-                vm.refreshIngestedOriginals()
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> hasPaused = true
+                Lifecycle.Event.ON_RESUME -> {
+                    usageAccess = ForegroundAppResolver.hasUsageAccess(context)
+                    photoGranted = hasPhotoPermission(context)
+                    partialPhotoGranted = hasPartialPhotoPermission(context)
+                    notifGranted = isNotificationPermissionGranted(context)
+                    if (hasPaused) {
+                        hasPaused = false
+                        vm.refreshIngestedOriginals()
+                    }
+                }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)

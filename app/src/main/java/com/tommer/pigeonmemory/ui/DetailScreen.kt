@@ -2,6 +2,7 @@
 
 package com.tommer.pigeonmemory.ui
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -1108,6 +1109,8 @@ private fun shareItem(scope: CoroutineScope, context: Context, item: MemoryItem)
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = if (file.extension.equals("png", ignoreCase = true)) "image/png" else "image/jpeg"
                 putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_TITLE, item.title)
+                clipData = ClipData.newUri(context.contentResolver, item.title, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             safeStartActivity(context, Intent.createChooser(intent, "分享截圖"))
