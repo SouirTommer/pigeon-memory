@@ -18,7 +18,7 @@ object AnalysisLog {
     private const val KEEP_LINES = 500
     private const val DEFAULT_READ_LINES = 200
 
-    private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.US)
+    private val timeFormat = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US)
     private val lock = Any()
 
     fun logFile(context: Context): File = File(File(context.filesDir, "logs"), "analysis.log")

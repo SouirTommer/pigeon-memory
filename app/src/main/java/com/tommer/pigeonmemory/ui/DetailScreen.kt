@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
@@ -116,6 +117,7 @@ import coil.memory.MemoryCache
 import coil.request.ImageRequest
 import coil.size.Dimension
 import coil.size.Precision
+import coil.size.Size
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.util.buildCalendarInsertIntent
 import com.tommer.pigeonmemory.util.buildMapsIntent
@@ -182,13 +184,26 @@ fun DetailScreen(
     val screenWidthPx = remember(configuration.screenWidthDp, density) {
         with(density) { configuration.screenWidthDp.dp.roundToPx() }.coerceAtLeast(1)
     }
-    val shotImageRequest = remember(context, shot, screenWidthPx) {
+    val previewCacheKey = remember(shot, screenWidthPx) {
+        shot?.let { MemoryCache.Key("detail:$it:$screenWidthPx") }
+    }
+    val shotImageRequest = remember(context, shot, screenWidthPx, previewCacheKey) {
         shot?.let { path ->
             ImageRequest.Builder(context)
                 .data(File(path))
                 .size(Dimension.Pixels(screenWidthPx), Dimension.Undefined)
                 .precision(Precision.INEXACT)
+                .memoryCacheKey(previewCacheKey)
                 .placeholderMemoryCacheKey(MemoryCache.Key("thumb:$path"))
+                .build()
+        }
+    }
+    val fullShotImageRequest = remember(context, shot, previewCacheKey) {
+        shot?.let { path ->
+            ImageRequest.Builder(context)
+                .data(File(path))
+                .size(Size.ORIGINAL)
+                .placeholderMemoryCacheKey(previewCacheKey)
                 .build()
         }
     }
@@ -871,9 +886,29 @@ fun DetailScreen(
                                 }
                             }
                         }
+                        .pointerInput(Unit) {
+                            detectTapGestures(
+                                onTap = {
+                                    if (scale <= 1f) {
+                                        showFullImage = false
+                                    }
+                                },
+                                onDoubleTap = {
+                                    if (scale > 1f) {
+                                        scale = 1f
+                                        offsetX = 0f
+                                        offsetY = 0f
+                                    } else {
+                                        scale = 2.5f
+                                        offsetX = 0f
+                                        offsetY = 0f
+                                    }
+                                }
+                            )
+                        }
                 ) {
                     AsyncImage(
-                        model = shotImageRequest,
+                        model = fullShotImageRequest,
                         contentDescription = "截圖大圖",
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
@@ -884,7 +919,6 @@ fun DetailScreen(
                                 translationX = offsetX
                                 translationY = offsetY
                             }
-                            .clickable { showFullImage = false }
                     )
                     IconButton(
                         onClick = { showFullImage = false },

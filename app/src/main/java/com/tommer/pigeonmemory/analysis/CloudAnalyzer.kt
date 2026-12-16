@@ -115,9 +115,16 @@ object CloudAnalyzer {
                 "HTTP $responseCode，用時 ${System.currentTimeMillis() - startedAt} ms"
             )
 
-            if (responseCode == HttpURLConnection.HTTP_BAD_REQUEST && includeResponseFormat) {
-                AnalysisLog.log(context, TAG, "回應長度：${responseBody.length}")
-                AnalysisLog.log(context, TAG, "HTTP 400，改為不附 response_format 重試一次")
+            if (responseCode == HttpURLConnection.HTTP_BAD_REQUEST &&
+                includeResponseFormat &&
+                shouldRetryWithoutResponseFormat(responseBody)
+            ) {
+                val errorDetail = extractErrorDetail(responseBody, apiKey)
+                val detailSuffix = if (errorDetail.isNotEmpty()) "：$errorDetail" else ""
+                AnalysisLog.log(
+                    context, TAG,
+                    "HTTP 400$detailSuffix，改為不附 response_format 重試一次"
+                )
                 val retryStartedAt = System.currentTimeMillis()
                 val retryBody = buildRequestBody(
                     messages = messages,
@@ -141,8 +148,9 @@ object CloudAnalyzer {
             }
 
             if (responseCode != HttpURLConnection.HTTP_OK) {
-                AnalysisLog.log(context, TAG, "回應長度：${responseBody.length}")
-                AnalysisLog.log(context, TAG, "雲端分析失敗：HTTP $responseCode")
+                val errorDetail = extractErrorDetail(responseBody, apiKey)
+                val detailSuffix = if (errorDetail.isNotEmpty()) "：$errorDetail" else ""
+                AnalysisLog.log(context, TAG, "雲端分析失敗：HTTP $responseCode$detailSuffix")
                 return@withContext null
             }
 
@@ -252,6 +260,30 @@ object CloudAnalyzer {
 
     private fun maskKey(text: String, key: String): String =
         if (key.isNotEmpty()) text.replace(key, "[已隱藏]") else text
+
+    private fun extractErrorDetail(responseBody: String, apiKey: String): String {
+        val extracted = try {
+            val errorObj = JSONObject(responseBody).optJSONObject("error")
+            if (errorObj != null && !errorObj.isNull("message")) {
+                errorObj.optString("message").trim().takeIf { it.isNotEmpty() }
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
+        return if (extracted != null) {
+            maskKey(extracted, apiKey)
+        } else {
+            maskKey(responseBody, apiKey).take(200).trim()
+        }
+    }
+
+    private fun shouldRetryWithoutResponseFormat(responseBody: String): Boolean =
+        responseBody.isBlank() ||
+            responseBody.contains("response_format", ignoreCase = true) ||
+            responseBody.contains("json_object", ignoreCase = true) ||
+            responseBody.contains("unsupported", ignoreCase = true)
 
     private fun buildRequestBody(
         messages: JSONArray,

@@ -81,13 +81,30 @@ class QuickCaptureService : Service() {
             captureJob = scope.launch {
                 try {
                     delay(delayMs.toLong())
+                    val captureTimestamp = System.currentTimeMillis()
                     val screenshot = captureOneFrame(projection)
+                    val resolvedPackage = ForegroundAppResolver.foregroundPackageAt(
+                        applicationContext,
+                        captureTimestamp
+                    )
+                    val sourceLabel = if (resolvedPackage.isNotBlank()) {
+                        try {
+                            val pm = applicationContext.packageManager
+                            pm.getApplicationLabel(pm.getApplicationInfo(resolvedPackage, 0))
+                                .toString()
+                                .ifBlank { resolvedPackage }
+                        } catch (_: Exception) {
+                            resolvedPackage
+                        }
+                    } else {
+                        "快速擷取"
+                    }
                     val app = applicationContext as PigeonApp
                     val itemId = try {
                         app.repository.insert(
                             MemoryItem(
-                                sourcePackage = "",
-                                sourceLabel = "快速擷取",
+                                sourcePackage = resolvedPackage,
+                                sourceLabel = sourceLabel,
                                 screenshotPath = screenshot.absolutePath,
                                 rawText = "",
                                 title = "待分析",

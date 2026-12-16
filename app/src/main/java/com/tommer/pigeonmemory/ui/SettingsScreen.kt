@@ -17,6 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
@@ -950,8 +951,14 @@ private fun AnalysisLogDialog(onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var logText by remember { mutableStateOf("載入中…") }
     var reloadKey by remember { mutableStateOf(0) }
+    val scrollState = rememberScrollState()
     LaunchedEffect(reloadKey) {
         logText = withContext(Dispatchers.IO) { AnalysisLog.read(context) }
+    }
+    LaunchedEffect(logText, scrollState.maxValue) {
+        if (scrollState.maxValue != Int.MAX_VALUE) {
+            scrollState.scrollTo(scrollState.maxValue)
+        }
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -959,7 +966,7 @@ private fun AnalysisLogDialog(onDismiss: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "時間格式為本機時間（時:分:秒），最新一行在最下方。",
+                    "時間格式為本機時間（月-日 時:分:秒），最新一行在最下方。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -968,16 +975,22 @@ private fun AnalysisLogDialog(onDismiss: () -> Unit) {
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        logText.ifBlank { "暫無分析日誌。" },
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(320.dp)
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(scrollState)
                             .padding(12.dp)
-                    )
+                    ) {
+                        SelectionContainer {
+                            Text(
+                                logText.ifBlank { "暫無分析日誌。" },
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
                 }
             }
         },
