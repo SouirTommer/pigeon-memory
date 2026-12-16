@@ -1160,6 +1160,8 @@ private fun ActiveFilterChip(
     )
 }
 
+private const val MAX_DELETE_REQUEST_URIS = 200
+
 @Composable
 internal fun rememberOriginalsCleanupLauncher(
     vm: MemoryViewModel
@@ -1181,12 +1183,13 @@ internal fun rememberOriginalsCleanupLauncher(
     }
     return { originals ->
         if (originals.isNotEmpty()) {
-            val uris = originals.map { it.uri }.distinct()
-            val ids = originals.map { it.id }.toLongArray()
+            val batchUris = originals.map { it.uri }.distinct().take(MAX_DELETE_REQUEST_URIS)
+            val batchUriSet = batchUris.toHashSet()
+            val batchIds = originals.filter { it.uri in batchUriSet }.map { it.id }.toLongArray()
             try {
-                val pendingIntent = MediaStore.createDeleteRequest(context.contentResolver, uris)
-                pendingIds = ids
-                pendingCount = uris.size
+                val pendingIntent = MediaStore.createDeleteRequest(context.contentResolver, batchUris)
+                pendingIds = batchIds
+                pendingCount = batchUris.size
                 deleteLauncher.launch(
                     IntentSenderRequest.Builder(pendingIntent.intentSender).build()
                 )

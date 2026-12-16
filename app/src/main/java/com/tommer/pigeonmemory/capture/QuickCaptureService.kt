@@ -18,7 +18,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.os.SystemClock
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import com.tommer.pigeonmemory.PigeonApp
@@ -30,12 +29,16 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeout
 import java.io.File
 
 class QuickCaptureService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var captureJob: Job? = null
     private var mediaProjection: MediaProjection? = null
     private var projectionCallback: MediaProjection.Callback? = null
@@ -77,7 +80,7 @@ class QuickCaptureService : Service() {
                 }
             }
             projectionCallback = callback
-            projection.registerCallback(callback, Handler(Looper.getMainLooper()))
+            projection.registerCallback(callback, mainHandler)
 
             val delayMs = Prefs(this).captureDelayMs
             captureJob = scope.launch {
@@ -218,16 +221,43 @@ class QuickCaptureService : Service() {
         }
     }
 
-    private suspend fun acquireLatestImage(reader: ImageReader): Image {
-        val deadline = SystemClock.elapsedRealtime() + 5_000L
-        while (true) {
-            val image = reader.acquireLatestImage()
-            if (image != null) return image
-            if (SystemClock.elapsedRealtime() >= deadline) {
-                throw IllegalStateException("等待螢幕畫面逾時")
+    private suspend fun acquireLatestImage(reader: ImageReader): Image = try {
+        withTimeout(5_000L) {
+            suspendCancellableCoroutine { cont ->
+                val lock = Any()
+                var finished = false
+
+                fun tryAcquireAndResume() {
+                    val image = synchronized(lock) {
+                        if (finished || !cont.isActive) return
+                        val acquired = try {
+                            reader.acquireLatestImage()
+                        } catch (_: IllegalStateException) {
+                            null
+                        } ?: return
+                        finished = true
+                        runCatching { reader.setOnImageAvailableListener(null, null) }
+                        acquired
+                    }
+                    cont.resume(image) { _, value, _ ->
+                        runCatching { value.close() }
+                    }
+                }
+
+                cont.invokeOnCancellation {
+                    synchronized(lock) {
+                        finished = true
+                        runCatching { reader.setOnImageAvailableListener(null, null) }
+                    }
+                }
+
+                reader.setOnImageAvailableListener({ tryAcquireAndResume() }, mainHandler)
+                // 註冊後立即檢查一次，避免影格已先到達而錯過回呼
+                tryAcquireAndResume()
             }
-            delay(50)
         }
+    } catch (e: TimeoutCancellationException) {
+        throw IllegalStateException("等待螢幕畫面逾時", e)
     }
 
     private fun imageToBitmap(image: Image): Bitmap {

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.IBinder
 import android.util.Log
+import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
 import com.tommer.pigeonmemory.util.AnalysisLog
@@ -182,15 +183,41 @@ class AnalysisService : Service() {
         }
     }
 
-    override fun onDestroy() {
+    private fun cancelAndClearQueue() {
         val remaining = synchronized(queue) {
             val items = queue.toList()
             queue.clear()
+            draining = false
             items.forEach { activeIds.remove(it.itemId) }
             items
         }
         remaining.forEach { CaptureCoordinator.markAnalysisFinished(it.itemId) }
         scope.cancel()
+    }
+
+    @RequiresApi(35)
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        val activeItemId = currentItemId
+        AnalysisLog.log(
+            this,
+            TAG,
+            if (activeItemId > 0L) {
+                "前景服務執行逾時（類型：$fgsType），暫停目前分析 #$activeItemId 並停止服務，待下次啟動時自動恢復"
+            } else {
+                "前景服務執行逾時（類型：$fgsType），停止服務並釋放資源"
+            }
+        )
+        cancelAndClearQueue()
+        try {
+            MediaPipeAnalyzer.unloadEngine()
+        } catch (t: Throwable) {
+            Log.w(TAG, "unloadEngine failed", t)
+        }
+        stopSelf(startId)
+    }
+
+    override fun onDestroy() {
+        cancelAndClearQueue()
         super.onDestroy()
     }
 
