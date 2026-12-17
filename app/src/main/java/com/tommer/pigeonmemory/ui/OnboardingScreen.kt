@@ -179,7 +179,15 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                         requestLabel = "允許通知",
                         granted = notifGranted,
                         requested = notifRequested,
-                        onRequest = { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                        onRequest = {
+                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                                isPermissionGranted(context, Manifest.permission.POST_NOTIFICATIONS)
+                            ) {
+                                openAppSettings(context)
+                            } else {
+                                notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        },
                         onOpenSettings = { openAppSettings(context) }
                     )
                     STEP_USAGE -> SystemSettingsStep(

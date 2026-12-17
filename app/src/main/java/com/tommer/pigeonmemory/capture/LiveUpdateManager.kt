@@ -48,8 +48,10 @@ object LiveUpdateManager {
     private const val SEGMENT_COLOR = 0xFF3F7CAC.toInt()
 
     private val createdChannels = ConcurrentHashMap.newKeySet<String>()
+    private val ownerLock = Any()
 
     @Volatile private var analysisNotificationItemId: Long? = null
+    @Volatile private var activeAnalysisStage: Pair<Long, Pair<String, String>>? = null
     @Volatile private var pendingNotificationItemId: Long? = null
     @Volatile private var doneNotificationItemId: Long? = null
 
@@ -139,11 +141,13 @@ object LiveUpdateManager {
                 Log.w("LiveUpdate", "Pending thumbnail decode failed", e)
             }
         }
-        pendingNotificationItemId = itemId
         try {
             val notification = builder.build()
             logPromotable(context, "pending", notification)
-            nm.notify(NOTIF_ID_PENDING, notification)
+            synchronized(ownerLock) {
+                nm.notify(NOTIF_ID_PENDING, notification)
+                pendingNotificationItemId = itemId
+            }
         } catch (e: Exception) {
             logNotificationFailure(context, "顯示待分析通知", e)
         }
@@ -193,20 +197,15 @@ object LiveUpdateManager {
             notifId = NOTIF_ID_DONE, promotedOnly = true)
         // 只收起屬於本次完成項目的分析中通知；若待分析提示也屬於同一項目則一併收起，不影響其他項目。
         val nm = context.getSystemService(NotificationManager::class.java)
-        val analysisOwner = analysisNotificationItemId
-        if (analysisOwner == null || analysisOwner == itemId) {
-            nm?.cancel(NOTIF_ID)
-            analysisNotificationItemId = null
-        }
-        if (pendingNotificationItemId == itemId) {
-            nm?.cancel(NOTIF_ID_PENDING)
-            pendingNotificationItemId = null
+        synchronized(ownerLock) {
+            clearAnalysisForItemLocked(nm, itemId)
+            clearPendingForItemLocked(nm, itemId)
         }
     }
 
     /**
      * 擷取到取餐碼／取件碼：常駐 promoted ongoing Live Update，膠囊直接顯示號碼。
-     * 僅有一個「已取餐」按鈕；點按通知可開啟該記憶詳情且不收起通知，按「已取餐」或滑除通知即可收起。
+     * 僅有一個「已完成」按鈕；點按通知可開啟該記憶詳情且不收起通知，按「已完成」或滑除通知即可收起。
      * 回傳 true 表示已實際發出取餐／取件碼通知；回傳 false 表示未發出（例如設定關閉或通知失敗）。
      */
     fun showPickupCode(
@@ -247,8 +246,8 @@ object LiveUpdateManager {
             .setSmallIcon(R.drawable.ic_notification_dove)
             .setContentTitle("$kindLabel $code")
             .setContentText(
-                if (sourceLabel.isNotBlank()) "$sourceLabel · 按「已取餐」收起"
-                else "按「已取餐」收起"
+                if (sourceLabel.isNotBlank()) "$sourceLabel · 按「已完成」收起"
+                else "按「已完成」收起"
             )
             .setContentIntent(openPi)
             .setDeleteIntent(dismissPi)
@@ -258,7 +257,7 @@ object LiveUpdateManager {
             .addAction(
                 Notification.Action.Builder(
                     null as android.graphics.drawable.Icon?,
-                    "已取餐", donePi
+                    "已完成", donePi
                 ).build()
             )
         applyPromotedOnly(builder, code)
@@ -273,19 +272,14 @@ object LiveUpdateManager {
             return false
         }
         // 只收起屬於本次完成項目的分析中通知；若待分析提示也屬於同一項目則一併收起，不影響其他項目。
-        val analysisOwner = analysisNotificationItemId
-        if (analysisOwner == null || analysisOwner == itemId) {
-            nm.cancel(NOTIF_ID)
-            analysisNotificationItemId = null
-        }
-        if (pendingNotificationItemId == itemId) {
-            nm.cancel(NOTIF_ID_PENDING)
-            pendingNotificationItemId = null
+        synchronized(ownerLock) {
+            clearAnalysisForItemLocked(nm, itemId)
+            clearPendingForItemLocked(nm, itemId)
         }
         return true
     }
 
-    /** 收起取餐碼常駐通知，本身唔刪資料（刪記錄、撳「已取餐」之後、或者劃走通知只收起時都會行）。 */
+    /** 收起取餐碼常駐通知，本身唔刪資料（刪記錄、撳「已完成」之後、或者劃走通知只收起時都會行）。 */
     fun dismissPickupCode(context: Context) {
         currentPickupItemId = null
         Prefs(context).pickupNotificationItemId = -1L
@@ -308,9 +302,28 @@ object LiveUpdateManager {
 
     /** 清除與指定項目相符的 id 3000 擁有者記錄（供前景服務移除通知後同步狀態）。 */
     fun clearAnalysisNotificationOwner(itemId: Long) {
-        val owner = analysisNotificationItemId
-        if (owner == null || owner == itemId) {
+        synchronized(ownerLock) {
+            val owner = analysisNotificationItemId
+            if (owner == null || owner == itemId) {
+                analysisNotificationItemId = null
+                activeAnalysisStage = null
+            }
+        }
+    }
+
+    private fun clearAnalysisForItemLocked(nm: NotificationManager?, itemId: Long) {
+        val analysisOwner = analysisNotificationItemId
+        if (analysisOwner == null || analysisOwner == itemId) {
+            nm?.cancel(NOTIF_ID)
             analysisNotificationItemId = null
+            activeAnalysisStage = null
+        }
+    }
+
+    private fun clearPendingForItemLocked(nm: NotificationManager?, itemId: Long) {
+        if (pendingNotificationItemId == itemId) {
+            nm?.cancel(NOTIF_ID_PENDING)
+            pendingNotificationItemId = null
         }
     }
 
@@ -327,13 +340,32 @@ object LiveUpdateManager {
         )
 
     /** 前景服務用：建立「AI 分析中」通知供 startForeground 使用（固定 id 3000）。 */
-    fun buildAnalyzingNotification(context: Context, itemId: Long): Notification =
-        buildForegroundProgressNotification(
+    fun buildAnalyzingNotification(context: Context, itemId: Long): Notification {
+        val (title, shortText) = if (itemId > 0L) {
+            val nm = context.getSystemService(NotificationManager::class.java)
+            synchronized(ownerLock) {
+                val currentOwner = analysisNotificationItemId
+                val stage = activeAnalysisStage
+                analysisNotificationItemId = itemId
+                clearPendingForItemLocked(nm, itemId)
+                if (currentOwner == itemId && stage != null && stage.first == itemId) {
+                    stage.second
+                } else {
+                    val defaultStage = "AI 分析中" to "分析中"
+                    activeAnalysisStage = itemId to defaultStage
+                    defaultStage
+                }
+            }
+        } else {
+            "AI 分析中" to "分析中"
+        }
+        return buildForegroundProgressNotification(
             context = context,
             itemId = itemId,
-            title = "AI 分析中",
-            shortText = "分析中"
+            title = title,
+            shortText = shortText
         )
+    }
 
     private fun buildForegroundProgressNotification(
         context: Context,
@@ -341,13 +373,6 @@ object LiveUpdateManager {
         title: String,
         shortText: String
     ): Notification {
-        if (itemId > 0L) {
-            analysisNotificationItemId = itemId
-            if (pendingNotificationItemId == itemId) {
-                context.getSystemService(NotificationManager::class.java)?.cancel(NOTIF_ID_PENDING)
-                pendingNotificationItemId = null
-            }
-        }
         context.getSystemService(NotificationManager::class.java)?.let { nm ->
             ensureChannel(nm, PENDING_CHANNEL_ID, "待分析提示", NotificationManager.IMPORTANCE_HIGH)
         }
@@ -370,48 +395,46 @@ object LiveUpdateManager {
 
     /** 收起屬於此項目（或未記錄擁有者）的分析進度通知（3000），不影響已完成或待分析通知。 */
     fun dismissAnalyzing(context: Context, itemId: Long) {
-        val owner = analysisNotificationItemId
-        if (owner == null || owner == itemId) {
-            context.getSystemService(NotificationManager::class.java)?.cancel(NOTIF_ID)
-            analysisNotificationItemId = null
+        val nm = context.getSystemService(NotificationManager::class.java)
+        synchronized(ownerLock) {
+            clearAnalysisForItemLocked(nm, itemId)
         }
     }
 
     /** 只收起屬於此項目（或未記錄擁有者）的分析／完成通知；待分析提示僅在確屬同一項目時才收起。 */
     fun finish(context: Context, itemId: Long) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        val analysisOwner = analysisNotificationItemId
-        if (analysisOwner == null || analysisOwner == itemId) {
-            nm.cancel(NOTIF_ID)
-            analysisNotificationItemId = null
-        }
-        val doneOwner = doneNotificationItemId
-        if (doneOwner == null || doneOwner == itemId) {
-            nm.cancel(NOTIF_ID_DONE)
-            doneNotificationItemId = null
-        }
-        if (pendingNotificationItemId == itemId) {
-            nm.cancel(NOTIF_ID_PENDING)
-            pendingNotificationItemId = null
+        synchronized(ownerLock) {
+            clearAnalysisForItemLocked(nm, itemId)
+            val doneOwner = doneNotificationItemId
+            if (doneOwner == null || doneOwner == itemId) {
+                nm.cancel(NOTIF_ID_DONE)
+                doneNotificationItemId = null
+            }
+            clearPendingForItemLocked(nm, itemId)
         }
     }
 
     /** 收起「待分析」提示通知（3002）：只影響屬於指定項目的待分析通知，不影響分析進度與完成通知。 */
     fun dismissPending(context: Context, itemId: Long? = null) {
-        val owner = pendingNotificationItemId
-        if (itemId != null && owner != null && owner != itemId) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        nm.cancel(NOTIF_ID_PENDING)
-        pendingNotificationItemId = null
+        synchronized(ownerLock) {
+            val owner = pendingNotificationItemId
+            if (itemId != null && owner != null && owner != itemId) return
+            nm.cancel(NOTIF_ID_PENDING)
+            pendingNotificationItemId = null
+        }
     }
 
     /** 收起「已存入」通知（3001）。 */
     fun dismissDone(context: Context, itemId: Long? = null) {
-        val owner = doneNotificationItemId
-        if (itemId != null && owner != null && owner != itemId) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        nm.cancel(NOTIF_ID_DONE)
-        doneNotificationItemId = null
+        synchronized(ownerLock) {
+            val owner = doneNotificationItemId
+            if (itemId != null && owner != null && owner != itemId) return
+            nm.cancel(NOTIF_ID_DONE)
+            doneNotificationItemId = null
+        }
     }
 
     private fun post(
@@ -471,16 +494,6 @@ object LiveUpdateManager {
         }
         if (promotedOnly) applyPromotedOnly(builder, shortText)
         else applyLiveUpdateStyle(builder, progress, shortText, indeterminate = indeterminate)
-        when (notifId) {
-            NOTIF_ID -> {
-                analysisNotificationItemId = itemId
-                if (pendingNotificationItemId == itemId) {
-                    nm.cancel(NOTIF_ID_PENDING)
-                    pendingNotificationItemId = null
-                }
-            }
-            NOTIF_ID_DONE -> doneNotificationItemId = itemId
-        }
         try {
             val notification = builder.build()
             val label = when (notifId) {
@@ -489,7 +502,17 @@ object LiveUpdateManager {
                 else -> "notif_$notifId"
             }
             logPromotable(context, label, notification)
-            nm.notify(notifId, notification)
+            synchronized(ownerLock) {
+                nm.notify(notifId, notification)
+                when (notifId) {
+                    NOTIF_ID -> {
+                        analysisNotificationItemId = itemId
+                        activeAnalysisStage = itemId to (title to shortText)
+                        clearPendingForItemLocked(nm, itemId)
+                    }
+                    NOTIF_ID_DONE -> doneNotificationItemId = itemId
+                }
+            }
         } catch (e: Exception) {
             logNotificationFailure(context, "顯示通知 $notifId", e)
         }

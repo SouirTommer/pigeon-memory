@@ -206,9 +206,9 @@ fun SettingsScreen(
 
     val notifLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { granted ->
+    ) { _ ->
         notifRequested = true
-        notifGranted = granted || isNotificationPermissionGranted(context)
+        notifGranted = isNotificationPermissionGranted(context)
         if (!notifGranted && !notifHadRationale && activity != null &&
             !ActivityCompat.shouldShowRequestPermissionRationale(
                 activity, Manifest.permission.POST_NOTIFICATIONS
@@ -761,8 +761,8 @@ fun SettingsScreen(
                         }
                     )
                     SettingsSwitchRow(
-                        title = "已取餐後自動刪除",
-                        supporting = "點按「已取餐」後自動刪除該則記憶",
+                        title = "完成後自動刪除",
+                        supporting = "點按「已完成」後自動刪除該則記憶",
                         checked = autoDeleteOnPickup,
                         enabled = pickupNotification,
                         onCheckedChange = { v ->
@@ -895,9 +895,11 @@ fun SettingsScreen(
                         supporting = if (notifGranted) "已授權" else "未授權（監聽服務所需）",
                         onClick = {
                             val perm = Manifest.permission.POST_NOTIFICATIONS
-                            val showRationale = activity != null &&
+                            val needsRuntimeRequest = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                !isPermissionGranted(context, perm)
+                            val showRationale = needsRuntimeRequest && activity != null &&
                                 ActivityCompat.shouldShowRequestPermissionRationale(activity, perm)
-                            if (notifGranted || (notifRequested && !showRationale)) {
+                            if (notifGranted || !needsRuntimeRequest || (notifRequested && !showRationale)) {
                                 openAppSettings(context)
                             } else {
                                 notifHadRationale = showRationale
@@ -910,11 +912,17 @@ fun SettingsScreen(
                         title = "將電池設為不受限制",
                         supporting = if (batteryUnrestricted) "已不受限制" else "尚未設定（避免監聽服務被系統終止）",
                         onClick = {
-                            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                                data = Uri.parse("package:${context.packageName}")
-                            }
-                            if (!safeStartActivity(context, intent)) {
-                                openAppSettings(context)
+                            val unrestricted = isIgnoringBatteryOptimizations(context)
+                            batteryUnrestricted = unrestricted
+                            if (unrestricted) {
+                                Toast.makeText(context, "已設定為不受限制", Toast.LENGTH_SHORT).show()
+                            } else {
+                                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                    data = Uri.parse("package:${context.packageName}")
+                                }
+                                if (!safeStartActivity(context, intent)) {
+                                    openAppSettings(context)
+                                }
                             }
                         }
                     )

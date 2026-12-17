@@ -46,21 +46,33 @@ class AnalysisService : Service() {
         val notify = intent?.getBooleanExtra(EXTRA_NOTIFY, true) ?: true
         val allowDone = intent?.getBooleanExtra(EXTRA_ALLOW_DONE, false) ?: false
         val hadPendingStart = if (itemId > 0L) consumePendingStart(itemId) else false
-        synchronized(queue) { latestStartId = startId }
+        val activeItemId = synchronized(queue) {
+            latestStartId = startId
+            when {
+                currentItemId > 0L -> currentItemId
+                draining -> queue.firstOrNull()?.itemId ?: -1L
+                else -> -1L
+            }
+        }
 
-        // 一定要立刻 startForeground：系統 5 秒內看不到前景通知就會終止服務
+        // 一定要立刻 startForeground：系統 5 秒內看不到前景通知就會終止服務。
+        // 若已有項目正在執行或排在佇列首位，前景通知與擁有者維持該項目，不被新排入項目覆蓋。
+        val foregroundItemId = if (activeItemId > 0L) activeItemId else itemId
         try {
-            val foregroundItemId = if (itemId > 0L) itemId else currentItemId
             startForeground(
                 LiveUpdateManager.ANALYZING_NOTIFICATION_ID,
                 LiveUpdateManager.buildAnalyzingNotification(this, foregroundItemId)
             )
         } catch (t: Throwable) {
             Log.e(TAG, "startForeground failed", t)
+            if (activeItemId <= 0L && itemId > 0L) {
+                LiveUpdateManager.clearAnalysisNotificationOwner(itemId)
+            }
             if (hadPendingStart) {
                 CaptureCoordinator.markAnalysisFinished(itemId)
             }
-            stopSelf()
+            val idle = synchronized(queue) { !draining && queue.isEmpty() }
+            if (idle) stopSelf()
             return START_NOT_STICKY
         }
 
@@ -69,6 +81,10 @@ class AnalysisService : Service() {
             val idle = synchronized(queue) { !draining && queue.isEmpty() }
             if (idle) finishUp(startId, -1L)
             return START_NOT_STICKY
+        }
+
+        if (itemId != foregroundItemId) {
+            LiveUpdateManager.dismissPending(this, itemId)
         }
 
         var deduplicated = false
@@ -122,6 +138,16 @@ class AnalysisService : Service() {
                     } ?: break
                     val (next, notify, allowDone) = task
                     lastItemId = next
+                    if (LiveUpdateManager.currentAnalysisItemId() != next) {
+                        try {
+                            startForeground(
+                                LiveUpdateManager.ANALYZING_NOTIFICATION_ID,
+                                LiveUpdateManager.buildAnalyzingNotification(this@AnalysisService, next)
+                            )
+                        } catch (t: Throwable) {
+                            Log.w(TAG, "startForeground($next) failed", t)
+                        }
+                    }
                     try {
                         CaptureCoordinator.analyzePending(
                             this@AnalysisService,
@@ -135,6 +161,7 @@ class AnalysisService : Service() {
                     } catch (t: Throwable) {
                         Log.w(TAG, "analyzePending($next) failed", t)
                     } finally {
+                        LiveUpdateManager.clearAnalysisNotificationOwner(next)
                         synchronized(queue) {
                             currentItemId = -1L
                             activeIds.remove(next)

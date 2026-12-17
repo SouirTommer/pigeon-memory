@@ -1,6 +1,7 @@
 package com.tommer.pigeonmemory.ui
 
 import android.Manifest
+import android.app.NotificationManager
 import android.app.StatusBarManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
@@ -141,9 +142,13 @@ internal fun hasPartialPhotoPermission(context: Context): Boolean =
         !hasPhotoPermission(context) &&
         isPermissionGranted(context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
 
-internal fun isNotificationPermissionGranted(context: Context): Boolean =
-    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+internal fun isNotificationPermissionGranted(context: Context): Boolean {
+    val runtimeGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
         isPermissionGranted(context, Manifest.permission.POST_NOTIFICATIONS)
+    val notificationsEnabled = context.getSystemService(NotificationManager::class.java)
+        ?.areNotificationsEnabled() == true
+    return runtimeGranted && notificationsEnabled
+}
 
 internal fun isIgnoringBatteryOptimizations(context: Context): Boolean =
     context.getSystemService(PowerManager::class.java)

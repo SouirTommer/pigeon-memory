@@ -311,6 +311,15 @@ fun HomeScreen(
                     val ids = selectedIds.toList()
                     vm.deleteAll(ids)
                     exitSelection()
+                    if (ids.isNotEmpty()) {
+                        scope.launch {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            snackbarHostState.showSnackbar(
+                                message = "已刪除 ${ids.size} 項",
+                                duration = SnackbarDuration.Short
+                            )
+                        }
+                    }
                 }) { Text("刪除") }
             },
             dismissButton = {
