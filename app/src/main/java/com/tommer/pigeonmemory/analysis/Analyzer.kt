@@ -174,6 +174,12 @@ $trailingBlock
 
     private val LEADING_BULLET_REGEX = Regex("""^(?:[•·・][\s\u3000]*|[-*][\s\u3000]+)+""")
     private val FENCED_JSON_REGEX = Regex("""```json\s*([\s\S]*?)```""", RegexOption.IGNORE_CASE)
+    private val PEOPLE_ACRONYM_REGEX = Regex("""^[A-Z]{2,5}$""")
+    private val PLACE_APP_SUFFIX_REGEX = Regex("""(?i)app$""")
+    private val EVENT_DATETIME_REGEX = Regex("""\d{4}-\d{2}-\d{2} \d{2}:\d{2}""")
+    private val EVENT_DATE_REGEX = Regex("""\d{4}-\d{2}-\d{2}""")
+    private val ACTION_DATE_ONLY_REGEX = Regex("""^\d{4}[-/年]\d{1,2}[-/月]\d{1,2}日?$""")
+    private val ACTION_ISO_DATE_PREFIX_REGEX = Regex("""^\d{4}-\d{2}-\d{2}""")
 
     /** 清理 AI 回傳的 summary：有時會變成 JSON 陣列字串或帶「標籤：」前綴，統一成 • 逐行。 */
     private fun cleanSummary(obj: JSONObject): String {
@@ -288,7 +294,7 @@ $trailingBlock
                 // 後備過濾：AI 亂填嘅嘢喺度截走，寧缺勿濫
                 values = when (key) {
                     "dates" -> values.filter { v -> v.any { it.isDigit() } }
-                    "people" -> values.filterNot { v -> Regex("""^[A-Z]{2,5}$""").matches(v.trim()) }
+                    "people" -> values.filterNot { v -> PEOPLE_ACRONYM_REGEX.matches(v.trim()) }
                     "phones" -> values.filter { v -> v.count { it.isDigit() } >= 3 }
                     "codes" -> {
                         val trimmed = values.map { it.trim() }.filter { it.isNotBlank() }
@@ -304,7 +310,7 @@ $trailingBlock
                             }
                         }
                     }
-                    "places" -> values.map { it.trim() }.filter { it.isNotBlank() && !Regex("""(?i)app$""").containsMatchIn(it) }
+                    "places" -> values.map { it.trim() }.filter { it.isNotBlank() && !PLACE_APP_SUFFIX_REGEX.containsMatchIn(it) }
                     else -> values
                 }.distinct()
                 if (values.isNotEmpty()) entities[key] = values
@@ -317,13 +323,13 @@ $trailingBlock
              */
             fun eventValueMillis(value: String, dateOnlyEndOfDay: Boolean): Long? {
                 return when {
-                    Regex("""\d{4}-\d{2}-\d{2} \d{2}:\d{2}""").matches(value) -> {
+                    EVENT_DATETIME_REGEX.matches(value) -> {
                         try {
                             java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
                                 .apply { isLenient = false }.parse(value)?.time
                         } catch (e: Exception) { null }
                     }
-                    Regex("""\d{4}-\d{2}-\d{2}""").matches(value) -> {
+                    EVENT_DATE_REGEX.matches(value) -> {
                         val millis = try {
                             java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
                                 .apply { isLenient = false }.parse(value)?.time
@@ -359,8 +365,8 @@ $trailingBlock
                     val lower = v.lowercase()
                     lower.contains("follow") || lower.contains("dm") ||
                         v.contains("留言") || v.contains("關注") ||
-                        Regex("""^\d{4}[-/年]\d{1,2}[-/月]\d{1,2}日?$""").matches(v) ||
-                        Regex("""^\d{4}-\d{2}-\d{2}""").containsMatchIn(v)
+                        ACTION_DATE_ONLY_REGEX.matches(v) ||
+                        ACTION_ISO_DATE_PREFIX_REGEX.containsMatchIn(v)
                 }
                 .filter { it.isNotBlank() }
                 .distinct()

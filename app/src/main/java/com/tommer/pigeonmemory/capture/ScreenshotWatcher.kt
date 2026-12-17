@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
+import android.util.Log
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
 import kotlinx.coroutines.CancellationException
@@ -106,6 +107,7 @@ class ScreenshotWatcher(private val context: Context) {
     }
 
     companion object {
+        private const val TAG = "ScreenshotWatch"
         private const val FRESHNESS_CUTOFF_SEC = 600L
         private val checkMutex = Mutex()
         private val recheckLock = Any()
@@ -144,7 +146,7 @@ class ScreenshotWatcher(private val context: Context) {
 
     suspend fun checkLatest(): Unit = withContext(Dispatchers.IO) {
         checkMutex.withLock {
-            AnalysisLog.log(context, "ScreenshotWatch", "checkLatest 被呼叫")
+            Log.d(TAG, "checkLatest 被呼叫")
             val prefs = Prefs(context)
             try {
                 val projection = arrayOf(

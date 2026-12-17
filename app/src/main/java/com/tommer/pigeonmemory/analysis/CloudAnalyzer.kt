@@ -2,6 +2,8 @@ package com.tommer.pigeonmemory.analysis
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.ExifInterface
 import android.util.Base64
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
@@ -15,6 +17,7 @@ import kotlin.coroutines.coroutineContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
@@ -46,17 +49,23 @@ object CloudAnalyzer {
         ocrText: String,
         sourceLabel: String,
         categoryTree: String,
-        bitmap: Bitmap?
+        bitmap: Bitmap? = null,
+        imagePath: String? = null,
+        bitmapProvider: (() -> Bitmap?)? = null
     ): AnalysisResult? = withContext(Dispatchers.IO) {
         val prefs = Prefs(context)
         val provider = prefs.cloudProvider
         val apiKey = prefs.cloudKey(provider)
         val model = prefs.cloudModel(provider)
         try {
-            if (!prefs.cloudEnabled ||
-                apiKey.isBlank() ||
-                (bitmap == null && rawText.isBlank() && ocrText.isBlank())
-            ) {
+            if (!prefs.cloudEnabled || apiKey.isBlank()) {
+                return@withContext null
+            }
+
+            val imageBase64 = imagePath?.let { tryEncodePassthroughJpeg(it) }
+                ?: (bitmap ?: bitmapProvider?.invoke())?.let { encodeBitmap(it) }
+            val hasImage = imageBase64 != null
+            if (!hasImage && rawText.isBlank() && ocrText.isBlank()) {
                 return@withContext null
             }
 
@@ -65,7 +74,7 @@ object CloudAnalyzer {
                 "開始分析（${provider.displayName} / $model，rawText：${rawText.length} 字，ocrText：${ocrText.length} 字）"
             )
 
-            val prompt = if (bitmap != null) {
+            val prompt = if (hasImage) {
                 AnalysisParser.buildImagePrompt(sourceLabel, categoryTree, ocrText)
             } else {
                 val text = AnalysisParser.combineInputText(rawText, ocrText)
@@ -73,14 +82,13 @@ object CloudAnalyzer {
             }
 
             val contentParts = JSONArray()
-            if (bitmap != null) {
-                val base64 = encodeBitmap(bitmap)
+            if (imageBase64 != null) {
                 contentParts.put(
                     JSONObject()
                         .put("type", "image_url")
                         .put(
                             "image_url",
-                            JSONObject().put("url", "data:image/jpeg;base64,$base64")
+                            JSONObject().put("url", "data:image/jpeg;base64,$imageBase64")
                         )
                 )
             }
@@ -419,6 +427,47 @@ object CloudAnalyzer {
             }
             setFixedLengthStreamingMode(requestBodySize)
         }
+
+    /**
+     * 若截圖檔本身已是未超出 [MAX_IMAGE_DIM] 且無需 EXIF 方向校正的 JPEG，
+     * 直接將檔案位元組編碼為 Base64，省去解碼與重新壓縮。
+     */
+    private fun tryEncodePassthroughJpeg(path: String): String? {
+        if (path.isBlank()) return null
+        val file = File(path)
+        if (!file.isFile || file.length() <= 0L) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        if (!bounds.outMimeType.equals("image/jpeg", ignoreCase = true) ||
+            bounds.outWidth <= 0 ||
+            bounds.outHeight <= 0
+        ) {
+            return null
+        }
+        if (maxOf(bounds.outWidth, bounds.outHeight) > MAX_IMAGE_DIM) {
+            return null
+        }
+        val orientation = try {
+            ExifInterface(path).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL
+            )
+        } catch (_: Exception) {
+            return null
+        }
+        if (orientation != ExifInterface.ORIENTATION_NORMAL &&
+            orientation != ExifInterface.ORIENTATION_UNDEFINED
+        ) {
+            return null
+        }
+        return try {
+            Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
+        } catch (_: OutOfMemoryError) {
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     private fun encodeBitmap(bitmap: Bitmap): String {
         val scaled = scaleToMaxDim(bitmap, MAX_IMAGE_DIM)

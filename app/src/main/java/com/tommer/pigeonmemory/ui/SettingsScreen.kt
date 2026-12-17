@@ -99,7 +99,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -1050,8 +1049,7 @@ private fun AnalysisLogDialog(onDismiss: () -> Unit) {
         },
         confirmButton = {
             TextButton(onClick = {
-                clipboard.setText(AnnotatedString(logText))
-                Toast.makeText(context, "已複製分析日誌", Toast.LENGTH_SHORT).show()
+                copyToClipboard(context, clipboard, logText, "已複製分析日誌")
             }) { Text("複製") }
         },
         dismissButton = {

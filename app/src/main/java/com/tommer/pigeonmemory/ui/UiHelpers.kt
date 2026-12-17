@@ -13,6 +13,8 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Toast
+import androidx.compose.ui.platform.ClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.core.content.ContextCompat
 import com.tommer.pigeonmemory.R
 import com.tommer.pigeonmemory.capture.QuickCaptureTileService
@@ -83,6 +85,19 @@ internal fun displaySourceLabel(context: Context, item: MemoryListItem): String 
     val label = item.sourceLabel
     if (label.isBlank() || !label.contains(".")) return label
     return displaySourceLabel(context, item.sourcePackage.ifBlank { label })
+}
+
+/** 複製文字至剪貼簿；Android 13（API 33）起系統會顯示內建複製提示，僅於 API 32 以下顯示 Toast 避免重複。 */
+internal fun copyToClipboard(
+    context: Context,
+    clipboard: ClipboardManager,
+    text: String,
+    toastText: String
+) {
+    clipboard.setText(AnnotatedString(text))
+    if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) {
+        Toast.makeText(context, toastText, Toast.LENGTH_SHORT).show()
+    }
 }
 
 internal fun safeStartActivity(

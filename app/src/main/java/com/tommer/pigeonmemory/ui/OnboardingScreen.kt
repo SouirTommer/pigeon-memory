@@ -135,6 +135,10 @@ fun OnboardingScreen(onFinish: () -> Unit) {
         }
     }
     val downloading = downloadState as? MediaPipeAnalyzer.DownloadState.Downloading
+    val scrollState = rememberScrollState()
+    LaunchedEffect(step) {
+        scrollState.scrollTo(0)
+    }
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Column(
@@ -147,7 +151,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(scrollState),
                 verticalArrangement = Arrangement.spacedBy(
                     16.dp,
                     Alignment.CenterVertically
@@ -245,12 +249,20 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                     Spacer(Modifier.width(1.dp))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (step in STEP_PHOTO..STEP_MODEL) {
+                    val currentStepSatisfied = when (step) {
+                        STEP_PHOTO -> photoGranted
+                        STEP_NOTIFICATION -> notifGranted
+                        STEP_USAGE -> usageGranted
+                        STEP_BATTERY -> batteryUnrestricted
+                        STEP_MODEL -> modelReady
+                        else -> false
+                    }
+                    if (step in STEP_PHOTO..STEP_MODEL && !currentStepSatisfied) {
                         TextButton(onClick = { step += 1 }) {
                             Text(if (step == STEP_MODEL) "稍後再說" else "跳過")
                         }
+                        Spacer(Modifier.width(8.dp))
                     }
-                    Spacer(Modifier.width(8.dp))
                     Button(onClick = {
                         if (step == STEP_DONE) {
                             val prefs = Prefs(context)

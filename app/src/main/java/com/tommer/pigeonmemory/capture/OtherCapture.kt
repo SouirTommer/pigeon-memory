@@ -74,9 +74,14 @@ class ShareReceiverActivity : Activity() {
             }
         } else {
             val combined = listOfNotNull(subject, text, stream?.toString())
-                .joinToString("\n").trim()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .joinToString("\n")
             if (combined.isNotEmpty()) {
                 CaptureCoordinator.saveText(this, combined, "分享")
+            } else {
+                Toast.makeText(applicationContext, "沒有可加入的內容", Toast.LENGTH_SHORT).show()
             }
             finish()
         }

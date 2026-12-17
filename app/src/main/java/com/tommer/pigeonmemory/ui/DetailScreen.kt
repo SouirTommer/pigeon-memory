@@ -111,7 +111,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -616,8 +615,7 @@ fun DetailScreen(
                         )
                         if (summaryText.isNotEmpty()) {
                             IconButton(onClick = {
-                                clipboard.setText(AnnotatedString(summaryText))
-                                Toast.makeText(context, "已複製摘要", Toast.LENGTH_SHORT).show()
+                                copyToClipboard(context, clipboard, summaryText, "已複製摘要")
                             }) {
                                 Icon(
                                     Icons.Filled.ContentCopy,
@@ -711,8 +709,7 @@ fun DetailScreen(
                                                 modifier = Modifier.weight(1f)
                                             )
                                             IconButton(onClick = {
-                                                clipboard.setText(AnnotatedString(code))
-                                                Toast.makeText(context, "已複製：$code", Toast.LENGTH_SHORT).show()
+                                                copyToClipboard(context, clipboard, code, "已複製：$code")
                                             }) {
                                                 Icon(
                                                     Icons.Filled.ContentCopy,
@@ -794,9 +791,8 @@ fun DetailScreen(
                                                         },
                                                         onLongClick = {
                                                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                            clipboard.setText(AnnotatedString(v))
                                                             val displayValue = if (v.length > 40) v.take(40) + "…" else v
-                                                            Toast.makeText(context, "已複製：$displayValue", Toast.LENGTH_SHORT).show()
+                                                            copyToClipboard(context, clipboard, v, "已複製：$displayValue")
                                                         }
                                                     )
                                             )

@@ -316,6 +316,17 @@ object CaptureCoordinator {
         }
         var ocrText = item.ocrText
         var bmp: Bitmap? = null
+        var bmpDecoded = false
+        fun ensureBitmap(): Bitmap? {
+            if (!bmpDecoded) {
+                bmpDecoded = true
+                val path = item.screenshotPath
+                if (!path.isNullOrBlank()) {
+                    bmp = com.tommer.pigeonmemory.util.decodeBitmapDownsampled(path, 2048)
+                }
+            }
+            return bmp
+        }
         fun recycleBitmap() {
             val current = bmp
             bmp = null
@@ -344,13 +355,12 @@ object CaptureCoordinator {
         try {
             AnalysisLog.log(appContext, TAG, "開始分析 #$itemId（${item.title}，來源：${item.sourceLabel}）")
 
-            if (item.screenshotPath != null) {
-                bmp = com.tommer.pigeonmemory.util.decodeBitmapDownsampled(item.screenshotPath, 2048)
-            }
-            val ocrBmp = bmp
-            if (ocrText.isBlank() && ocrBmp != null) {
-                LiveUpdateManager.showProgress(appContext, itemId, "辨識文字中", 35, "分析中")
-                ocrText = OcrUtil.recognize(ocrBmp, appContext)
+            if (ocrText.isBlank() && !item.screenshotPath.isNullOrBlank()) {
+                val ocrBmp = ensureBitmap()
+                if (ocrBmp != null) {
+                    LiveUpdateManager.showProgress(appContext, itemId, "辨識文字中", 35, "分析中")
+                    ocrText = OcrUtil.recognize(ocrBmp, appContext)
+                }
             }
 
             // 分類完全動態：餵實際用過嘅分類樹；一個都冇就交俾 AI 自己作
@@ -360,7 +370,13 @@ object CaptureCoordinator {
                 LiveUpdateManager.showProgress(appContext, itemId, "雲端 AI 分析中", 75, "分析中")
                 AnalysisLog.log(appContext, TAG, "使用雲端 AI 分析 #$itemId")
                 CloudAnalyzer.analyze(
-                    appContext, item.rawText, ocrText, item.sourceLabel, categoryTree, bmp
+                    context = appContext,
+                    rawText = item.rawText,
+                    ocrText = ocrText,
+                    sourceLabel = item.sourceLabel,
+                    categoryTree = categoryTree,
+                    imagePath = item.screenshotPath,
+                    bitmapProvider = { ensureBitmap() }
                 )
             } else {
                 null
@@ -375,13 +391,14 @@ object CaptureCoordinator {
                 val mpResult = if (MediaPipeAnalyzer.isReady(appContext)) {
                     LiveUpdateManager.showProgress(appContext, itemId, "本機 AI 分析中", 75, "分析中")
                     AnalysisLog.log(appContext, TAG, "使用本機模型分析 #$itemId")
+                    val localBmp = ensureBitmap()
                     MediaPipeAnalyzer.analyze(
                         appContext,
                         item.rawText,
                         ocrText,
                         item.sourceLabel,
                         categoryTree,
-                        bmp,
+                        localBmp,
                         onBitmapEncoded = { recycleBitmap() }
                     )
                 } else {

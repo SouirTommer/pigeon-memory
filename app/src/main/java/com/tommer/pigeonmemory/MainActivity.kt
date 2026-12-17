@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -58,6 +59,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val ACTION_OPEN_DETAIL = "com.tommer.pigeonmemory.OPEN_DETAIL"
         const val EXTRA_ITEM_ID = "item_id"
+        private const val CLEANUP_THROTTLE_MS = 60_000L
+        private var lastCleanupElapsedMs = -1L
     }
 
     private var pendingNavItemId by mutableStateOf<Long?>(null)
@@ -263,9 +266,13 @@ class MainActivity : ComponentActivity() {
                 } catch (_: Exception) { }
             }
         }
-        // 清理過期 pending／卡住嘅 analyzing 條目
-        lifecycleScope.launch(Dispatchers.IO) {
-            CaptureCoordinator.cleanupStale(this@MainActivity)
+        // 清理過期 pending／卡住的 analyzing 條目（每 60 秒最多執行一次）
+        val nowElapsed = SystemClock.elapsedRealtime()
+        if (lastCleanupElapsedMs < 0L || nowElapsed - lastCleanupElapsedMs >= CLEANUP_THROTTLE_MS) {
+            lastCleanupElapsedMs = nowElapsed
+            lifecycleScope.launch(Dispatchers.IO) {
+                CaptureCoordinator.cleanupStale(this@MainActivity)
+            }
         }
     }
 
