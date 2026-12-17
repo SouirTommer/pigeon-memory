@@ -906,10 +906,14 @@ internal fun MemoryCard(
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.extraLarge)
             .combinedClickable(
-                onClickLabel = "開啟記憶",
-                onLongClickLabel = onLongClickLabel,
+                onClickLabel = when {
+                    !selectionMode -> "開啟記憶"
+                    selected -> "取消選取"
+                    else -> "選取"
+                },
+                onLongClickLabel = if (selectionMode) null else onLongClickLabel,
                 onClick = onClick,
-                onLongClick = onLongClick
+                onLongClick = if (selectionMode) null else onLongClick
             )
             .semantics(mergeDescendants = true) {
             if (selectionMode) {

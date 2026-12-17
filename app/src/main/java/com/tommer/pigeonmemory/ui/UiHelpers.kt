@@ -18,32 +18,44 @@ import com.tommer.pigeonmemory.R
 import com.tommer.pigeonmemory.capture.QuickCaptureTileService
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.data.MemoryListItem
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
+
+private fun formatDateTime(itemZoned: ZonedDateTime, currentYear: Int): String {
+    val pattern = if (itemZoned.year != currentYear) {
+        "yyyy/MM/dd HH:mm"
+    } else {
+        "MM/dd HH:mm"
+    }
+    return itemZoned.format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
+}
 
 internal fun formatTime(ms: Long): String {
     val now = System.currentTimeMillis()
-    val diffMin = (now - ms) / 60_000
-    return when {
-        diffMin < 1 -> "剛剛"
-        diffMin < 60 -> "${diffMin} 分鐘前"
-        diffMin < 24 * 60 -> "${diffMin / 60} 小時前"
-        diffMin < 48 * 60 -> "昨日"
-        diffMin < 7 * 24 * 60 -> "${diffMin / (24 * 60)} 日前"
-        else -> {
-            val cal = Calendar.getInstance()
-            cal.timeInMillis = now
-            val currentYear = cal.get(Calendar.YEAR)
-            cal.timeInMillis = ms
-            val pattern = if (cal.get(Calendar.YEAR) != currentYear) {
-                "yyyy/MM/dd HH:mm"
-            } else {
-                "MM/dd HH:mm"
-            }
-            SimpleDateFormat(pattern, Locale.getDefault()).format(Date(ms))
+    val diffMs = now - ms
+    if (diffMs >= -60_000L && diffMs < 24 * 60 * 60_000L) {
+        val diffMin = diffMs / 60_000L
+        return when {
+            diffMin < 1 -> "剛剛"
+            diffMin < 60 -> "$diffMin 分鐘前"
+            else -> "${diffMin / 60} 小時前"
         }
+    }
+    val zone = ZoneId.systemDefault()
+    val nowDate = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    val itemZoned = Instant.ofEpochMilli(ms).atZone(zone)
+    if (diffMs < -60_000L) {
+        return formatDateTime(itemZoned, nowDate.year)
+    }
+    val dayDiff = ChronoUnit.DAYS.between(itemZoned.toLocalDate(), nowDate)
+    return when {
+        dayDiff == 1L -> "昨日"
+        dayDiff in 2L..6L -> "$dayDiff 日前"
+        else -> formatDateTime(itemZoned, nowDate.year)
     }
 }
 

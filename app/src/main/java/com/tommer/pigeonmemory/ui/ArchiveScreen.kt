@@ -73,6 +73,18 @@ fun ArchiveScreen(
     val haptics = LocalHapticFeedback.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val homeMessage by vm.homeMessage.collectAsStateWithLifecycle()
+    LaunchedEffect(homeMessage) {
+        homeMessage?.let {
+            try {
+                snackbarHostState.showSnackbar(it)
+            } finally {
+                if (vm.homeMessage.value == it) {
+                    vm.consumeHomeMessage()
+                }
+            }
+        }
+    }
 
     var selectionMode by rememberSaveable { mutableStateOf(false) }
     var selectedIds by rememberSaveable(
