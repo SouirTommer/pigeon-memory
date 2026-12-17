@@ -274,6 +274,11 @@ class Prefs(context: Context) {
     var accentColor: String
         get() = sp.getString("accent_color", "blue") ?: "blue"
         set(v) = sp.edit().putString("accent_color", v).apply()
+
+    /** 是否記錄分析日誌；預設開啟，關閉後不再寫入日誌檔。 */
+    var analysisLogEnabled: Boolean
+        get() = sp.getBoolean("analysis_log_enabled", true)
+        set(v) = sp.edit().putBoolean("analysis_log_enabled", v).apply()
 }
 
 /** 解析 "yyyy-MM-dd HH:mm" 或 "yyyy-MM-dd" 成 epoch millis；解析唔到回 null。

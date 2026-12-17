@@ -135,6 +135,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
         }
     }
     val downloading = downloadState as? MediaPipeAnalyzer.DownloadState.Downloading
+    val activeDownloading = if (downloadCancelled) null else downloading
     val scrollState = rememberScrollState()
     LaunchedEffect(step) {
         scrollState.scrollTo(0)
@@ -211,7 +212,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                     )
                     STEP_MODEL -> ModelDownloadStep(
                         ready = modelReady,
-                        downloading = if (downloadCancelled) null else downloading,
+                        downloading = activeDownloading,
                         errorMessage = if (downloadCancelled) {
                             null
                         } else {
@@ -248,21 +249,25 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                 } else {
                     Spacer(Modifier.width(1.dp))
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val currentStepSatisfied = when (step) {
-                        STEP_PHOTO -> photoGranted
-                        STEP_NOTIFICATION -> notifGranted
-                        STEP_USAGE -> usageGranted
-                        STEP_BATTERY -> batteryUnrestricted
-                        STEP_MODEL -> modelReady
-                        else -> false
+                val isRequirementStep = step in STEP_PHOTO..STEP_MODEL
+                val currentStepSatisfied = when (step) {
+                    STEP_PHOTO -> photoGranted
+                    STEP_NOTIFICATION -> notifGranted
+                    STEP_USAGE -> usageGranted
+                    STEP_BATTERY -> batteryUnrestricted
+                    STEP_MODEL -> modelReady
+                    else -> true
+                }
+                if (isRequirementStep && !currentStepSatisfied) {
+                    val skipLabel = when {
+                        step == STEP_MODEL && activeDownloading != null -> "背景繼續"
+                        step == STEP_MODEL -> "稍後再說"
+                        else -> "跳過"
                     }
-                    if (step in STEP_PHOTO..STEP_MODEL && !currentStepSatisfied) {
-                        TextButton(onClick = { step += 1 }) {
-                            Text(if (step == STEP_MODEL) "稍後再說" else "跳過")
-                        }
-                        Spacer(Modifier.width(8.dp))
+                    TextButton(onClick = { step += 1 }) {
+                        Text(skipLabel)
                     }
+                } else {
                     Button(onClick = {
                         if (step == STEP_DONE) {
                             val prefs = Prefs(context)

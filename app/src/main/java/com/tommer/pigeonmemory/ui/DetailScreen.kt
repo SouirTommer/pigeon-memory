@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,6 +38,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
@@ -44,6 +46,8 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
@@ -116,6 +120,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -208,6 +213,7 @@ fun DetailScreen(
     }
     var showCategorySheet by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var deleting by remember(itemId) { mutableStateOf(false) }
     var showFullImage by remember(itemId) { mutableStateOf(false) }
     var savingToGallery by remember { mutableStateOf(false) }
 
@@ -390,13 +396,14 @@ fun DetailScreen(
             LargeTopAppBar(
                 scrollBehavior = scrollBehavior,
                 title = {
+                    val topBarItem = if (deleting) null else current
                     Column {
                         Text(
-                            current?.title ?: "",
+                            topBarItem?.title ?: "",
                             maxLines = if (isCollapsed) 1 else 3,
                             overflow = TextOverflow.Ellipsis
                         )
-                        current?.let { cur ->
+                        topBarItem?.let { cur ->
                             val subtitle = remember(cur.id, cur.createdAt, cur.sourceLabel) {
                                 listOf(
                                     displaySourceLabel(context, cur),
@@ -420,7 +427,7 @@ fun DetailScreen(
                     }
                 },
                 actions = {
-                    current?.let { cur ->
+                    if (!deleting) current?.let { cur ->
                         IconButton(onClick = { vm.togglePin(cur) }) {
                             Icon(
                                 if (cur.pinned) Icons.Filled.Star else Icons.Outlined.StarBorder,
@@ -490,6 +497,10 @@ fun DetailScreen(
             )
         }
     ) { padding ->
+        if (deleting) {
+            Box(Modifier.padding(padding).fillMaxSize())
+            return@Scaffold
+        }
         if (current == null) {
             if (itemState is DetailItemState.Loading) {
                 Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -516,6 +527,8 @@ fun DetailScreen(
                 text = { Text("刪除後無法復原。") },
                 confirmButton = {
                     TextButton(onClick = {
+                        if (deleting) return@TextButton
+                        deleting = true
                         showDeleteDialog = false
                         vm.delete(current)
                         vm.showHomeMessage("已刪除記憶")
@@ -744,6 +757,7 @@ fun DetailScreen(
                             )
                         }
                         otherEntities.forEach { (label, values) ->
+                            val isActionable = label == "地點" || label == "電話" || label == "連結"
                             Row(
                                 verticalAlignment = Alignment.Top,
                                 modifier = Modifier.fillMaxWidth()
@@ -753,22 +767,38 @@ fun DetailScreen(
                                         label,
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.width(64.dp)
+                                        modifier = Modifier
+                                            .width(64.dp)
+                                            .then(
+                                                if (isActionable) Modifier.padding(top = 14.dp) else Modifier
+                                            )
                                     )
                                 }
-                                if (label == "地點" || label == "電話" || label == "連結") {
+                                if (isActionable) {
+                                    val actionClickLabel = when (label) {
+                                        "地點" -> "開啟地圖"
+                                        "電話" -> "撥打電話"
+                                        else -> "開啟連結"
+                                    }
+                                    val actionIcon = when (label) {
+                                        "地點" -> Icons.Filled.LocationOn
+                                        "電話" -> Icons.Filled.Phone
+                                        else -> Icons.AutoMirrored.Filled.OpenInNew
+                                    }
                                     Column(
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         values.forEach { v ->
-                                            Text(
-                                                v,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurface,
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
+                                                    .heightIn(min = 48.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
                                                     .combinedClickable(
+                                                        onClickLabel = actionClickLabel,
                                                         onLongClickLabel = "複製$label",
                                                         onClick = {
                                                             val intent = when (label) {
@@ -809,7 +839,22 @@ fun DetailScreen(
                                                             copyToClipboard(context, clipboard, v, "已複製：$displayValue")
                                                         }
                                                     )
-                                            )
+                                                    .padding(horizontal = 4.dp, vertical = 10.dp)
+                                            ) {
+                                                Text(
+                                                    v,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    textDecoration = TextDecoration.Underline,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                Icon(
+                                                    actionIcon,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 } else {

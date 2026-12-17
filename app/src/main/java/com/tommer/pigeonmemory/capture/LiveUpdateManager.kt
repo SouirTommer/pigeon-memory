@@ -206,7 +206,7 @@ object LiveUpdateManager {
 
     /**
      * 擷取到取餐碼／取件碼：常駐 promoted ongoing Live Update，膠囊直接顯示號碼。
-     * 僅有一個「已取餐」按鈕；點按或滑除通知即可收起。
+     * 僅有一個「已取餐」按鈕；點按通知可開啟該記憶詳情且不收起通知，按「已取餐」或滑除通知即可收起。
      * 回傳 true 表示已實際發出取餐／取件碼通知；回傳 false 表示未發出（例如設定關閉或通知失敗）。
      */
     fun showPickupCode(
@@ -221,7 +221,10 @@ object LiveUpdateManager {
         ensureChannel(nm, CHANNEL_ID, "分析進度", NotificationManager.IMPORTANCE_DEFAULT)
         val openPi = PendingIntent.getActivity(
             context, itemId.toInt() + 3_000_000,
-            Intent(context, MainActivity::class.java),
+            Intent(context, MainActivity::class.java).apply {
+                action = MainActivity.ACTION_OPEN_DETAIL
+                putExtra(MainActivity.EXTRA_ITEM_ID, itemId)
+            },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val doneIntent = Intent(context, CaptureActionReceiver::class.java).apply {

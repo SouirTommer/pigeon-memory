@@ -156,6 +156,7 @@ fun SettingsScreen(
     var autoAnalyze by remember { mutableStateOf(prefs.autoAnalyze) }
     var captureDelayMs by remember { mutableStateOf(prefs.captureDelayMs) }
     var autoDeleteOnPickup by remember { mutableStateOf(prefs.autoDeleteOnPickup) }
+    var analysisLogEnabled by remember { mutableStateOf(prefs.analysisLogEnabled) }
     var showGuide by remember { mutableStateOf(false) }
     var showAnalysisLog by remember { mutableStateOf(false) }
     var showAccentDialog by remember { mutableStateOf(false) }
@@ -261,7 +262,10 @@ fun SettingsScreen(
     }
 
     if (showAnalysisLog) {
-        AnalysisLogDialog(onDismiss = { showAnalysisLog = false })
+        AnalysisLogDialog(
+            loggingEnabled = analysisLogEnabled,
+            onDismiss = { showAnalysisLog = false }
+        )
     }
 
     if (showAccentDialog) {
@@ -962,10 +966,24 @@ fun SettingsScreen(
                             GuideStep(3, "透過桌面「鴿子擷取」圖示或快速設定磚擷取時，系統會即時彈出授權提示，確認後擷取單張畫面並自動分析，擷取完成即結束。")
                         }
                     }
+                    SettingsSwitchRow(
+                        icon = Icons.Outlined.Info,
+                        title = "記錄分析日誌",
+                        supporting = "開啟後記錄背景分析的時間、進度與結果；關閉後不寫入日誌檔",
+                        checked = analysisLogEnabled,
+                        onCheckedChange = { v ->
+                            analysisLogEnabled = v
+                            prefs.analysisLogEnabled = v
+                        }
+                    )
                     SettingsRow(
                         icon = Icons.Outlined.Info,
                         title = "分析日誌",
-                        supporting = "查看背景分析的時間、進度與結果（最近 200 行）",
+                        supporting = if (analysisLogEnabled) {
+                            "查看背景分析的時間、進度與結果（最近 200 行）"
+                        } else {
+                            "日誌記錄已關閉（點按可查看或清除既有日誌）"
+                        },
                         onClick = { showAnalysisLog = true }
                     )
                     SettingsRow(
@@ -999,7 +1017,10 @@ fun SettingsScreen(
 
 /** 「分析日誌」對話框：顯示 AnalysisLog 最近內容，可複製或清除。 */
 @Composable
-private fun AnalysisLogDialog(onDismiss: () -> Unit) {
+private fun AnalysisLogDialog(
+    loggingEnabled: Boolean,
+    onDismiss: () -> Unit
+) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
@@ -1020,7 +1041,11 @@ private fun AnalysisLogDialog(onDismiss: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "時間格式為本機時間（月-日 時:分:秒），最新一行在最下方。",
+                    if (loggingEnabled) {
+                        "時間格式為本機時間（月-日 時:分:秒），最新一行在最下方。"
+                    } else {
+                        "日誌記錄已關閉，目前僅顯示既有內容。時間格式為本機時間（月-日 時:分:秒），最新一行在最下方。"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
