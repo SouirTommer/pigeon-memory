@@ -502,7 +502,8 @@ object MediaPipeAnalyzer {
         ocrText: String,
         sourceLabel: String,
         categoryTree: String = "",
-        bitmap: Bitmap? = null
+        bitmap: Bitmap? = null,
+        onBitmapEncoded: (() -> Unit)? = null
     ): AnalysisResult? = withContext(Dispatchers.IO) {
         val watchdogRunning = java.util.concurrent.atomic.AtomicBoolean(true)
         val watchdogFired = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -572,15 +573,17 @@ object MediaPipeAnalyzer {
 
             val prompt: String
             val contents: Contents
+            val hasImage = bitmap != null
             if (bitmap != null) {
                 prompt = AnalysisParser.buildImagePrompt(sourceLabel, categoryTree, ocrText)
                 val scaled = scaleToMaxPixels(bitmap, MAX_IMAGE_PIXELS)
                 val bytes = try {
                     jpegBytes(scaled, 90)
                 } finally {
-                    // 只回收今次新建的縮圖；入參 bitmap 由呼叫者擁有。
+                    // 只回收此次新建的縮圖；入參 bitmap 由呼叫者決定回收時機（可於 onBitmapEncoded 提前釋放）。
                     if (scaled !== bitmap) scaled.recycle()
                 }
+                onBitmapEncoded?.invoke()
                 contents = Contents.of(
                     Content.ImageBytes(bytes),
                     Content.Text(prompt)
@@ -597,9 +600,9 @@ object MediaPipeAnalyzer {
                 samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 1.0)
             )
 
-            Log.d(TAG, "Analyze start (bitmap=${bitmap != null})")
+            Log.d(TAG, "Analyze start (bitmap=$hasImage)")
             val startedAt = System.currentTimeMillis()
-            AnalysisLog.log(context, TAG, "開始分析（bitmap=${bitmap != null}）")
+            AnalysisLog.log(context, TAG, "開始分析（bitmap=$hasImage）")
             val response = withTimeoutOrNull(300_000L) {
                 Log.d(TAG, "Waiting for engine lock")
                 val lockAcquired = withTimeoutOrNull(180_000L) { mutex.lock() } != null

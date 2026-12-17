@@ -235,6 +235,7 @@ fun SettingsScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     var usageAccess by remember { mutableStateOf(ForegroundAppResolver.hasUsageAccess(context)) }
     var batteryUnrestricted by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
+    var delaySec by remember { mutableStateOf(prefs.lastTriggerDelaySec) }
     DisposableEffect(lifecycleOwner) {
         var hasPaused = false
         val observer = LifecycleEventObserver { _, event ->
@@ -246,6 +247,7 @@ fun SettingsScreen(
                     photoGranted = hasPhotoPermission(context)
                     partialPhotoGranted = hasPartialPhotoPermission(context)
                     notifGranted = isNotificationPermissionGranted(context)
+                    delaySec = prefs.lastTriggerDelaySec
                     if (hasPaused) {
                         hasPaused = false
                         vm.refreshIngestedOriginals()
@@ -902,7 +904,6 @@ fun SettingsScreen(
                             openUsageAccessSettings(context)
                         }
                     )
-                    val delaySec = remember { prefs.lastTriggerDelaySec }
                     if (delaySec >= 0) {
                         Text(
                             "上次截圖觸發延遲：$delaySec 秒",

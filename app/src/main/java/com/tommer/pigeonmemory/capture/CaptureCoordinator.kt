@@ -316,6 +316,13 @@ object CaptureCoordinator {
         }
         var ocrText = item.ocrText
         var bmp: Bitmap? = null
+        fun recycleBitmap() {
+            val current = bmp
+            bmp = null
+            if (current != null && !current.isRecycled) {
+                current.recycle()
+            }
+        }
         // 兜底完成：首次分析用基本記錄；重新分析（原本 done）失敗時保留舊內容，唔好蓋走。
         suspend fun completeBareFallback() {
             if (wasDone) {
@@ -368,7 +375,13 @@ object CaptureCoordinator {
                     LiveUpdateManager.showProgress(appContext, itemId, "本機 AI 分析中", 75, "分析中")
                     AnalysisLog.log(appContext, TAG, "使用本機模型分析 #$itemId")
                     MediaPipeAnalyzer.analyze(
-                        appContext, item.rawText, ocrText, item.sourceLabel, categoryTree, bmp
+                        appContext,
+                        item.rawText,
+                        ocrText,
+                        item.sourceLabel,
+                        categoryTree,
+                        bmp,
+                        onBitmapEncoded = { recycleBitmap() }
                     )
                 } else {
                     AnalysisLog.log(appContext, TAG, "本機模型未就緒，直接建立基本記錄 #$itemId")
@@ -396,7 +409,7 @@ object CaptureCoordinator {
                 LiveUpdateManager.finish(appContext, itemId)
             }
         } finally {
-            if (bmp?.isRecycled == false) bmp.recycle()
+            recycleBitmap()
             markAnalysisFinished(itemId)
             // 任何離場路徑（包括取消）：只要未入庫（status 未變 "done"）就收起進度通知，避免孤兒通知
             withContext(NonCancellable) {

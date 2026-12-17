@@ -884,6 +884,12 @@ internal fun MemoryCard(
 ) {
     val context = LocalContext.current
     val actions = remember(item.id, item.actionItemsCsv) { item.actionItems() }
+    val trimmedSummary = remember(item.summary) {
+        item.summary.trimStart().removePrefix("•").trimStart()
+    }
+    val source = remember(item.id, item.sourcePackage, item.sourceLabel) {
+        displaySourceLabel(context, item)
+    }
 
 
     Card(
@@ -943,7 +949,7 @@ internal fun MemoryCard(
                     } else if (item.summary.isNotBlank()) {
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            item.summary.trimStart().removePrefix("•").trimStart(),
+                            trimmedSummary,
                             style = MaterialTheme.typography.bodySmall,
                             fontSize = 13.sp,
                             fontWeight = androidx.compose.ui.text.font.FontWeight.Normal,
@@ -998,10 +1004,12 @@ internal fun MemoryCard(
                     ) {
                         val secondaryInfoColor =
                             MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                        val source = displaySourceLabel(context, item)
-                        val metaText = listOf(source, formatTime(item.createdAt))
-                            .filter { it.isNotBlank() }
-                            .joinToString(" · ")
+                        val timeText = formatTime(item.createdAt)
+                        val metaText = when {
+                            source.isNotBlank() && timeText.isNotBlank() -> "$source · $timeText"
+                            source.isNotBlank() -> source
+                            else -> timeText
+                        }
                         if (source.isNotBlank()) {
                             Icon(
                                 Icons.Filled.Language,
@@ -1059,12 +1067,14 @@ internal fun MemoryCard(
                             .allowRgb565(true)
                             .build()
                     }
+                    val surfaceVariant = MaterialTheme.colorScheme.surfaceVariant
+                    val placeholderPainter = remember(surfaceVariant) { ColorPainter(surfaceVariant) }
                     AsyncImage(
                         model = imageRequest,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceVariant),
-                        error = ColorPainter(MaterialTheme.colorScheme.surfaceVariant),
+                        placeholder = placeholderPainter,
+                        error = placeholderPainter,
                         modifier = Modifier
                             .size(76.dp, 84.dp)
                             .clip(MaterialTheme.shapes.medium)
