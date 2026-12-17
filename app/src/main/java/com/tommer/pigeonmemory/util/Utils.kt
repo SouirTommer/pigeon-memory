@@ -255,6 +255,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("onboarding_done", false)
         set(v) = sp.edit().putBoolean("onboarding_done", v).apply()
 
+    /** 是否已於引導完成後主動請求過執行期權限；預設未請求。 */
+    var runtimePermissionsPrompted: Boolean
+        get() = sp.getBoolean("runtime_permissions_prompted", false)
+        set(v) = sp.edit().putBoolean("runtime_permissions_prompted", v).apply()
+
     /** 主題模式：system（跟隨系統）、light（淺色）或 dark（深色）。 */
     var themeMode: String
         get() = sp.getString("theme_mode", "system") ?: "system"

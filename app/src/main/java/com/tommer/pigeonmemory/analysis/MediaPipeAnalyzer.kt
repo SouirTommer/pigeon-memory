@@ -68,6 +68,8 @@ object MediaPipeAnalyzer {
     @Volatile
     private var engine: Engine? = null
     @Volatile
+    private var engineUseGpu: Boolean? = null
+    @Volatile
     private var enginePoisoned = false
     @Volatile
     private var activeConversation: com.google.ai.edge.litertlm.Conversation? = null
@@ -321,6 +323,7 @@ object MediaPipeAnalyzer {
         val taken = engine ?: activeEngine
         engine = null
         activeEngine = null
+        engineUseGpu = null
         taken
     }
 
@@ -332,6 +335,7 @@ object MediaPipeAnalyzer {
         try {
             takeEngineForClose()?.let { runCatching { it.close() } }
             enginePoisoned = false
+            engineUseGpu = null
         } finally {
             mutex.unlock()
         }
@@ -367,6 +371,7 @@ object MediaPipeAnalyzer {
             // 先原子取走引擎參考，確保背景 close 期間不會重用或重複關閉。
             val closing = takeEngineForClose()
             enginePoisoned = false
+            engineUseGpu = null
             if (closing != null) {
                 if (poisoned) {
                     closeAbandonedEngineAsync(closing)
@@ -442,14 +447,27 @@ object MediaPipeAnalyzer {
 
     /** Caller must hold [mutex]. A poisoned (previously hung) engine is closed off-thread. */
     private fun getOrCreateEngine(context: Context): Engine {
-        engine?.let { if (!enginePoisoned) return it }
+        val useGpu = Prefs(context).localModelUseGpu
+        engine?.let {
+            if (!enginePoisoned && engineUseGpu == useGpu) return it
+        }
         if (enginePoisoned) {
             waitForPreviousAbandonedEngine()
             Log.w(TAG, "Abandoning hung engine instance")
             AnalysisLog.log(context, TAG, "放棄卡死的引擎實例，背景關閉後重新建立")
             val abandoned = takeEngineForClose()
             enginePoisoned = false
+            engineUseGpu = null
             if (abandoned != null) closeAbandonedEngineAsync(abandoned)
+        } else if (engine != null) {
+            Log.d(TAG, "Backend preference changed (useGpu=$useGpu); recreating engine")
+            AnalysisLog.log(
+                context, TAG,
+                "本機模型後端設定已變更，關閉現有引擎並以 ${if (useGpu) "GPU" else "CPU"} 重新建立"
+            )
+            val stale = takeEngineForClose()
+            engineUseGpu = null
+            stale?.let { runCatching { it.close() } }
         }
         val modelPath = modelFile(context).absolutePath
         val engineCache = engineCacheDir(context)
@@ -457,12 +475,13 @@ object MediaPipeAnalyzer {
         val cacheDir = engineCache.absolutePath
         Log.d(TAG, "Engine cache dir: $cacheDir (${dirSizeMb(engineCache)} MB)")
         AnalysisLog.log(context, TAG, "引擎快取目錄：${dirSizeMb(engineCache)} MB")
-        val useGpu = Prefs(context).localModelUseGpu
+        var actualUseGpu = useGpu
         val created = try {
             Log.d(TAG, "Engine init: ${if (useGpu) "GPU" else "CPU"} backend")
             AnalysisLog.log(context, TAG, "引擎初始化：${if (useGpu) "GPU" else "CPU"}")
             createEngine(modelPath, cacheDir, if (useGpu) Backend.GPU() else Backend.CPU())
         } catch (e: Exception) {
+            actualUseGpu = !useGpu
             Log.w(TAG, "主 backend 初始化失敗，改用另一個", e)
             AnalysisLog.log(
                 context, TAG,
@@ -473,6 +492,7 @@ object MediaPipeAnalyzer {
         Log.d(TAG, "Engine init done")
         AnalysisLog.log(context, TAG, "引擎就緒")
         engine = created
+        engineUseGpu = useGpu
         return created
     }
 

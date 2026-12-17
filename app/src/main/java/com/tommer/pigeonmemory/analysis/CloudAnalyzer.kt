@@ -250,13 +250,25 @@ object CloudAnalyzer {
                 readTimeoutMs = 30_000
             )
             when (code) {
-                HttpURLConnection.HTTP_OK -> "連線成功"
+                HttpURLConnection.HTTP_OK -> {
+                    val hasJsonError = try {
+                        JSONObject(body).optJSONObject("error") != null
+                    } catch (_: Exception) {
+                        false
+                    }
+                    if (hasJsonError) {
+                        val detail = extractErrorDetail(body, key)
+                        if (detail.isEmpty()) "失敗：伺服器回傳錯誤" else "失敗：$detail"
+                    } else {
+                        "連線成功"
+                    }
+                }
                 HttpURLConnection.HTTP_UNAUTHORIZED -> "失敗：API Key 無效，請檢查後重試"
                 HttpURLConnection.HTTP_FORBIDDEN -> "失敗：權限不足或地區限制（HTTP 403）"
                 HttpURLConnection.HTTP_NOT_FOUND -> "失敗：模型名稱不存在，請檢查模型名稱"
                 429 -> "失敗：額度或速率已達上限，請稍後再試"
                 else -> {
-                    val detail = maskKey(body, key).take(200).trim()
+                    val detail = extractErrorDetail(body, key)
                     if (detail.isEmpty()) "失敗：HTTP $code" else "失敗：HTTP $code：$detail"
                 }
             }

@@ -174,15 +174,21 @@ object CaptureCoordinator {
         }
     }
 
-    /** 手動加圖：由相片選擇器揀圖，直接分析，唔出任何通知。 */
-    fun captureManualImage(context: Context, uri: android.net.Uri) {
+    /** 手動加圖：由相片選擇器選取圖片並直接分析，不顯示通知。 */
+    fun captureManualImage(context: Context, uri: android.net.Uri, showToast: Boolean = false) {
         val appContext = context.applicationContext
         val app = appContext as PigeonApp
         scope.launch {
             try {
                 val bitmap = com.tommer.pigeonmemory.util.decodeBitmapDownsampled(
                     appContext, uri, 2048, applyExif = true
-                ) ?: return@launch
+                )
+                if (bitmap == null) {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(appContext, "無法讀取圖片", Toast.LENGTH_SHORT).show()
+                    }
+                    return@launch
+                }
                 val file = try {
                     writeCaptureBitmap(appContext, bitmap)
                 } finally {
@@ -207,6 +213,7 @@ object CaptureCoordinator {
                 }
                 markAnalysisStarted(itemId)
                 try {
+                    var fallbackToInProcess = false
                     try {
                         AnalysisService.start(appContext, itemId, notify = false)
                     } catch (e: Exception) {
@@ -214,13 +221,26 @@ object CaptureCoordinator {
                             appContext, TAG,
                             "分析服務啟動失敗 #$itemId：${e.message ?: e.javaClass.simpleName}，改用背景協程分析"
                         )
+                        fallbackToInProcess = true
+                    }
+                    if (showToast) {
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(appContext, "已加入記憶倉，正在分析", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    if (fallbackToInProcess) {
                         analyzePending(appContext, itemId, notify = false)
                     }
                 } finally {
                     markAnalysisFinished(itemId)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 AnalysisLog.log(appContext, TAG, "手動加圖失敗：${e.message ?: e.javaClass.simpleName}")
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(appContext, "無法讀取圖片", Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }

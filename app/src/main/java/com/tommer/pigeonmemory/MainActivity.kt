@@ -69,9 +69,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = Prefs(this)
-        // 未完成設定引導時，交由引導逐項請求權限，避免重複彈出授權視窗
-        if (prefs.onboardingDone) requestRuntimePermissionsIfNeeded()
         if (savedInstanceState == null) {
+            // 未完成設定引導時，交由引導逐項請求權限；完成後最多主動請求一次，避免旋轉或重複開啟時反覆彈出
+            if (prefs.onboardingDone && !prefs.runtimePermissionsPrompted) {
+                requestRuntimePermissionsIfNeeded(prefs)
+            }
             handleCaptureIntent(intent)
         }
         setContent {
@@ -227,9 +229,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** 首次啟動主動請求 POST_NOTIFICATIONS（API 33+）同 READ_MEDIA_IMAGES；唔阻塞 UI。 */
-    private fun requestRuntimePermissionsIfNeeded() {
+    /** 引導完成後最多主動請求一次 POST_NOTIFICATIONS（API 33+）與 READ_MEDIA_IMAGES；不阻塞 UI。 */
+    private fun requestRuntimePermissionsIfNeeded(prefs: Prefs) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (prefs.runtimePermissionsPrompted) return
         val missing = mutableListOf<String>()
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED
@@ -241,6 +244,7 @@ class MainActivity : ComponentActivity() {
         ) {
             missing += Manifest.permission.READ_MEDIA_IMAGES
         }
+        prefs.runtimePermissionsPrompted = true
         if (missing.isEmpty()) return
         runCatching { permissionLauncher.launch(missing.toTypedArray()) }
     }

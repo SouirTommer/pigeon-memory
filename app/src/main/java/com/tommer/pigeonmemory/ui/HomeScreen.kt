@@ -219,7 +219,7 @@ fun HomeScreen(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
-            CaptureCoordinator.captureManualImage(context, uri)
+            CaptureCoordinator.captureManualImage(context, uri, showToast = true)
         }
     }
 

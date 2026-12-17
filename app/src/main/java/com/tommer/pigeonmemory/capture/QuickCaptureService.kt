@@ -17,10 +17,12 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.view.WindowManager
+import android.widget.Toast
 import com.tommer.pigeonmemory.PigeonApp
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -137,11 +139,14 @@ class QuickCaptureService : Service() {
                         CaptureCoordinator.markAnalysisFinished(itemId)
                     }
                     AnalysisLog.log(this@QuickCaptureService, TAG, "快速擷取完成，開始分析 #$itemId")
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     AnalysisLog.log(
                         this@QuickCaptureService, TAG,
                         "快速擷取失敗：${e.message ?: e.javaClass.simpleName}"
                     )
+                    showCaptureFailedToast()
                 } finally {
                     releaseProjection()
                     stopCaptureForeground(handOffToAnalysis)
@@ -149,17 +154,32 @@ class QuickCaptureService : Service() {
                     stopSelf()
                 }
             }
+        } catch (_: CancellationException) {
+            releaseProjection()
+            stopCaptureForeground(handOffToAnalysis = false)
+            captureInProgress = false
+            stopSelf()
         } catch (e: Exception) {
             AnalysisLog.log(
                 this, TAG,
                 "快速擷取啟動失敗：${e.message ?: e.javaClass.simpleName}"
             )
+            showCaptureFailedToast()
             releaseProjection()
             stopCaptureForeground(handOffToAnalysis = false)
             captureInProgress = false
             stopSelf()
         }
         return START_NOT_STICKY
+    }
+
+    private fun showCaptureFailedToast() {
+        val appContext = applicationContext
+        mainHandler.post {
+            runCatching {
+                Toast.makeText(appContext, "快速擷取失敗，請稍後再試", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     override fun onDestroy() {
