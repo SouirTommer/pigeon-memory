@@ -162,7 +162,7 @@ fun HomeScreen(
             onQueryConsumed()
         }
     }
-    val usedCategories by vm.categories.collectAsStateWithLifecycle()
+    val filterCategories by vm.filterCategories.collectAsStateWithLifecycle()
     val sourceApps by vm.sourceApps.collectAsStateWithLifecycle()
     val showOriginalCleanupPrompt by vm.showOriginalCleanupPrompt.collectAsStateWithLifecycle()
     val ingestedOriginals = if (showOriginalCleanupPrompt) {
@@ -204,8 +204,13 @@ fun HomeScreen(
     val homeMessage by vm.homeMessage.collectAsStateWithLifecycle()
     LaunchedEffect(homeMessage) {
         homeMessage?.let {
-            snackbarHostState.showSnackbar(it)
-            vm.consumeHomeMessage()
+            try {
+                snackbarHostState.showSnackbar(it)
+            } finally {
+                if (vm.homeMessage.value == it) {
+                    vm.consumeHomeMessage()
+                }
+            }
         }
     }
     LaunchedEffect(items.isNotEmpty()) {
@@ -223,18 +228,22 @@ fun HomeScreen(
         }
     }
 
-    // 分類數量：一律由未篩選清單計算，揀咗分類都唔會令其他數字變 0
-    val topCategories = remember(usedCategories, counts) {
-        usedCategories
+    // 分類數量：一律由未篩選清單計算，選擇分類不會令其他數字歸零
+    val topCategories = remember(filterCategories, counts) {
+        filterCategories
             .filter { it != "全部" && it != "最愛" }
             .sortedByDescending { counts[it] ?: 0 }
             .take(4)
     }
-    val homeCategories = remember(topCategories, category) {
-        if (category != "全部" && category != "最愛" && category !in topCategories) {
-            topCategories + category
-        } else {
-            topCategories
+    val homeCategories = remember(topCategories, category, counts) {
+        buildList {
+            addAll(topCategories)
+            if ((counts["待分類"] ?: 0) > 0 && "待分類" !in this) {
+                add("待分類")
+            }
+            if (category != "全部" && category != "最愛" && category !in this) {
+                add(category)
+            }
         }
     }
     val categoryRowState = rememberLazyListState()
@@ -315,8 +324,8 @@ fun HomeScreen(
         // 小分類由全量清單即時衍生，切換大分類即時讀取，唔經查詢、唔會閃空狀態。
         val subcategoriesByCategory by vm.subcategoriesByCategory.collectAsStateWithLifecycle()
         val stagedSubcategories = subcategoriesByCategory[stagedCategory].orEmpty()
-        val sheetCategoryOptions = remember(usedCategories) {
-            (listOf("全部", "最愛") + usedCategories).distinct()
+        val sheetCategoryOptions = remember(filterCategories) {
+            (listOf("全部", "最愛") + filterCategories).distinct()
         }
         val sheetSubcategoryOptions = remember(stagedCategory, stagedSubcategories) {
             if (stagedCategory != "全部" && stagedCategory != "最愛") {
@@ -518,7 +527,31 @@ fun HomeScreen(
                             IconButton(
                                 onClick = {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    vm.setPinnedAll(selectedIds.toList(), !allPinned)
+                                    val ids = selectedIds.toList()
+                                    val targetPinned = !allPinned
+                                    val originallyPinned = items
+                                        .filter { it.id in selectedIds && it.pinned }
+                                        .map { it.id }
+                                        .toSet()
+                                    vm.setPinnedAll(ids, targetPinned)
+                                    exitSelection()
+                                    scope.launch {
+                                        snackbarHostState.currentSnackbarData?.dismiss()
+                                        val result = snackbarHostState.showSnackbar(
+                                            message = if (targetPinned) {
+                                                "已加入最愛（${ids.size} 項）"
+                                            } else {
+                                                "已取消最愛（${ids.size} 項）"
+                                            },
+                                            actionLabel = "復原",
+                                            duration = SnackbarDuration.Short
+                                        )
+                                        if (result == SnackbarResult.ActionPerformed) {
+                                            // 復原：還原各項目原本的最愛狀態
+                                            vm.setPinnedAll(ids.filter { it !in originallyPinned }, false)
+                                            vm.setPinnedAll(ids.filter { it in originallyPinned }, true)
+                                        }
+                                    }
                                 },
                                 enabled = selectedIds.isNotEmpty()
                             ) {

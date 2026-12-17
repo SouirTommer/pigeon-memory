@@ -353,6 +353,22 @@ object CaptureCoordinator {
             }
         }
         try {
+            val cloudReady = CloudAnalyzer.isReady(appContext)
+            val localReady = MediaPipeAnalyzer.isReady(appContext)
+            if (wasDone && !cloudReady && !localReady) {
+                app.repository.updateStatus(itemId, "done")
+                LiveUpdateManager.dismissAnalyzing(appContext, itemId)
+                AnalysisLog.log(appContext, TAG, "略過重新分析 #$itemId：尚未設定雲端 AI 或下載本地模型")
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        appContext,
+                        "尚未設定雲端 AI 或下載本地模型，請先前往設定",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+                return
+            }
+
             AnalysisLog.log(appContext, TAG, "開始分析 #$itemId（${item.title}，來源：${item.sourceLabel}）")
 
             if (ocrText.isBlank() && !item.screenshotPath.isNullOrBlank()) {
@@ -365,7 +381,6 @@ object CaptureCoordinator {
 
             // 分類完全動態：餵實際用過嘅分類樹；一個都冇就交俾 AI 自己作
             val categoryTree = app.repository.categoryTree()
-            val cloudReady = CloudAnalyzer.isReady(appContext)
             val cloudResult = if (cloudReady) {
                 LiveUpdateManager.showProgress(appContext, itemId, "雲端 AI 分析中", 75, "分析中")
                 AnalysisLog.log(appContext, TAG, "使用雲端 AI 分析 #$itemId")
@@ -553,8 +568,8 @@ object CaptureCoordinator {
             }
     }
 
-    /** 清理孤兒截圖檔同過期分享暫存檔（每個進程只跑一次，失敗唔拋出）。 */
-    suspend fun cleanupOrphanFiles(context: Context) {
+    /** 清理孤兒截圖檔、過期分享暫存檔及舊版模型檔（每個進程僅執行一次，失敗不拋出）。 */
+    suspend fun cleanupOrphanFiles(context: Context): Unit = withContext(Dispatchers.IO) {
         val appContext = context.applicationContext
         val app = appContext as PigeonApp
         try {
@@ -594,6 +609,8 @@ object CaptureCoordinator {
                     }
                 }
             }
+
+            MediaPipeAnalyzer.deleteLegacyModels(appContext)
 
             if (deletedShots > 0 || deletedCache > 0) {
                 AnalysisLog.log(

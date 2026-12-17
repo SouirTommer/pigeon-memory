@@ -132,10 +132,17 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
                 }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
-    /** 現有分類 = 預設分類 + 資料庫入面用緊嘅（連 AI 動態生成嘅）。 */
+    /** 首頁篩選用大分類（包含數量大於 0 的「待分類」）。 */
+    val filterCategories: StateFlow<List<String>> =
+        categoryCounts
+            .map { counts -> counts.filterValues { it > 0 }.keys.toList() }
+            .distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** 現有分類（排除「待分類」，供詳情頁分類選擇器使用）。 */
     val categories: StateFlow<List<String>> =
         categoryCounts
-            .map { counts -> counts.keys.filter { it != "待分類" } }
+            .map { counts -> counts.filterValues { it > 0 }.keys.filter { it != "待分類" } }
             .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 

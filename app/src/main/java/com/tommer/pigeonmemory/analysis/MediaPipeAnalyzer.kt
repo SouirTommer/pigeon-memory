@@ -125,7 +125,7 @@ object MediaPipeAnalyzer {
         }.onFailure { Log.w(TAG, "Failed to clear legacy cache files", it) }
     }
 
-    private fun deleteLegacyModels(context: Context) {
+    internal fun deleteLegacyModels(context: Context) {
         val modelsDir = File(context.filesDir, "models")
         listOf(OLD_MODEL_FILE_NAME, OLD_E4B_FILE_NAME).forEach { name ->
             runCatching { File(modelsDir, name).let { if (it.exists()) it.delete() } }
