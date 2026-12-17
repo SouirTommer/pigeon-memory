@@ -13,10 +13,43 @@ data class AnalysisResult(
     val entities: Map<String, List<String>>
 )
 
-/** AI 全部失敗時的基本記錄：只保留標題，唔做任何抽取，等用戶之後重新分析。 */
+private val STATUS_BAR_TIME_REGEX =
+    Regex("""^(?:上午|下午|凌晨|早上|中午|晚上)?\d{1,2}[:：]\d{2}(?:[:：]\d{2})?(?:[AaPp][Mm])?$""")
+private val STATUS_BAR_PERCENT_REGEX =
+    Regex("""^[^\p{L}\d]{0,3}\d{1,3}[%％]$""")
+private val STATUS_BAR_SPEED_REGEX =
+    Regex("""^(?:\d+(?:\.\d+)?)?(?:[KMG]?B/s|[KMG]?bps|[KMG]/s)$""", RegexOption.IGNORE_CASE)
+private val STATUS_BAR_NETWORK_REGEX =
+    Regex("""^(?:[2345]G\+?|5GA|5G-A|5GUC|5GUW|LTE\+?|VOLTE|VOWIFI|WIFI|WI-FI|WLAN|HD\d?|NR|H\+?|EDGE|GPRS|VPN|NFC|GPS|SOS|SIM\d?|ESIM|UC|UW|BT|E|G|R|AM|PM|上午|下午)$""", RegexOption.IGNORE_CASE)
+private val STATUS_BAR_PHRASES = setOf("no sim", "no service", "無服務", "僅限緊急通話", "緊急通話", "飛行模式")
+private val STATUS_BAR_SPLIT_REGEX = Regex("""[\s|·•]+""")
+
+private fun isStatusBarToken(token: String): Boolean {
+    if (token.isEmpty()) return true
+    if (STATUS_BAR_TIME_REGEX.matches(token)) return true
+    if (STATUS_BAR_PERCENT_REGEX.matches(token)) return true
+    if (STATUS_BAR_SPEED_REGEX.matches(token)) return true
+    if (STATUS_BAR_NETWORK_REGEX.matches(token)) return true
+    if (token.none { it.isLetter() } && token.length <= 8) return true
+    return false
+}
+
+private fun isStatusBarOrNoiseLine(line: String): Boolean {
+    if (line.none { it.isLetterOrDigit() }) return true
+    if (line.none { it.isLetter() } && line.length <= 12) return true
+    if (line.lowercase() in STATUS_BAR_PHRASES) return true
+    val tokens = line.split(STATUS_BAR_SPLIT_REGEX).filter { it.isNotEmpty() }
+    return tokens.isNotEmpty() && tokens.all { isStatusBarToken(it) }
+}
+
+/** AI 全部失敗時的基本記錄：只保留標題，不做任何抽取，待使用者之後重新分析。 */
 fun bareFallbackResult(rawText: String, ocrText: String, sourceLabel: String): AnalysisResult {
-    val title = (ocrText + "\n" + rawText).lines()
-        .map { it.trim() }.firstOrNull { it.length >= 2 }?.take(40)
+    val candidates = (ocrText + "\n" + rawText).lines()
+        .map { it.trim() }
+        .filter { it.length >= 2 }
+    val title = (candidates.firstOrNull { !isStatusBarOrNoiseLine(it) }
+        ?: candidates.firstOrNull())
+        ?.take(40)
         ?: sourceLabel.ifBlank { "畫面擷取" }
     return AnalysisResult(
         title = title,

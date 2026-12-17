@@ -634,8 +634,16 @@ fun SettingsScreen(
                     if (showDeleteModelDialog) {
                         AlertDialog(
                             onDismissRequest = { showDeleteModelDialog = false },
-                            title = { Text("刪除本地模型") },
-                            text = { Text("確定刪除本地模型（約 $modelSizeMb MB）？刪除後需重新下載才能離線分析。") },
+                            title = { Text(if (mpReady) "刪除本地模型" else "刪除下載暫存") },
+                            text = {
+                                Text(
+                                    if (mpReady) {
+                                        "確定刪除本地模型（約 $modelSizeMb MB）？刪除後需重新下載才能離線分析。"
+                                    } else {
+                                        "確定刪除未完成的下載暫存（約 $modelSizeMb MB）？刪除後下次需重新下載。"
+                                    }
+                                )
+                            },
                             confirmButton = {
                                 TextButton(onClick = {
                                     showDeleteModelDialog = false
@@ -678,7 +686,7 @@ fun SettingsScreen(
                             "下載中 ${st.percent}%（${st.downloadedMb}/${st.totalMb} MB）"
                         is MediaPipeAnalyzer.DownloadState.Error -> "下載失敗：${st.message}"
                         else -> if (mpReady) "已就緒（Gemma 4 E2B，可直接讀取截圖）"
-                                else if (modelSizeMb > 0) "模型檔案不完整（${modelSizeMb} MB），請刪除後重新下載"
+                                else if (modelSizeMb > 0) "下載未完成（已下載 ${modelSizeMb} MB），可繼續下載或刪除暫存"
                                 else "未下載（約 2.6GB，下載後背景分析無需等待開啟 App）"
                     }
                     ListItem(
@@ -695,17 +703,26 @@ fun SettingsScreen(
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.End
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
                     ) {
                         if (downloading != null) {
                             OutlinedButton(
                                 onClick = { MediaPipeAnalyzer.cancelDownload() }
                             ) { Text("取消下載") }
-                        } else if (mpReady || modelSizeMb > 0) {
+                        } else if (mpReady) {
                             OutlinedButton(
                                 onClick = { showDeleteModelDialog = true },
                                 enabled = !deletingModel
                             ) { Text(if (deletingModel) "刪除中…" else "刪除模型") }
+                        } else if (modelSizeMb > 0) {
+                            OutlinedButton(
+                                onClick = { showDeleteModelDialog = true },
+                                enabled = !deletingModel
+                            ) { Text(if (deletingModel) "刪除中…" else "刪除暫存") }
+                            FilledTonalButton(
+                                onClick = { MediaPipeAnalyzer.startDownload(context) },
+                                enabled = !deletingModel
+                            ) { Text("繼續下載") }
                         } else {
                             FilledTonalButton(
                                 onClick = { MediaPipeAnalyzer.startDownload(context) }

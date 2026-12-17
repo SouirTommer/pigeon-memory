@@ -144,8 +144,14 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
         repo.observeSourceLabels()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    private val _isArchiveLoading = MutableStateFlow(true)
+    /** 封存列表首次載入中（Flow 未有任何發射）為 true；已封存頁顯示進度圈而非空狀態。 */
+    val isArchiveLoading: StateFlow<Boolean> = _isArchiveLoading
+
     val archivedItems: StateFlow<List<MemoryListItem>> =
         repo.observeArchived()
+            .onStart { _isArchiveLoading.value = true }
+            .onEach { _isArchiveLoading.value = false }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _showOriginalCleanupPrompt = MutableStateFlow(Prefs(app).showOriginalCleanupPrompt)

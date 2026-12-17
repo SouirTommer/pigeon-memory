@@ -56,6 +56,7 @@ private val SeedLight = lightColorScheme(
     onPrimary = Color.White,
     primaryContainer = Color(0xFFD8E9F8),
     onPrimaryContainer = Color(0xFF0A2C4E),
+    inversePrimary = Color(0xFF8FC3F2),
     secondary = Color(0xFF5A6B7D),
     onSecondary = Color.White,
     secondaryContainer = Color(0xFFDCE4EC),
@@ -70,6 +71,7 @@ private val SeedLight = lightColorScheme(
     onSurface = Color(0xFF141A21),
     surfaceVariant = Color(0xFFE3EAF1),
     onSurfaceVariant = Color(0xFF43536A),
+    surfaceTint = Color(0xFF2F6DB3),
     outline = Color(0xFF8A9BAE),
     outlineVariant = Color(0xFFC9D5E1),
     surfaceContainerLowest = Color.White,
@@ -88,6 +90,7 @@ private val SeedDark = darkColorScheme(
     onPrimary = Color(0xFF06325E),
     primaryContainer = Color(0xFF1D4E79),
     onPrimaryContainer = Color(0xFFD8E9F8),
+    inversePrimary = Color(0xFF2F6DB3),
     secondary = Color(0xFFB7C7D9),
     onSecondary = Color(0xFF22303F),
     secondaryContainer = Color(0xFF36475B),
@@ -102,6 +105,7 @@ private val SeedDark = darkColorScheme(
     onSurface = Color(0xFFE6EDF3),
     surfaceVariant = Color(0xFF2A3644),
     onSurfaceVariant = Color(0xFFB9C7D4),
+    surfaceTint = Color(0xFF8FC3F2),
     outline = Color(0xFF63758A),
     outlineVariant = Color(0xFF3A4757),
     surfaceContainerLowest = Color(0xFF090D12),
@@ -133,7 +137,8 @@ val AccentOptions = listOf(
 )
 
 /**
- * 以指定強調色產生完整配色，只替換 primary、secondary、tertiary 三組顏色。
+ * 以指定強調色產生完整配色，替換 primary、secondary、tertiary 三組顏色，
+ * 以及對應的 inversePrimary 與 surfaceTint。
  * surface、background、error 等顏色一律沿用種子配色。
  */
 fun accentColorScheme(accentKey: String, dark: Boolean): ColorScheme {
@@ -147,6 +152,7 @@ fun accentColorScheme(accentKey: String, dark: Boolean): ColorScheme {
             onPrimary = tone(0xFFFFFFFF, 0xFF00372F),
             primaryContainer = tone(0xFFB2DFDB, 0xFF004D40),
             onPrimaryContainer = tone(0xFF00201A, 0xFFB2DFDB),
+            inversePrimary = tone(0xFF80D5C8, 0xFF00695C),
             secondary = tone(0xFF4A6360, 0xFFB0CCCA),
             onSecondary = tone(0xFFFFFFFF, 0xFF1B3532),
             secondaryContainer = tone(0xFFCCE8E4, 0xFF324B49),
@@ -154,13 +160,15 @@ fun accentColorScheme(accentKey: String, dark: Boolean): ColorScheme {
             tertiary = tone(0xFF456179, 0xFFAFC9E8),
             onTertiary = tone(0xFFFFFFFF, 0xFF152F45),
             tertiaryContainer = tone(0xFFD7E4FF, 0xFF2C4961),
-            onTertiaryContainer = tone(0xFF0A1C2E, 0xFFD7E4FF)
+            onTertiaryContainer = tone(0xFF0A1C2E, 0xFFD7E4FF),
+            surfaceTint = tone(0xFF00695C, 0xFF80D5C8)
         )
         "green" -> base.copy(
             primary = tone(0xFF2E6B2F, 0xFF8FD684),
             onPrimary = tone(0xFFFFFFFF, 0xFF00390A),
             primaryContainer = tone(0xFFB7F0A7, 0xFF18541E),
             onPrimaryContainer = tone(0xFF062105, 0xFFB7F0A7),
+            inversePrimary = tone(0xFF8FD684, 0xFF2E6B2F),
             secondary = tone(0xFF52634E, 0xFFB9CCB2),
             onSecondary = tone(0xFFFFFFFF, 0xFF243422),
             secondaryContainer = tone(0xFFD5E8D0, 0xFF3A4B37),
@@ -168,13 +176,15 @@ fun accentColorScheme(accentKey: String, dark: Boolean): ColorScheme {
             tertiary = tone(0xFF38656A, 0xFFA0CED4),
             onTertiary = tone(0xFFFFFFFF, 0xFF00363B),
             tertiaryContainer = tone(0xFFBCEBF0, 0xFF1E4D52),
-            onTertiaryContainer = tone(0xFF001F23, 0xFFBCEBF0)
+            onTertiaryContainer = tone(0xFF001F23, 0xFFBCEBF0),
+            surfaceTint = tone(0xFF2E6B2F, 0xFF8FD684)
         )
         "purple" -> base.copy(
             primary = tone(0xFF7450A5, 0xFFD9B9FF),
             onPrimary = tone(0xFFFFFFFF, 0xFF2E0B52),
             primaryContainer = tone(0xFFEEDBFF, 0xFF5B3785),
             onPrimaryContainer = tone(0xFF25005A, 0xFFEEDBFF),
+            inversePrimary = tone(0xFFD9B9FF, 0xFF7450A5),
             secondary = tone(0xFF645A70, 0xFFCEC2DB),
             onSecondary = tone(0xFFFFFFFF, 0xFF332D3D),
             secondaryContainer = tone(0xFFEADDF1, 0xFF4A4254),
@@ -182,13 +192,15 @@ fun accentColorScheme(accentKey: String, dark: Boolean): ColorScheme {
             tertiary = tone(0xFF7E5263, 0xFFEFB8CC),
             onTertiary = tone(0xFFFFFFFF, 0xFF492535),
             tertiaryContainer = tone(0xFFFFD8E7, 0xFF63384A),
-            onTertiaryContainer = tone(0xFF30101F, 0xFFFFD8E7)
+            onTertiaryContainer = tone(0xFF30101F, 0xFFFFD8E7),
+            surfaceTint = tone(0xFF7450A5, 0xFFD9B9FF)
         )
         "pink" -> base.copy(
             primary = tone(0xFFAD3F72, 0xFFFFAFD0),
             onPrimary = tone(0xFFFFFFFF, 0xFF4B0A2B),
             primaryContainer = tone(0xFFFFD8E7, 0xFF7F294F),
             onPrimaryContainer = tone(0xFF3E001F, 0xFFFFD8E7),
+            inversePrimary = tone(0xFFFFAFD0, 0xFFAD3F72),
             secondary = tone(0xFF74565F, 0xFFE3BDC5),
             onSecondary = tone(0xFFFFFFFF, 0xFF2A1520),
             secondaryContainer = tone(0xFFFCD9E2, 0xFF5B3F48),
@@ -196,13 +208,15 @@ fun accentColorScheme(accentKey: String, dark: Boolean): ColorScheme {
             tertiary = tone(0xFF7D563B, 0xFFF0BB98),
             onTertiary = tone(0xFFFFFFFF, 0xFF4A2813),
             tertiaryContainer = tone(0xFFFFDBC8, 0xFF653F2A),
-            onTertiaryContainer = tone(0xFF311302, 0xFFFFDBC8)
+            onTertiaryContainer = tone(0xFF311302, 0xFFFFDBC8),
+            surfaceTint = tone(0xFFAD3F72, 0xFFFFAFD0)
         )
         "orange" -> base.copy(
             primary = tone(0xFF9A4A00, 0xFFFFB77A),
             onPrimary = tone(0xFFFFFFFF, 0xFF431200),
             primaryContainer = tone(0xFFFFDBC5, 0xFF713700),
             onPrimaryContainer = tone(0xFF321200, 0xFFFFDBC5),
+            inversePrimary = tone(0xFFFFB77A, 0xFF9A4A00),
             secondary = tone(0xFF765847, 0xFFE5BFA9),
             onSecondary = tone(0xFFFFFFFF, 0xFF432B1B),
             secondaryContainer = tone(0xFFFFDBC9, 0xFF5D402E),
@@ -210,13 +224,15 @@ fun accentColorScheme(accentKey: String, dark: Boolean): ColorScheme {
             tertiary = tone(0xFF646031, 0xFFCFCA8A),
             onTertiary = tone(0xFFFFFFFF, 0xFF333107),
             tertiaryContainer = tone(0xFFECE6B0, 0xFF4B491B),
-            onTertiaryContainer = tone(0xFF1E1C00, 0xFFECE6B0)
+            onTertiaryContainer = tone(0xFF1E1C00, 0xFFECE6B0),
+            surfaceTint = tone(0xFF9A4A00, 0xFFFFB77A)
         )
         "red" -> base.copy(
             primary = tone(0xFFBA1A1A, 0xFFFFB4AB),
             onPrimary = tone(0xFFFFFFFF, 0xFF690005),
             primaryContainer = tone(0xFFFFDAD6, 0xFF93000A),
             onPrimaryContainer = tone(0xFF410002, 0xFFFFDAD6),
+            inversePrimary = tone(0xFFFFB4AB, 0xFFBA1A1A),
             secondary = tone(0xFF775653, 0xFFE7BDB8),
             onSecondary = tone(0xFFFFFFFF, 0xFF442926),
             secondaryContainer = tone(0xFFFFDAD6, 0xFF5D3F3C),
@@ -224,13 +240,15 @@ fun accentColorScheme(accentKey: String, dark: Boolean): ColorScheme {
             tertiary = tone(0xFF715B2E, 0xFFE0C38D),
             onTertiary = tone(0xFFFFFFFF, 0xFF402D00),
             tertiaryContainer = tone(0xFFFDE1A6, 0xFF584419),
-            onTertiaryContainer = tone(0xFF261900, 0xFFFDE1A6)
+            onTertiaryContainer = tone(0xFF261900, 0xFFFDE1A6),
+            surfaceTint = tone(0xFFBA1A1A, 0xFFFFB4AB)
         )
         "yellow" -> base.copy(
             primary = tone(0xFF6D5E00, 0xFFE7C349),
             onPrimary = tone(0xFFFFFFFF, 0xFF393000),
             primaryContainer = tone(0xFFFFEA6B, 0xFF544600),
             onPrimaryContainer = tone(0xFF221B00, 0xFFFFEA6B),
+            inversePrimary = tone(0xFFE7C349, 0xFF6D5E00),
             secondary = tone(0xFF665F3F, 0xFFD0C6A0),
             onSecondary = tone(0xFFFFFFFF, 0xFF353015),
             secondaryContainer = tone(0xFFEDE3B8, 0xFF4D462A),
@@ -238,7 +256,8 @@ fun accentColorScheme(accentKey: String, dark: Boolean): ColorScheme {
             tertiary = tone(0xFF43664F, 0xFFA9D0B3),
             onTertiary = tone(0xFFFFFFFF, 0xFF113421),
             tertiaryContainer = tone(0xFFC5ECCE, 0xFF2C4D37),
-            onTertiaryContainer = tone(0xFF002110, 0xFFC5ECCE)
+            onTertiaryContainer = tone(0xFF002110, 0xFFC5ECCE),
+            surfaceTint = tone(0xFF6D5E00, 0xFFE7C349)
         )
         else -> base
     }

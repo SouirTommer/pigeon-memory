@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.tommer.pigeonmemory.ui
 
 import androidx.activity.compose.BackHandler
@@ -28,6 +30,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,6 +69,7 @@ fun ArchiveScreen(
     onOpenItem: (Long) -> Unit
 ) {
     val archivedItems by vm.archivedItems.collectAsStateWithLifecycle()
+    val isArchiveLoading by vm.isArchiveLoading.collectAsStateWithLifecycle()
     val haptics = LocalHapticFeedback.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -80,8 +84,8 @@ fun ArchiveScreen(
     var showDeleteSelectedDialog by remember { mutableStateOf(false) }
     fun exitSelection() { selectionMode = false; selectedIds = emptySet() }
 
-    LaunchedEffect(selectionMode, archivedItems) {
-        if (selectionMode) {
+    LaunchedEffect(selectionMode, isArchiveLoading, archivedItems) {
+        if (selectionMode && (!isArchiveLoading || archivedItems.isNotEmpty())) {
             selectedIds = selectedIds.intersect(archivedItems.map { it.id }.toSet())
             if (selectedIds.isEmpty()) selectionMode = false
         }
@@ -210,7 +214,17 @@ fun ArchiveScreen(
             }
         }
     ) { padding ->
-        if (archivedItems.isEmpty()) {
+        if (isArchiveLoading && archivedItems.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .padding(padding)
+                    .fillMaxSize()
+                    .padding(32.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularWavyProgressIndicator()
+            }
+        } else if (archivedItems.isEmpty()) {
             Box(
                 modifier = Modifier
                     .padding(padding)

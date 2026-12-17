@@ -457,9 +457,9 @@ object CaptureCoordinator {
     }
 
     /**
-     * 統一恢復入口：處理卡住嘅 analyzing 項目（cleanupStale 同 AnalysisService 共用，
-     * 避免兩邊各行各路互相打架）。只處理唔喺本進程運行中嘅項目；
-     * 有分析痕跡就保留內容還原 done，截圖仲喺度就重新排隊，截圖冇咗就補基本記錄。
+     * 統一恢復入口：處理卡住的 analyzing 項目（cleanupStale 與 AnalysisService 共用，
+     * 避免兩邊各自執行互相衝突）。只處理不在本進程運行中的項目；
+     * 有分析痕跡就保留內容還原 done，截圖仍在或為純文字記憶就重新排隊，否則補基本記錄。
      */
     suspend fun recoverStuckAnalyzing(context: Context) {
         val appContext = context.applicationContext
@@ -476,7 +476,9 @@ object CaptureCoordinator {
                     AnalysisLog.log(appContext, TAG, "恢復中斷分析 #${item.id}：保留原有內容並還原 done")
                 } else {
                     val shotFile = item.screenshotPath?.let { File(it) }
-                    if (shotFile != null && shotFile.isFile) {
+                    val canReanalyze = (shotFile != null && shotFile.isFile) ||
+                        (item.screenshotPath == null && item.rawText.isNotBlank())
+                    if (canReanalyze) {
                         // 預先標記避免退回 pending 後、服務接手前被新擷取或清理刪掉。
                         markAnalysisStarted(item.id)
                         try {
@@ -523,10 +525,11 @@ object CaptureCoordinator {
                             ocrText = item.ocrText,
                             analyzer = "none"
                         )
-                        // 只有原子補完成功先收通知；正常分析已完成的項目唔再覆寫。
+                        // 只有原子補完成功才收通知；正常分析已完成的項目不再覆寫。
                         if (updated == 1) {
                             LiveUpdateManager.finish(appContext, item.id)
-                            AnalysisLog.log(appContext, TAG, "恢復中斷分析 #${item.id}：截圖已遺失，已補基本記錄")
+                            val reason = if (item.screenshotPath != null) "截圖已遺失" else "無可分析內容"
+                            AnalysisLog.log(appContext, TAG, "恢復中斷分析 #${item.id}：$reason，已補基本記錄")
                         }
                     }
                 }

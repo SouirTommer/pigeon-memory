@@ -186,28 +186,51 @@ object MediaPipeAnalyzer {
                 var conn: HttpURLConnection? = null
                 try {
                     target.parentFile?.mkdirs()
-                    val existingBytes = if (tmp.exists() && tmp.length() > 0L) tmp.length() else 0L
+                    fun openConnection(rangeStart: Long): HttpURLConnection =
+                        (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
+                            instanceFollowRedirects = true
+                            connectTimeout = 30_000
+                            readTimeout = 60_000
+                            requestMethod = "GET"
+                            if (rangeStart > 0L) {
+                                setRequestProperty("Range", "bytes=$rangeStart-")
+                            }
+                        }
+
+                    var existingBytes = if (tmp.exists() && tmp.length() > 0L) tmp.length() else 0L
                     val requiredBytes = MIN_MODEL_SIZE_BYTES + 512L * 1024L * 1024L
                     if (appCtx.filesDir.usableSpace + existingBytes < requiredBytes) {
                         throw IOException("儲存空間不足，至少需要 ${requiredBytes / (1024L * 1024L)} MB")
                     }
                     downloadState.value = DownloadState.Downloading(0, 0, 0)
 
-                    conn = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
-                        instanceFollowRedirects = true
-                        connectTimeout = 30_000
-                        readTimeout = 60_000
-                        requestMethod = "GET"
-                        if (existingBytes > 0L) {
-                            setRequestProperty("Range", "bytes=$existingBytes-")
-                        }
-                    }
-                    activeConnection = conn
+                    var activeConn = openConnection(existingBytes)
+                    conn = activeConn
+                    activeConnection = activeConn
                     currentCoroutineContext().ensureActive()
-                    conn.connect()
+                    activeConn.connect()
                     currentCoroutineContext().ensureActive()
 
-                    val code = conn.responseCode
+                    var code = activeConn.responseCode
+                    if (code == 416 && existingBytes > 0L) {
+                        Log.w(
+                            TAG,
+                            "HTTP 416 for Range bytes=$existingBytes-; deleting partial file and retrying without Range"
+                        )
+                        runCatching { activeConn.disconnect() }
+                        conn = null
+                        activeConnection = null
+                        runCatching { if (tmp.exists()) tmp.delete() }
+                        existingBytes = 0L
+
+                        activeConn = openConnection(0L)
+                        conn = activeConn
+                        activeConnection = activeConn
+                        currentCoroutineContext().ensureActive()
+                        activeConn.connect()
+                        currentCoroutineContext().ensureActive()
+                        code = activeConn.responseCode
+                    }
                     if (code in 400..499) throw PermanentDownloadException("HTTP $code")
                     if (code !in 200..299) throw IOException("HTTP $code")
 
@@ -216,10 +239,10 @@ object MediaPipeAnalyzer {
                         tmp.delete()
                     }
                     val startOffset = if (resuming) existingBytes else 0L
-                    val contentLen = conn.contentLengthLong
+                    val contentLen = activeConn.contentLengthLong
                     val total = when {
                         resuming && contentLen > 0L -> startOffset + contentLen
-                        resuming -> parseContentRangeTotal(conn.getHeaderField("Content-Range"))
+                        resuming -> parseContentRangeTotal(activeConn.getHeaderField("Content-Range"))
                         else -> contentLen
                     }
                     val totalMb = if (total > 0L) total / (1024L * 1024L) else 0L
@@ -234,7 +257,7 @@ object MediaPipeAnalyzer {
                         totalMb = totalMb
                     )
 
-                    conn.inputStream.use { input ->
+                    activeConn.inputStream.use { input ->
                         FileOutputStream(tmp, resuming).use { output ->
                             val buffer = ByteArray(8 * 1024)
                             var downloaded = startOffset
