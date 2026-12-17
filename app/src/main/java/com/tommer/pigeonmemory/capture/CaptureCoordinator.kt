@@ -347,9 +347,10 @@ object CaptureCoordinator {
             if (item.screenshotPath != null) {
                 bmp = com.tommer.pigeonmemory.util.decodeBitmapDownsampled(item.screenshotPath, 2048)
             }
-            if (ocrText.isBlank() && bmp != null) {
+            val ocrBmp = bmp
+            if (ocrText.isBlank() && ocrBmp != null) {
                 LiveUpdateManager.showProgress(appContext, itemId, "辨識文字中", 35, "分析中")
-                ocrText = OcrUtil.recognize(bmp, appContext)
+                ocrText = OcrUtil.recognize(ocrBmp, appContext)
             }
 
             // 分類完全動態：餵實際用過嘅分類樹；一個都冇就交俾 AI 自己作
