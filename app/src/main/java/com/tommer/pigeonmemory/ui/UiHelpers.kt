@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.data.MemoryListItem
@@ -107,4 +108,16 @@ internal fun openAppSettings(context: Context) {
             Uri.parse("package:${context.packageName}")
         )
     )
+}
+
+internal fun openUsageAccessSettings(context: Context) {
+    val packageScoped = Intent(
+        Settings.ACTION_USAGE_ACCESS_SETTINGS,
+        Uri.parse("package:${context.packageName}")
+    )
+    if (!safeStartActivity(context, packageScoped)) {
+        safeStartActivity(context, Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) {
+            Toast.makeText(context, "無法開啟使用情況存取設定", Toast.LENGTH_SHORT).show()
+        }
+    }
 }

@@ -883,7 +883,7 @@ fun SettingsScreen(
                         title = "使用情況存取權（記錄來源 App）",
                         supporting = if (usageAccess) "已授權" else "未授權",
                         onClick = {
-                            safeStartActivity(context, Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                            openUsageAccessSettings(context)
                         }
                     )
                     val delaySec = remember { prefs.lastTriggerDelaySec }

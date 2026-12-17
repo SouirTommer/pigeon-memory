@@ -185,11 +185,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                         body = "用來標示截圖來自哪個 App（可選）。不授權也可正常使用，只是來源標示會留空。",
                         granted = usageGranted,
                         openLabel = "開啟使用情況存取設定",
-                        onOpen = {
-                            runCatching {
-                                context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-                            }
-                        }
+                        onOpen = { openUsageAccessSettings(context) }
                     )
                     STEP_BATTERY -> SystemSettingsStep(
                         icon = Icons.Filled.BatteryChargingFull,

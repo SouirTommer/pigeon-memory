@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.FlowRow
@@ -35,6 +36,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DateRange
@@ -54,12 +56,14 @@ import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -93,10 +97,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.SuggestionChipDefaults
@@ -148,6 +154,7 @@ private sealed interface DetailItemState {
 
 @OptIn(
     ExperimentalMaterial3Api::class,
+    androidx.compose.foundation.ExperimentalFoundationApi::class,
     androidx.compose.foundation.layout.ExperimentalLayoutApi::class
 )
 @Composable
@@ -169,6 +176,7 @@ fun DetailScreen(
     }.collectAsStateWithLifecycle<DetailItemState>(initialValue = initialItemState)
     val item = (itemState as? DetailItemState.Loaded)?.item
     val clipboard = LocalClipboardManager.current
+    val haptics = LocalHapticFeedback.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var showCategorySheet by remember { mutableStateOf(false) }
@@ -507,23 +515,6 @@ fun DetailScreen(
             )
         }
 
-        if (current.status == "analyzing") {
-            Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    CircularWavyProgressIndicator()
-                    Text(
-                        "AI 分析中…",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            return@Scaffold
-        }
-
         val summaryText = current.summary.trim()
         val summaryLines = remember(summaryText) {
             summaryText.lines().map { it.trim() }.filter { it.isNotEmpty() }
@@ -543,6 +534,26 @@ fun DetailScreen(
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            if (current.status == "analyzing") {
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            "AI 分析中…",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            }
+
             // 1. Full-aspect screenshot (rounded corners 28.dp, no crop, tap opens fullscreen viewer)
             if (shot != null && shotExists && shotImageRequest != null) {
                 val imageSizeModifier = if (shotAspectRatio != null) {
@@ -589,11 +600,30 @@ fun DetailScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        "✨ 摘要",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            "✨ 摘要",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (summaryText.isNotEmpty()) {
+                            IconButton(onClick = {
+                                clipboard.setText(AnnotatedString(summaryText))
+                                Toast.makeText(context, "已複製摘要", Toast.LENGTH_SHORT).show()
+                            }) {
+                                Icon(
+                                    Icons.Filled.ContentCopy,
+                                    contentDescription = "複製摘要",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
                     if (summaryLines.isNotEmpty()) {
                         SelectionContainer {
                             if (summaryLines.any { it.startsWith("•") }) {
@@ -622,6 +652,22 @@ fun DetailScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                    if (current.analyzer == "none" && current.status != "analyzing") {
+                        FilledTonalButton(
+                            onClick = { vm.reanalyze(current, silent = true) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp)
+                        ) {
+                            Icon(
+                                Icons.Filled.AutoAwesome,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("使用 AI 分析")
+                        }
                     }
                 }
             }
@@ -707,39 +753,48 @@ fun DetailScreen(
                                                 color = MaterialTheme.colorScheme.onSurface,
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .clickable {
-                                                        val intent = when (label) {
-                                                            "地點" -> buildMapsIntent(v)
-                                                            "電話" -> Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + v.filter { it.isDigit() || it == '+' }))
-                                                            else -> {
-                                                                val raw = v.trim()
-                                                                val normalized = when {
-                                                                    raw.startsWith("www.", ignoreCase = true) -> "https://$raw"
-                                                                    else -> raw
-                                                                }
-                                                                val uri = Uri.parse(normalized)
-                                                                val scheme = uri.scheme
-                                                                if (scheme.equals("http", ignoreCase = true) ||
-                                                                    scheme.equals("https", ignoreCase = true)
-                                                                ) {
-                                                                    Intent(Intent.ACTION_VIEW, uri.normalizeScheme())
-                                                                } else {
-                                                                    null
+                                                    .combinedClickable(
+                                                        onLongClickLabel = "複製$label",
+                                                        onClick = {
+                                                            val intent = when (label) {
+                                                                "地點" -> buildMapsIntent(v)
+                                                                "電話" -> Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + v.filter { it.isDigit() || it == '+' }))
+                                                                else -> {
+                                                                    val raw = v.trim()
+                                                                    val normalized = when {
+                                                                        raw.startsWith("www.", ignoreCase = true) -> "https://$raw"
+                                                                        else -> raw
+                                                                    }
+                                                                    val uri = Uri.parse(normalized)
+                                                                    val scheme = uri.scheme
+                                                                    if (scheme.equals("http", ignoreCase = true) ||
+                                                                        scheme.equals("https", ignoreCase = true)
+                                                                    ) {
+                                                                        Intent(Intent.ACTION_VIEW, uri.normalizeScheme())
+                                                                    } else {
+                                                                        null
+                                                                    }
                                                                 }
                                                             }
-                                                        }
-                                                        if (intent == null) {
-                                                            scope.launch {
-                                                                snackbarHostState.showSnackbar("無法開啟此連結")
-                                                            }
-                                                        } else {
-                                                            safeStartActivity(context, intent) {
+                                                            if (intent == null) {
                                                                 scope.launch {
-                                                                    snackbarHostState.showSnackbar("找不到可處理此操作的 App")
+                                                                    snackbarHostState.showSnackbar("無法開啟此連結")
+                                                                }
+                                                            } else {
+                                                                safeStartActivity(context, intent) {
+                                                                    scope.launch {
+                                                                        snackbarHostState.showSnackbar("找不到可處理此操作的 App")
+                                                                    }
                                                                 }
                                                             }
+                                                        },
+                                                        onLongClick = {
+                                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                            clipboard.setText(AnnotatedString(v))
+                                                            val displayValue = if (v.length > 40) v.take(40) + "…" else v
+                                                            Toast.makeText(context, "已複製：$displayValue", Toast.LENGTH_SHORT).show()
                                                         }
-                                                    }
+                                                    )
                                             )
                                         }
                                     }

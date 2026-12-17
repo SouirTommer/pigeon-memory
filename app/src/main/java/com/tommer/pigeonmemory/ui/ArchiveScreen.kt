@@ -1,11 +1,20 @@
 package com.tommer.pigeonmemory.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -14,12 +23,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -34,10 +42,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,24 +69,45 @@ fun ArchiveScreen(
     val haptics = LocalHapticFeedback.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    var menuItemId by remember { mutableStateOf<Long?>(null) }
-    var deleteItemId by remember { mutableStateOf<Long?>(null) }
 
-    deleteItemId?.let { targetId ->
+    var selectionMode by rememberSaveable { mutableStateOf(false) }
+    var selectedIds by rememberSaveable(
+        stateSaver = androidx.compose.runtime.saveable.listSaver<Set<Long>, Long>(
+            save = { it.toList() },
+            restore = { it.toSet() }
+        )
+    ) { mutableStateOf<Set<Long>>(emptySet()) }
+    var showDeleteSelectedDialog by remember { mutableStateOf(false) }
+    fun exitSelection() { selectionMode = false; selectedIds = emptySet() }
+
+    LaunchedEffect(selectionMode, archivedItems) {
+        if (selectionMode) {
+            selectedIds = selectedIds.intersect(archivedItems.map { it.id }.toSet())
+            if (selectedIds.isEmpty()) selectionMode = false
+        }
+    }
+
+    BackHandler(enabled = selectionMode) {
+        exitSelection()
+    }
+
+    if (showDeleteSelectedDialog) {
         AlertDialog(
-            onDismissRequest = { deleteItemId = null },
-            title = { Text("刪除此則記憶？") },
+            onDismissRequest = { showDeleteSelectedDialog = false },
+            title = { Text("刪除 ${selectedIds.size} 則記憶？") },
             text = { Text("刪除後無法復原。") },
             confirmButton = {
                 TextButton(onClick = {
-                    deleteItemId = null
-                    vm.deleteAll(listOf(targetId))
+                    showDeleteSelectedDialog = false
+                    val ids = selectedIds.toList()
+                    vm.deleteAll(ids)
+                    exitSelection()
                 }) {
                     Text("刪除")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deleteItemId = null }) {
+                TextButton(onClick = { showDeleteSelectedDialog = false }) {
                     Text("取消")
                 }
             }
@@ -86,14 +117,97 @@ fun ArchiveScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = { Text("已封存") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
+            AnimatedContent(
+                targetState = selectionMode,
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.TopCenter,
+                transitionSpec = {
+                    (
+                        fadeIn(animationSpec = tween(220)) +
+                            slideInVertically(
+                                animationSpec = tween(220),
+                                initialOffsetY = { height -> -height / 6 }
+                            )
+                        ).togetherWith(
+                        fadeOut(animationSpec = tween(220)) +
+                            slideOutVertically(
+                                animationSpec = tween(220),
+                                targetOffsetY = { height -> height / 6 }
+                            )
+                    )
+                },
+                contentKey = { it },
+                label = "archiveTopBar"
+            ) { selecting ->
+                if (selecting) {
+                    TopAppBar(
+                        title = { Text("已選 ${selectedIds.size} 項") },
+                        navigationIcon = {
+                            IconButton(onClick = { exitSelection() }) {
+                                Icon(Icons.Filled.Close, contentDescription = "取消選取")
+                            }
+                        },
+                        actions = {
+                            TextButton(onClick = {
+                                selectedIds = if (selectedIds.size == archivedItems.size) emptySet()
+                                else archivedItems.map { it.id }.toSet()
+                                if (selectedIds.isEmpty()) selectionMode = false
+                            }) {
+                                Text(
+                                    if (selectedIds.size == archivedItems.size && archivedItems.isNotEmpty()) {
+                                        "取消全選"
+                                    } else {
+                                        "全選"
+                                    }
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    val ids = selectedIds.toList()
+                                    vm.setArchivedAll(ids, false)
+                                    exitSelection()
+                                    scope.launch {
+                                        snackbarHostState.currentSnackbarData?.dismiss()
+                                        val result = snackbarHostState.showSnackbar(
+                                            message = "已取消封存 ${ids.size} 則記憶",
+                                            actionLabel = "復原",
+                                            duration = SnackbarDuration.Short
+                                        )
+                                        if (result == SnackbarResult.ActionPerformed) {
+                                            vm.setArchivedAll(ids, true)
+                                        }
+                                    }
+                                },
+                                enabled = selectedIds.isNotEmpty()
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Unarchive,
+                                    contentDescription = "取消封存所選"
+                                )
+                            }
+                            IconButton(
+                                onClick = { showDeleteSelectedDialog = true },
+                                enabled = selectedIds.isNotEmpty()
+                            ) {
+                                Icon(
+                                    Icons.Filled.Delete,
+                                    contentDescription = "刪除所選",
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                    )
+                } else {
+                    TopAppBar(
+                        title = { Text("已封存") },
+                        navigationIcon = {
+                            IconButton(onClick = onBack) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                            }
+                        }
+                    )
                 }
-            )
+            }
         }
     ) { padding ->
         if (archivedItems.isEmpty()) {
@@ -141,63 +255,26 @@ fun ArchiveScreen(
                     .fillMaxSize()
             ) {
                 items(archivedItems, key = { it.id }, contentType = { "memory" }) { item ->
-                    Box(modifier = Modifier.animateItem(placementSpec = null)) {
-                        MemoryCard(
-                            item = item,
-                            onClick = { onOpenItem(item.id) },
-                            onLongClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                menuItemId = item.id
-                            },
-                            onLongClickLabel = "顯示選項",
-                            showArchivedBadge = false
-                        )
-                        DropdownMenu(
-                            expanded = menuItemId == item.id,
-                            onDismissRequest = { menuItemId = null }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("取消封存") },
-                                leadingIcon = {
-                                    Icon(Icons.Outlined.Unarchive, contentDescription = null)
-                                },
-                                onClick = {
-                                    menuItemId = null
-                                    vm.setArchived(item.id, false)
-                                    scope.launch {
-                                        snackbarHostState.currentSnackbarData?.dismiss()
-                                        val result = snackbarHostState.showSnackbar(
-                                            message = "已取消封存",
-                                            actionLabel = "復原",
-                                            duration = SnackbarDuration.Short
-                                        )
-                                        if (result == SnackbarResult.ActionPerformed) {
-                                            vm.setArchived(item.id, true)
-                                        }
-                                    }
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        "刪除",
-                                        color = MaterialTheme.colorScheme.error
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        Icons.Filled.Delete,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.error
-                                    )
-                                },
-                                onClick = {
-                                    menuItemId = null
-                                    deleteItemId = item.id
-                                }
-                            )
-                        }
-                    }
+                    MemoryCard(
+                        item = item,
+                        modifier = Modifier.animateItem(placementSpec = null),
+                        selectionMode = selectionMode,
+                        selected = item.id in selectedIds,
+                        onClick = {
+                            if (selectionMode) {
+                                selectedIds = if (item.id in selectedIds) selectedIds - item.id else selectedIds + item.id
+                                if (selectedIds.isEmpty()) selectionMode = false
+                            } else {
+                                onOpenItem(item.id)
+                            }
+                        },
+                        onLongClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            selectionMode = true
+                            selectedIds = selectedIds + item.id
+                        },
+                        showArchivedBadge = false
+                    )
                 }
             }
         }
