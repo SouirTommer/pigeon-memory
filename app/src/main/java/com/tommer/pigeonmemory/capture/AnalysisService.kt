@@ -143,13 +143,7 @@ class AnalysisService : Service() {
                     }
                 }
             } finally {
-                // 背景分析完即刻放走本地模型，釋放幾 GB RAM（busy 就自動跳過）
-                try {
-                    MediaPipeAnalyzer.unloadEngine()
-                } catch (t: Throwable) {
-                    Log.w(TAG, "unloadEngine failed", t)
-                }
-                // enqueue 同 draining 用同一把鎖；有新項目就由新 worker 再抽乾。
+                // enqueue 與 draining 共用同一把鎖；先檢查佇列，僅於佇列為空進入閒置時才卸載模型。
                 val idleStopId = synchronized(queue) {
                     if (queue.isEmpty()) {
                         draining = false
@@ -158,7 +152,17 @@ class AnalysisService : Service() {
                         -1
                     }
                 }
-                if (idleStopId >= 0) finishUp(idleStopId, lastItemId) else drain()
+                if (idleStopId >= 0) {
+                    // 背景分析完成並進入閒置後立即釋放本地模型，歸還記憶體（busy 時會自動跳過）
+                    try {
+                        MediaPipeAnalyzer.unloadEngine()
+                    } catch (t: Throwable) {
+                        Log.w(TAG, "unloadEngine failed", t)
+                    }
+                    finishUp(idleStopId, lastItemId)
+                } else {
+                    drain()
+                }
             }
         }
     }

@@ -33,6 +33,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
 import java.io.File
+import kotlin.math.roundToInt
 
 class QuickCaptureService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -222,10 +223,25 @@ class QuickCaptureService : Service() {
         val windowManager = getSystemService(WindowManager::class.java)
             ?: throw IllegalStateException("無法取得 WindowManager")
         val bounds = windowManager.maximumWindowMetrics.bounds
-        val width = bounds.width()
-        val height = bounds.height()
-        if (width <= 0 || height <= 0) throw IllegalStateException("無效螢幕尺寸")
-        val densityDpi = resources.configuration.densityDpi
+        val rawWidth = bounds.width()
+        val rawHeight = bounds.height()
+        if (rawWidth <= 0 || rawHeight <= 0) throw IllegalStateException("無效螢幕尺寸")
+        val rawDensityDpi = resources.configuration.densityDpi
+
+        val maxEdge = maxOf(rawWidth, rawHeight)
+        val width: Int
+        val height: Int
+        val densityDpi: Int
+        if (maxEdge > MAX_CAPTURE_EDGE) {
+            val scale = MAX_CAPTURE_EDGE.toDouble() / maxEdge.toDouble()
+            width = (rawWidth * scale).roundToInt().coerceIn(1, MAX_CAPTURE_EDGE)
+            height = (rawHeight * scale).roundToInt().coerceIn(1, MAX_CAPTURE_EDGE)
+            densityDpi = (rawDensityDpi * scale).roundToInt().coerceAtLeast(1)
+        } else {
+            width = rawWidth
+            height = rawHeight
+            densityDpi = rawDensityDpi
+        }
 
         val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
         imageReader = reader
@@ -297,7 +313,12 @@ class QuickCaptureService : Service() {
             image.height,
             Bitmap.Config.ARGB_8888
         )
-        padded.copyPixelsFromBuffer(plane.buffer)
+        try {
+            padded.copyPixelsFromBuffer(plane.buffer)
+        } catch (t: Throwable) {
+            padded.recycle()
+            throw t
+        }
         if (rowPadding == 0) return padded
 
         return try {
@@ -344,6 +365,7 @@ class QuickCaptureService : Service() {
         const val EXTRA_RESULT_DATA = "quick_capture_result_data"
 
         private const val TAG = "QuickCapture"
+        private const val MAX_CAPTURE_EDGE = 2048
 
         @Volatile
         private var captureInProgress = false

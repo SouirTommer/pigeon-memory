@@ -166,7 +166,7 @@ object CaptureCoordinator {
                 "擷取失敗：${e.message ?: e.javaClass.simpleName}"
             )
             withContext(Dispatchers.Main) {
-                Toast.makeText(appContext, "擷取失敗：${e.message}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(appContext, "擷取失敗，請稍後再試", Toast.LENGTH_SHORT).show()
             }
             null
         } finally {
@@ -729,9 +729,14 @@ object CaptureCoordinator {
                 withContext(Dispatchers.Main) {
                     Toast.makeText(appContext, "已加入記憶倉，正在分析", Toast.LENGTH_SHORT).show()
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                // 分析／入庫失敗都唔可以俾佢傳到 uncaught-exception handler 度 crash
+                // 分析／入庫失敗不可傳至未捕獲例外處理器而導致崩潰
                 AnalysisLog.log(appContext, TAG, "saveText 失敗：${e.message ?: e.javaClass.simpleName}")
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(appContext, "儲存失敗，請稍後再試", Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }
