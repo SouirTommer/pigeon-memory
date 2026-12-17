@@ -172,6 +172,7 @@ $trailingBlock
             else cleanJsonString(opt(i), "").takeIf { it.isNotEmpty() }
         }
 
+    internal const val MAX_CATEGORY_LENGTH = 24
     internal val RESERVED_CATEGORIES = setOf("全部", "最愛", "待分類")
     internal val RESERVED_SUBCATEGORIES = setOf("全部")
 
@@ -358,9 +359,9 @@ $trailingBlock
             }
             // 分類動態生成：接受 AI 產生的新分類名稱（短名稱且非系統保留名稱才收），否則歸「其他」
             val rawCategory = optCleanString(obj, "category", "")
-            val category = if (rawCategory.length in 1..10 && rawCategory !in RESERVED_CATEGORIES) rawCategory else "其他"
+            val category = if (rawCategory.length in 1..MAX_CATEGORY_LENGTH && rawCategory !in RESERVED_CATEGORIES) rawCategory else "其他"
             val rawSub = optCleanString(obj, "subcategory", "")
-            val subcategory = if (rawSub.length in 1..10 && rawSub !in RESERVED_SUBCATEGORIES) rawSub else ""
+            val subcategory = if (rawSub.length in 1..MAX_CATEGORY_LENGTH && rawSub !in RESERVED_SUBCATEGORIES) rawSub else ""
             val tags = (obj.optJSONArray("tags")?.toCleanStrings() ?: emptyList())
                 .filter { it.isNotBlank() && it != category && it != subcategory }
                 .distinct()

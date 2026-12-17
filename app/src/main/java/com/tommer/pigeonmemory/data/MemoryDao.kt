@@ -114,6 +114,12 @@ interface MemoryDao {
     @Query("SELECT * FROM memory_items WHERE status = 'pending' AND sourceLabel = :sourceLabel")
     suspend fun getPendingBySourceLabel(sourceLabel: String): List<MemoryItem>
 
+    @Query("SELECT id FROM memory_items WHERE status = 'pending' ORDER BY createdAt ASC")
+    fun observePendingIds(): Flow<List<Long>>
+
+    @Query("DELETE FROM memory_items WHERE id IN (:ids) AND status = 'pending'")
+    suspend fun deletePendingByIds(ids: List<Long>)
+
     /** 一般分析認領：只認領 pending。 */
     @Query("UPDATE memory_items SET status = 'analyzing' WHERE id = :id AND status = 'pending'")
     suspend fun claimPendingForAnalysis(id: Long): Int

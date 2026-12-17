@@ -18,22 +18,7 @@ class CaptureActionReceiver : BroadcastReceiver() {
         if (itemId <= 0) return
         when (intent.action) {
             ACTION_ANALYZE -> {
-                // 只收起此待分析項目的提示通知，不影響其他分析中的通知。
-                LiveUpdateManager.dismissPending(context, itemId)
-                // 在啟動服務或退回背景協程前先同步標記，避免新截圖在此期間誤刪已點按分析的項目。
-                CaptureCoordinator.markAnalysisStarted(itemId)
-                try {
-                    // 交由前景服務（dataSync）執行：CPU 推理期間系統不易中止進程；
-                    // 服務會自行 startForeground、分析完成後 unloadEngine 再停止。
-                    try {
-                        AnalysisService.start(context, itemId)
-                    } catch (e: Exception) {
-                        // 無法啟動前景服務（例如受系統背景限制）時，改於背景協程執行。
-                        CaptureCoordinator.startAnalyzePending(context, itemId)
-                    }
-                } finally {
-                    CaptureCoordinator.markAnalysisFinished(itemId)
-                }
+                CaptureCoordinator.enqueuePendingAnalysis(context, itemId)
             }
             ACTION_DISCARD -> {
                 val pending = goAsync()

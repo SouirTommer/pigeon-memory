@@ -1,5 +1,6 @@
 package com.tommer.pigeonmemory.data
 
+import com.tommer.pigeonmemory.analysis.AnalysisParser
 import kotlinx.coroutines.flow.Flow
 
 class MemoryRepository(private val dao: MemoryDao) {
@@ -19,9 +20,9 @@ class MemoryRepository(private val dao: MemoryDao) {
         var remainingNames = 60
         return pairs.groupBy { it.category }.entries.mapNotNull { (rawCat, list) ->
             if (remainingNames <= 0) return@mapNotNull null
-            val cat = rawCat.take(24)
+            val cat = rawCat.take(AnalysisParser.MAX_CATEGORY_LENGTH)
             remainingNames--
-            val subs = list.map { it.subcategory.take(24) }
+            val subs = list.map { it.subcategory.take(AnalysisParser.MAX_CATEGORY_LENGTH) }
                 .filter { it.isNotBlank() }
                 .distinct()
                 .take(remainingNames)
@@ -80,6 +81,11 @@ class MemoryRepository(private val dao: MemoryDao) {
     }
     suspend fun pendingBySourceLabel(sourceLabel: String): List<MemoryItem> =
         dao.getPendingBySourceLabel(sourceLabel)
+    fun observePendingIds(): Flow<List<Long>> = dao.observePendingIds()
+    suspend fun deletePendingByIds(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        ids.chunked(IN_QUERY_CHUNK_SIZE).forEach { chunk -> dao.deletePendingByIds(chunk) }
+    }
     suspend fun claimPendingForAnalysis(id: Long): Int = dao.claimPendingForAnalysis(id)
     suspend fun claimForReanalysis(id: Long): Int = dao.claimForReanalysis(id)
     suspend fun resetToPendingIfAnalyzing(id: Long): Int = dao.resetToPendingIfAnalyzing(id)

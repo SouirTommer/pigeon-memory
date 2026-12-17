@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.FilterList
@@ -62,6 +63,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
@@ -164,6 +166,7 @@ fun HomeScreen(
     }
     val filterCategories by vm.filterCategories.collectAsStateWithLifecycle()
     val sourceApps by vm.sourceApps.collectAsStateWithLifecycle()
+    val pendingIds by vm.pendingIds.collectAsStateWithLifecycle()
     val showOriginalCleanupPrompt by vm.showOriginalCleanupPrompt.collectAsStateWithLifecycle()
     val ingestedOriginals = if (showOriginalCleanupPrompt) {
         vm.ingestedOriginals.collectAsStateWithLifecycle().value
@@ -815,6 +818,14 @@ fun HomeScreen(
                     CircularWavyProgressIndicator()
                 }
             } else if (items.isEmpty()) {
+                if (pendingIds.isNotEmpty() && !selectionMode) {
+                    PendingCapturesPromptCard(
+                        count = pendingIds.size,
+                        onAnalyzeAll = { vm.analyzePending(pendingIds) },
+                        onDismiss = { vm.dismissPending(pendingIds) },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                }
                 if (showOriginalCleanupPrompt && originalCount >= 5) {
                     OriginalCleanupPromptCard(
                         count = originalCount,
@@ -870,6 +881,15 @@ fun HomeScreen(
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 80.dp),
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
+                    if (pendingIds.isNotEmpty() && !selectionMode) {
+                        item(key = "pending_captures_prompt", contentType = "pending_prompt") {
+                            PendingCapturesPromptCard(
+                                count = pendingIds.size,
+                                onAnalyzeAll = { vm.analyzePending(pendingIds) },
+                                onDismiss = { vm.dismissPending(pendingIds) }
+                            )
+                        }
+                    }
                     if (showOriginalCleanupPrompt && originalCount >= 5) {
                         item(key = "original_cleanup_prompt", contentType = "cleanup_prompt") {
                             OriginalCleanupPromptCard(
@@ -1250,6 +1270,65 @@ internal fun rememberOriginalsCleanupLauncher(
                 pendingCount = 0
                 vm.refreshIngestedOriginals()
                 Toast.makeText(context, "無法啟動原圖清理，請重試", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+}
+
+@Composable
+private fun PendingCapturesPromptCard(
+    count: Int,
+    onAnalyzeAll: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer
+        ),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    Icons.Filled.AutoAwesome,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = "有 $count 張待分析截圖",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                TextButton(
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                ) {
+                    Text("略過")
+                }
+                Button(onClick = onAnalyzeAll) {
+                    Text("全部立即分析")
+                }
             }
         }
     }

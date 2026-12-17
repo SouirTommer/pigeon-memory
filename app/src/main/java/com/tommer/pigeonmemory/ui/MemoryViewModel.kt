@@ -12,6 +12,9 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.withContext
+import com.tommer.pigeonmemory.analysis.CloudAnalyzer
+import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
+import com.tommer.pigeonmemory.capture.AnalysisService
 import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import com.tommer.pigeonmemory.capture.LiveUpdateManager
 import com.tommer.pigeonmemory.data.MemoryItem
@@ -149,6 +152,17 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
     /** 用過嘅來源 App（唔包空字串）。 */
     val sourceApps: StateFlow<List<String>> =
         repo.observeSourceLabels()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** 尚未排入分析的待分析截圖 ID（排除已在佇列或分析中的項目）。 */
+    val pendingIds: StateFlow<List<Long>> =
+        combine(
+            repo.observePendingIds(),
+            CaptureCoordinator.activeAnalysisIds
+        ) { ids, activeIds ->
+            ids.filterNot { it in activeIds || AnalysisService.isActive(it) }
+        }
+            .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _isArchiveLoading = MutableStateFlow(true)
@@ -451,7 +465,56 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
             repo.updateCategory(itemId, newCategory, newSubcategory)
         }
 
-    fun reanalyze(item: MemoryItem, silent: Boolean = false) {
+    fun analyzePending(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        val context = getApplication<Application>()
+        ids.forEach { id ->
+            if (!CaptureCoordinator.isAnalysisActive(id) && !AnalysisService.isActive(id)) {
+                CaptureCoordinator.enqueuePendingAnalysis(context, id)
+            }
+        }
+    }
+
+    fun dismissPending(ids: List<Long>) = viewModelScope.launch {
+        if (ids.isEmpty()) return@launch
+        val context = getApplication<Application>()
+        withContext(Dispatchers.IO) {
+            val deletable = ids.mapNotNull { id ->
+                if (CaptureCoordinator.isAnalysisActive(id) || AnalysisService.isActive(id)) {
+                    return@mapNotNull null
+                }
+                val item = repo.getById(id) ?: return@mapNotNull null
+                if (item.status != "pending") return@mapNotNull null
+                item
+            }
+            if (deletable.isEmpty()) return@withContext
+            val deletableIds = deletable.map { it.id }
+            val paths = deletable.mapNotNull { it.screenshotPath }.filter { it.isNotBlank() }.distinct()
+            deletableIds.forEach { id ->
+                LiveUpdateManager.dismissPending(context, id)
+            }
+            repo.deletePendingByIds(deletableIds)
+            if (paths.isNotEmpty()) {
+                val stillReferenced = repo.existingScreenshotPaths(paths)
+                paths.forEach { path ->
+                    if (path !in stillReferenced) {
+                        runCatching { File(path).delete() }
+                    }
+                }
+            }
+        }
+    }
+
+    suspend fun isAnalysisEngineReady(): Boolean = withContext(Dispatchers.IO) {
+        val context = getApplication<Application>()
+        CloudAnalyzer.isReady(context) || MediaPipeAnalyzer.isReady(context)
+    }
+
+    fun reanalyze(item: MemoryItem, silent: Boolean = false): Boolean {
+        val alreadyActive = CaptureCoordinator.isAnalysisActive(item.id) ||
+            AnalysisService.isActive(item.id)
+        if (alreadyActive) return false
         CaptureCoordinator.enqueueReanalysis(getApplication<Application>(), item.id, notify = !silent)
+        return true
     }
 }

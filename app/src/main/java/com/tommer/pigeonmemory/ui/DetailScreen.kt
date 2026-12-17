@@ -196,6 +196,16 @@ fun DetailScreen(
             }
         }
     }
+    fun requestReanalyze(target: MemoryItem) {
+        val queued = vm.reanalyze(target, silent = true)
+        if (!queued) return
+        scope.launch {
+            if (vm.isAnalysisEngineReady()) {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar("已排入 AI 分析")
+            }
+        }
+    }
     var showCategorySheet by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showFullImage by remember(itemId) { mutableStateOf(false) }
@@ -437,7 +447,7 @@ fun DetailScreen(
                                     enabled = cur.status != "analyzing",
                                     onClick = {
                                         showOverflowMenu = false
-                                        vm.reanalyze(cur, silent = true)
+                                        requestReanalyze(cur)
                                     }
                                 )
                                 DropdownMenuItem(
@@ -661,7 +671,7 @@ fun DetailScreen(
                     }
                     if (current.analyzer == "none" && current.status != "analyzing") {
                         FilledTonalButton(
-                            onClick = { vm.reanalyze(current, silent = true) },
+                            onClick = { requestReanalyze(current) },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 4.dp)
@@ -1077,7 +1087,7 @@ fun DetailScreen(
                 }
             }
             if (showNewCategoryDialog) {
-                val trimmedCategory = newCategoryName.trim().take(24)
+                val trimmedCategory = newCategoryName.trim().take(AnalysisParser.MAX_CATEGORY_LENGTH)
                 val isReservedCategory = trimmedCategory in AnalysisParser.RESERVED_CATEGORIES
                 val isCategoryValid = trimmedCategory.isNotEmpty() && !isReservedCategory
                 fun submitNewCategory() {
@@ -1094,7 +1104,7 @@ fun DetailScreen(
                     text = {
                         OutlinedTextField(
                             value = newCategoryName,
-                            onValueChange = { newCategoryName = it.take(24) },
+                            onValueChange = { newCategoryName = it.take(AnalysisParser.MAX_CATEGORY_LENGTH) },
                             label = { Text("分類名稱") },
                             singleLine = true,
                             isError = isReservedCategory,
@@ -1122,7 +1132,7 @@ fun DetailScreen(
                 )
             }
             if (showNewSubcategoryDialog) {
-                val trimmedSubcategory = newSubcategoryName.trim().take(24)
+                val trimmedSubcategory = newSubcategoryName.trim().take(AnalysisParser.MAX_CATEGORY_LENGTH)
                 val isReservedSubcategory = trimmedSubcategory in AnalysisParser.RESERVED_SUBCATEGORIES
                 val isSubcategoryValid = trimmedSubcategory.isNotEmpty() && !isReservedSubcategory
                 fun submitNewSubcategory() {
@@ -1136,7 +1146,7 @@ fun DetailScreen(
                     text = {
                         OutlinedTextField(
                             value = newSubcategoryName,
-                            onValueChange = { newSubcategoryName = it.take(24) },
+                            onValueChange = { newSubcategoryName = it.take(AnalysisParser.MAX_CATEGORY_LENGTH) },
                             label = { Text("子分類名稱") },
                             singleLine = true,
                             isError = isReservedSubcategory,

@@ -47,7 +47,7 @@ class ScreenshotJobService : JobService() {
                     if (advanceWatermark) {
                         try {
                             val latest = ScreenshotWatcher(appContext).latestScreenshotId()
-                            if (prefs.screenshotWatch) {
+                            if (prefs.screenshotWatch && latest > prefs.lastScreenshotId) {
                                 prefs.lastScreenshotId = latest
                             }
                         } catch (e: Exception) { /* 權限未授予則留待下次 */ }

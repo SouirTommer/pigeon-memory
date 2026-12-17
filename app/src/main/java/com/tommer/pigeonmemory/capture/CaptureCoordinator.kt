@@ -20,6 +20,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -40,24 +42,39 @@ object CaptureCoordinator {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val captureMutex = Mutex()
     // 以引用計數追蹤分析中與已排隊項目：多個入口同時標記同一 id 時，任一完成都不會誤清其他入口的標記。
-    private val analysisRefCounts = java.util.concurrent.ConcurrentHashMap<Long, Int>()
+    private val activeIdsLock = Any()
+    private val analysisRefCounts = HashMap<Long, Int>()
+    private val _activeAnalysisIds = MutableStateFlow<Set<Long>>(emptySet())
+    val activeAnalysisIds: StateFlow<Set<Long>> = _activeAnalysisIds
     @Volatile
     private var orphanCleanupDone = false
 
     /** 標記項目正在本進程內排隊或分析中（含 ViewModel 手動重新分析），避免被連拍覆蓋或被 cleanupStale 誤判為中斷。 */
     fun markAnalysisStarted(id: Long) {
-        analysisRefCounts.compute(id) { _, count -> (count ?: 0) + 1 }
+        synchronized(activeIdsLock) {
+            val prev = analysisRefCounts[id] ?: 0
+            analysisRefCounts[id] = prev + 1
+            if (prev == 0) {
+                _activeAnalysisIds.value = analysisRefCounts.keys.toSet()
+            }
+        }
     }
 
     /** 清除項目的分析中標記（引用計數歸零才真正移除）。 */
     fun markAnalysisFinished(id: Long) {
-        analysisRefCounts.compute(id) { _, count ->
-            val next = (count ?: 0) - 1
-            if (next > 0) next else null
+        synchronized(activeIdsLock) {
+            val next = (analysisRefCounts[id] ?: 0) - 1
+            if (next > 0) {
+                analysisRefCounts[id] = next
+            } else if (analysisRefCounts.remove(id) != null) {
+                _activeAnalysisIds.value = analysisRefCounts.keys.toSet()
+            }
         }
     }
 
-    fun isAnalysisActive(id: Long): Boolean = (analysisRefCounts[id] ?: 0) > 0
+    fun isAnalysisActive(id: Long): Boolean = synchronized(activeIdsLock) {
+        (analysisRefCounts[id] ?: 0) > 0
+    }
 
     /**
      * 擷取並寫入本機圖片與資料庫；完成後回傳 itemId，失敗回傳 null。
@@ -94,9 +111,9 @@ object CaptureCoordinator {
                         }
                         shotPath = shotFile.absolutePath
                     }
-                    // 僅於非自動分析（會顯示單一待分析提示）時，取代同一來源且尚未排入分析的 pending 項目；
-                    // 自動分析、已排隊或分析中的項目一律保留。
-                    if (!auto) {
+                    // 僅於非自動分析且來源名稱非空時，取代同一來源且尚未排入分析的 pending 項目；
+                    // 自動分析、來源不明、已排隊或分析中的項目一律保留。
+                    if (!auto && label.isNotBlank()) {
                         app.repository.pendingBySourceLabel(label).forEach { old ->
                             if (isAnalysisActive(old.id) || AnalysisService.isActive(old.id)) return@forEach
                             old.screenshotPath?.let { File(it).delete() }
@@ -259,6 +276,31 @@ object CaptureCoordinator {
             } finally {
                 markAnalysisFinished(itemId)
             }
+        }
+    }
+
+    /** 排入待分析項目至前景分析服務（通知「分析」與首頁待分析卡共用）；服務啟動受阻時退回進程內協程分析。 */
+    fun enqueuePendingAnalysis(context: Context, itemId: Long, notify: Boolean = true) {
+        val appContext = context.applicationContext
+        // 只收起此待分析項目的提示通知，不影響其他分析中的通知。
+        LiveUpdateManager.dismissPending(appContext, itemId)
+        // 在啟動服務或退回背景協程前先同步標記，避免新截圖在此期間誤刪已排入分析的項目。
+        markAnalysisStarted(itemId)
+        try {
+            // 交由前景服務（dataSync）執行：CPU 推理期間系統不易中止進程；
+            // 服務會自行 startForeground、分析完成後 unloadEngine 再停止。
+            try {
+                AnalysisService.start(appContext, itemId, notify)
+            } catch (e: Exception) {
+                AnalysisLog.log(
+                    appContext, TAG,
+                    "分析服務啟動失敗 #$itemId：${e.message ?: e.javaClass.simpleName}，改用背景協程分析"
+                )
+                // 無法啟動前景服務（例如受系統背景限制）時，改於背景協程執行。
+                startAnalyzePending(appContext, itemId, notify)
+            }
+        } finally {
+            markAnalysisFinished(itemId)
         }
     }
 

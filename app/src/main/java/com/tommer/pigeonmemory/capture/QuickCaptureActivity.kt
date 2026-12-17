@@ -12,6 +12,9 @@ import androidx.core.content.ContextCompat
 import com.tommer.pigeonmemory.util.AnalysisLog
 
 class QuickCaptureActivity : Activity() {
+    private var activeRequestCode = REQUEST_CAPTURE - 1
+    private var awaitingConsentLaunch = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (QuickCaptureService.isCaptureInProgress()) {
@@ -19,7 +22,44 @@ class QuickCaptureActivity : Activity() {
             finish()
             return
         }
-        if (savedInstanceState != null) return
+        if (savedInstanceState != null) {
+            activeRequestCode = savedInstanceState.getInt(STATE_ACTIVE_REQUEST_CODE, REQUEST_CAPTURE)
+            return
+        }
+        launchCaptureFlow()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (QuickCaptureService.isCaptureInProgress()) {
+            AnalysisLog.log(applicationContext, TAG, "已有快速擷取進行中，略過授權視窗")
+            finish()
+            return
+        }
+        if (awaitingConsentLaunch) return
+        launchCaptureFlow()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        awaitingConsentLaunch = false
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(STATE_ACTIVE_REQUEST_CODE, activeRequestCode)
+    }
+
+    private fun launchCaptureFlow() {
+        if (isFinishing || isDestroyed) return
+        val nextRequestCode = if (activeRequestCode in REQUEST_CAPTURE until MAX_REQUEST_CAPTURE) {
+            activeRequestCode + 1
+        } else {
+            REQUEST_CAPTURE
+        }
+        activeRequestCode = nextRequestCode
+        awaitingConsentLaunch = true
         try {
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             @Suppress("DEPRECATION")
@@ -29,8 +69,9 @@ class QuickCaptureActivity : Activity() {
                 manager.createScreenCaptureIntent()
             }
             @Suppress("DEPRECATION")
-            startActivityForResult(captureIntent, REQUEST_CAPTURE)
+            startActivityForResult(captureIntent, nextRequestCode)
         } catch (e: Exception) {
+            awaitingConsentLaunch = false
             AnalysisLog.log(
                 applicationContext, TAG,
                 "快速擷取啟動失敗：${e.message ?: e.javaClass.simpleName}"
@@ -43,20 +84,25 @@ class QuickCaptureActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_CAPTURE) return
+        if (requestCode != activeRequestCode) return
+        awaitingConsentLaunch = false
 
         if (resultCode == RESULT_OK && data != null) {
-            try {
-                val service = Intent(this, QuickCaptureService::class.java)
-                    .putExtra(QuickCaptureService.EXTRA_RESULT_CODE, resultCode)
-                    .putExtra(QuickCaptureService.EXTRA_RESULT_DATA, data)
-                ContextCompat.startForegroundService(this, service)
-            } catch (e: Exception) {
-                AnalysisLog.log(
-                    applicationContext, TAG,
-                    "快速擷取服務啟動失敗：${e.message ?: e.javaClass.simpleName}"
-                )
-                Toast.makeText(applicationContext, "無法啟動擷取，請稍後再試", Toast.LENGTH_SHORT).show()
+            if (QuickCaptureService.isCaptureInProgress()) {
+                AnalysisLog.log(applicationContext, TAG, "已有快速擷取進行中，略過重複啟動服務")
+            } else {
+                try {
+                    val service = Intent(this, QuickCaptureService::class.java)
+                        .putExtra(QuickCaptureService.EXTRA_RESULT_CODE, resultCode)
+                        .putExtra(QuickCaptureService.EXTRA_RESULT_DATA, data)
+                    ContextCompat.startForegroundService(this, service)
+                } catch (e: Exception) {
+                    AnalysisLog.log(
+                        applicationContext, TAG,
+                        "快速擷取服務啟動失敗：${e.message ?: e.javaClass.simpleName}"
+                    )
+                    Toast.makeText(applicationContext, "無法啟動擷取，請稍後再試", Toast.LENGTH_SHORT).show()
+                }
             }
         }
         finish()
@@ -65,5 +111,7 @@ class QuickCaptureActivity : Activity() {
     companion object {
         private const val TAG = "QuickCapture"
         private const val REQUEST_CAPTURE = 1001
+        private const val MAX_REQUEST_CAPTURE = 1999
+        private const val STATE_ACTIVE_REQUEST_CODE = "active_request_code"
     }
 }
