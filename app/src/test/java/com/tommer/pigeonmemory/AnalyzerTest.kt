@@ -108,11 +108,11 @@ class AnalyzerTest {
     @Test
     fun nanoParse_tooLongCategoryBecomesOther() {
         val raw = """
-        {"title":"t","summary":"","category":"呢個分類名實在太長超過十個字","subcategory":"","tags":[],"actionItems":[],"entities":{}}
+        {"title":"t","summary":"","category":"呢個分類名實在太長超過二十四個字啦真係好長好長呀","subcategory":"","tags":[],"actionItems":[],"entities":{}}
         """.trimIndent()
 
-        // sanity check: the test fixture really is longer than 10 chars
-        assertTrue(JSONObject("""{"c":"呢個分類名實在太長超過十個字"}""").getString("c").length > 10)
+        // sanity check: the test fixture really is longer than 24 chars
+        assertTrue(JSONObject("""{"c":"呢個分類名實在太長超過二十四個字啦真係好長好長呀"}""").getString("c").length > 24)
 
         val r = AnalysisParser.parse(raw)!!
         assertEquals("其他", r.category)
