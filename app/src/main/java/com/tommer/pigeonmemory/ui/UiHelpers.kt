@@ -1,16 +1,21 @@
 package com.tommer.pigeonmemory.ui
 
 import android.Manifest
+import android.app.StatusBarManager
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Toast
 import androidx.core.content.ContextCompat
+import com.tommer.pigeonmemory.R
+import com.tommer.pigeonmemory.capture.QuickCaptureTileService
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.data.MemoryListItem
 import java.text.SimpleDateFormat
@@ -119,5 +124,44 @@ internal fun openUsageAccessSettings(context: Context) {
         safeStartActivity(context, Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) {
             Toast.makeText(context, "無法開啟使用情況存取設定", Toast.LENGTH_SHORT).show()
         }
+    }
+}
+
+internal fun requestAddQuickCaptureTile(context: Context) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    val appContext = context.applicationContext
+    try {
+        val manager = context.getSystemService(StatusBarManager::class.java)
+        if (manager == null) {
+            Toast.makeText(
+                appContext,
+                "加入快速設定磚失敗，請從系統快速設定手動加入",
+                Toast.LENGTH_SHORT
+            ).show()
+        } else {
+            manager.requestAddTileService(
+                ComponentName(context, QuickCaptureTileService::class.java),
+                "鴿子擷取",
+                Icon.createWithResource(context, R.drawable.ic_tile_dove),
+                ContextCompat.getMainExecutor(context)
+            ) { resultCode ->
+                val message = when (resultCode) {
+                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> "已加入快速設定磚"
+                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> "快速設定磚已存在"
+                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> null
+                    else -> "加入快速設定磚失敗，請從系統快速設定手動加入"
+                }
+                if (message != null) {
+                    Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    } catch (_: Exception) {
+        // 部分裝置不支援由 App 要求加入快速設定磚，仍可手動加入。
+        Toast.makeText(
+            appContext,
+            "此裝置不支援自動加入，請從系統快速設定手動加入",
+            Toast.LENGTH_SHORT
+        ).show()
     }
 }

@@ -3,14 +3,11 @@
 package com.tommer.pigeonmemory.ui
 
 import android.Manifest
-import android.app.StatusBarManager
-import android.content.ComponentName
 import android.content.Intent
-import android.graphics.drawable.Icon as AndroidIcon
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -59,15 +56,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.tommer.pigeonmemory.R
 import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
 import com.tommer.pigeonmemory.capture.ForegroundAppResolver
-import com.tommer.pigeonmemory.capture.QuickCaptureTileService
 import com.tommer.pigeonmemory.capture.ScreenshotJobService
 import com.tommer.pigeonmemory.util.Prefs
 import kotlinx.coroutines.Dispatchers
@@ -87,6 +81,10 @@ private const val STEP_DONE = 7
 fun OnboardingScreen(onFinish: () -> Unit) {
     val context = LocalContext.current
     var step by rememberSaveable { mutableStateOf(STEP_WELCOME) }
+
+    BackHandler(enabled = step > STEP_WELCOME) {
+        step -= 1
+    }
 
     var photoGranted by remember { mutableStateOf(hasPhotoPermission(context)) }
     var photoPartial by remember { mutableStateOf(hasPartialPhotoPermission(context)) }
@@ -464,34 +462,7 @@ private fun QuickCaptureStep() {
     )
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Button(
-            onClick = {
-                try {
-                    val manager = context.getSystemService(StatusBarManager::class.java)
-                    if (manager == null) {
-                        Toast.makeText(context, "加入快速設定磚失敗，請從系統快速設定手動加入", Toast.LENGTH_SHORT).show()
-                    } else {
-                        manager.requestAddTileService(
-                            ComponentName(context, QuickCaptureTileService::class.java),
-                            "鴿子擷取",
-                            AndroidIcon.createWithResource(context, R.drawable.ic_tile_dove),
-                            ContextCompat.getMainExecutor(context)
-                        ) { resultCode ->
-                            val message = when (resultCode) {
-                                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> "已加入快速設定磚"
-                                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> "快速設定磚已存在"
-                                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> null
-                                else -> "加入快速設定磚失敗，請從系統快速設定手動加入"
-                            }
-                            if (message != null) {
-                                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    }
-                } catch (_: Exception) {
-                    // 部分裝置不支援由 App 要求加入快速設定磚，仍可手動加入。
-                    Toast.makeText(context, "此裝置不支援自動加入，請從系統快速設定手動加入", Toast.LENGTH_SHORT).show()
-                }
-            },
+            onClick = { requestAddQuickCaptureTile(context) },
             modifier = Modifier.fillMaxWidth()
         ) {
             Text("加入快速設定磚")

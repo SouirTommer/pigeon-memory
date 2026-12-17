@@ -382,6 +382,22 @@ fun SettingsScreen(
                             )
                         }
                     )
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        ListItem(
+                            headlineContent = { Text("加入快速設定磚") },
+                            supportingContent = {
+                                Text("將「鴿子擷取」加入系統快速設定，隨時點按擷取並自動分析")
+                            },
+                            trailingContent = {
+                                Icon(
+                                    Icons.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            },
+                            modifier = Modifier.clickable { requestAddQuickCaptureTile(context) }
+                        )
+                    }
                     SettingsSwitchRow(
                         title = "截圖監聽",
                         supporting = "有新截圖即擷取入倉並通知你是否分析（背景觸發，無需常駐通知）",
@@ -924,7 +940,7 @@ fun SettingsScreen(
                         ) {
                             GuideStep(1, "如裝置設有實體截圖鍵，請將其設為「截圖」；截圖便會自動存入記憶倉。")
                             GuideStep(2, "允許讀取相片（監聽新截圖所需）。")
-                            GuideStep(3, "使用快捷磚或於 App 內擷取時，系統會即時彈出授權提示，確認後擷取單張畫面，擷取完成即結束。")
+                            GuideStep(3, "透過桌面「鴿子擷取」圖示或快速設定磚擷取時，系統會即時彈出授權提示，確認後擷取單張畫面並自動分析，擷取完成即結束。")
                         }
                     }
                     SettingsRow(

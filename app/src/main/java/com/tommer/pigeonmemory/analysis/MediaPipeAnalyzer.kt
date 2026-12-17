@@ -85,6 +85,8 @@ object MediaPipeAnalyzer {
 
     fun modelFile(context: Context): File = File(File(context.filesDir, "models"), MODEL_FILE_NAME)
 
+    private fun tempModelFile(context: Context): File = File(modelFile(context).absolutePath + ".tmp")
+
     /** Dedicated subdir for LiteRT-LM compiled caches (keeps context.cacheDir root clean). */
     fun engineCacheDir(context: Context): File = File(context.cacheDir, "litertlm")
 
@@ -135,7 +137,11 @@ object MediaPipeAnalyzer {
 
     fun modelSizeMb(context: Context): Long {
         val f = modelFile(context)
-        return if (f.exists()) f.length() / (1024L * 1024L) else 0L
+        val tmp = tempModelFile(context)
+        val totalBytes = (if (f.exists()) f.length() else 0L) +
+            (if (tmp.exists()) tmp.length() else 0L)
+        if (totalBytes <= 0L) return 0L
+        return (totalBytes / (1024L * 1024L)).coerceAtLeast(1L)
     }
 
     /** 以 App 層級 Scope 啟動下載，離開畫面不中斷；已有下載進行中則略過。 */
@@ -174,7 +180,7 @@ object MediaPipeAnalyzer {
                 }
 
                 val target = modelFile(appCtx)
-                val tmp = File(target.absolutePath + ".tmp")
+                val tmp = tempModelFile(appCtx)
                 var conn: HttpURLConnection? = null
                 try {
                     target.parentFile?.mkdirs()
@@ -330,9 +336,20 @@ object MediaPipeAnalyzer {
             mutex.unlock()
         }
         runCatching { modelFile(context).let { if (it.exists()) it.delete() } }
+        if (downloadMutex.tryLock()) {
+            try {
+                val downloadActive = downloadJob?.isActive == true ||
+                    downloadState.value is DownloadState.Downloading
+                if (!downloadActive) {
+                    runCatching { tempModelFile(context).let { if (it.exists()) it.delete() } }
+                    downloadState.value = DownloadState.Idle
+                }
+            } finally {
+                downloadMutex.unlock()
+            }
+        }
         deleteLegacyModels(context)
         clearEngineCache(context)
-        downloadState.value = DownloadState.Idle
         return true
     }
 

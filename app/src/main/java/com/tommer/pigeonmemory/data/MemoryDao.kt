@@ -163,7 +163,10 @@ interface MemoryDao {
     ): Int
 
     /** 分類樹（大分類＋各自細分類）：俾分析 prompt 用，AI 先揀現有、冇先開新。 */
-    @Query("SELECT DISTINCT category, subcategory FROM memory_items WHERE status != 'pending' AND category != '待分類'")
+    @Query(
+        "SELECT category, subcategory FROM memory_items WHERE status != 'pending' AND category != '待分類' " +
+            "GROUP BY category, subcategory ORDER BY COUNT(*) DESC, category ASC, subcategory ASC"
+    )
     suspend fun usedCategoryPairs(): List<CategoryPair>
 
     @Query("SELECT category, COUNT(*) AS cnt FROM memory_items WHERE status != 'pending' AND archived = 0 GROUP BY category")

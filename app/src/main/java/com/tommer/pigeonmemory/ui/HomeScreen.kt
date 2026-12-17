@@ -316,7 +316,7 @@ fun HomeScreen(
         val subcategoriesByCategory by vm.subcategoriesByCategory.collectAsStateWithLifecycle()
         val stagedSubcategories = subcategoriesByCategory[stagedCategory].orEmpty()
         val sheetCategoryOptions = remember(usedCategories) {
-            listOf("全部") + usedCategories
+            (listOf("全部", "最愛") + usedCategories).distinct()
         }
         val sheetSubcategoryOptions = remember(stagedCategory, stagedSubcategories) {
             if (stagedCategory != "全部" && stagedCategory != "最愛") {
@@ -360,7 +360,7 @@ fun HomeScreen(
                     sheetCategoryOptions.forEach { c ->
                         SheetFilterChip(
                             selected = stagedCategory == c,
-                            label = if (c == "全部") "全部" else "$c ${counts[c] ?: 0}",
+                            label = if (c == "全部" || c == "最愛") c else "$c ${counts[c] ?: 0}",
                             onClick = {
                                 stagedCategory = c
                                 stagedSubcategory = "全部"
