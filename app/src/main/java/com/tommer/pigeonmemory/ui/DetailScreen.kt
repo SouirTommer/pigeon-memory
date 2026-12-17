@@ -179,6 +179,20 @@ fun DetailScreen(
     val haptics = LocalHapticFeedback.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    fun setItemArchived(targetId: Long, targetArchived: Boolean) {
+        vm.setArchived(targetId, targetArchived)
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                message = if (targetArchived) "已封存記憶" else "已取消封存",
+                actionLabel = "復原",
+                duration = SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                vm.setArchived(targetId, !targetArchived)
+            }
+        }
+    }
     var showCategorySheet by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showFullImage by remember(itemId) { mutableStateOf(false) }
@@ -434,18 +448,7 @@ fun DetailScreen(
                                     onClick = {
                                         val targetArchived = !cur.archived
                                         showOverflowMenu = false
-                                        vm.setArchived(cur.id, targetArchived)
-                                        scope.launch {
-                                            snackbarHostState.currentSnackbarData?.dismiss()
-                                            val result = snackbarHostState.showSnackbar(
-                                                message = if (targetArchived) "已封存記憶" else "已取消封存",
-                                                actionLabel = "復原",
-                                                duration = SnackbarDuration.Short
-                                            )
-                                            if (result == SnackbarResult.ActionPerformed) {
-                                                vm.setArchived(cur.id, !targetArchived)
-                                            }
-                                        }
+                                        setItemArchived(cur.id, targetArchived)
                                     }
                                 )
                                 DropdownMenuItem(
@@ -866,11 +869,11 @@ fun DetailScreen(
                 }
             }
 
-            // 4. Category dropdown/switching
-            Row(
+            // 4. Category dropdown/switching (+ archived status)
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
                 FilterChip(
                     selected = false,
@@ -896,6 +899,27 @@ fun DetailScreen(
                         iconColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 )
+                if (current.archived) {
+                    FilterChip(
+                        selected = true,
+                        onClick = { setItemArchived(current.id, false) },
+                        label = { Text("已封存") },
+                        trailingIcon = {
+                            Icon(
+                                Icons.Outlined.Unarchive,
+                                contentDescription = "取消封存",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        shape = RoundedCornerShape(24.dp),
+                        border = null,
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            selectedTrailingIconColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    )
+                }
             }
 
             // 5. Tags (borderless tonal chips)

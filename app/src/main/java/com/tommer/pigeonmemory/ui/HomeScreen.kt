@@ -756,6 +756,11 @@ fun HomeScreen(
 
 
             val listState = rememberLazyListState()
+            LaunchedEffect(listState.isScrollInProgress) {
+                if (listState.isScrollInProgress) {
+                    focusManager.clearFocus()
+                }
+            }
             val currentFilter = remember(category, subcategory, appFilter, query) {
                 listOf(category, subcategory, appFilter, query)
             }

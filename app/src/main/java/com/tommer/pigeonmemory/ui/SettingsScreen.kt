@@ -108,6 +108,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.tommer.pigeonmemory.BuildConfig
 import com.tommer.pigeonmemory.analysis.CloudAnalyzer
 import com.tommer.pigeonmemory.analysis.CloudProvider
 import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
@@ -966,6 +967,10 @@ fun SettingsScreen(
                                     "如系統設有內置記憶功能，可於應用程式管理停用，避免重複擷取。"
                             )
                         }
+                    )
+                    SettingsRow(
+                        icon = Icons.Outlined.Info,
+                        title = "版本 ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
                     )
                 }
             }
