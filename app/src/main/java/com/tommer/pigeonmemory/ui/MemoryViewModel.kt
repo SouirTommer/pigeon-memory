@@ -364,7 +364,7 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
             }
             BatchQueryResult.Found(found)
         } catch (_: IllegalArgumentException) {
-            BatchQueryResult.Missing
+            BatchQueryResult.Error
         } catch (_: SecurityException) {
             BatchQueryResult.Error
         } catch (_: Exception) {

@@ -172,6 +172,9 @@ $trailingBlock
             else cleanJsonString(opt(i), "").takeIf { it.isNotEmpty() }
         }
 
+    internal val RESERVED_CATEGORIES = setOf("全部", "最愛", "待分類")
+    internal val RESERVED_SUBCATEGORIES = setOf("全部")
+
     private val LEADING_BULLET_REGEX = Regex("""^(?:[•·・][\s\u3000]*|[-*][\s\u3000]+)+""")
     private val FENCED_JSON_REGEX = Regex("""```json\s*([\s\S]*?)```""", RegexOption.IGNORE_CASE)
     private val PEOPLE_ACRONYM_REGEX = Regex("""^[A-Z]{2,5}$""")
@@ -180,6 +183,8 @@ $trailingBlock
     private val EVENT_DATE_REGEX = Regex("""\d{4}-\d{2}-\d{2}""")
     private val ACTION_DATE_ONLY_REGEX = Regex("""^\d{4}[-/年]\d{1,2}[-/月]\d{1,2}日?$""")
     private val ACTION_ISO_DATE_PREFIX_REGEX = Regex("""^\d{4}-\d{2}-\d{2}""")
+    private val ACTION_DM_REGEX = Regex("""\bdm\b""", RegexOption.IGNORE_CASE)
+    private val ACTION_FOLLOW_REGEX = Regex("""\bfollow\b(?!\s+up\b)""", RegexOption.IGNORE_CASE)
 
     /** 清理 AI 回傳的 summary：有時會變成 JSON 陣列字串或帶「標籤：」前綴，統一成 • 逐行。 */
     private fun cleanSummary(obj: JSONObject): String {
@@ -351,19 +356,19 @@ $trailingBlock
                     entities["eventEndTime"] = listOf(eventEndTime)
                 }
             }
-            // 分類動態生成：接受 AI 作的新分類名（短名才收），空白／過長則歸「其他」
+            // 分類動態生成：接受 AI 產生的新分類名稱（短名稱且非系統保留名稱才收），否則歸「其他」
             val rawCategory = optCleanString(obj, "category", "")
-            val category = if (rawCategory.length in 1..10) rawCategory else "其他"
+            val category = if (rawCategory.length in 1..10 && rawCategory !in RESERVED_CATEGORIES) rawCategory else "其他"
             val rawSub = optCleanString(obj, "subcategory", "")
-            val subcategory = if (rawSub.length in 1..10) rawSub else ""
+            val subcategory = if (rawSub.length in 1..10 && rawSub !in RESERVED_SUBCATEGORIES) rawSub else ""
             val tags = (obj.optJSONArray("tags")?.toCleanStrings() ?: emptyList())
                 .filter { it.isNotBlank() && it != category && it != subcategory }
                 .distinct()
                 .take(4)
             val actionItems = (obj.optJSONArray("actionItems")?.toCleanStrings() ?: emptyList())
                 .filterNot { v ->
-                    val lower = v.lowercase()
-                    lower.contains("follow") || lower.contains("dm") ||
+                    ACTION_FOLLOW_REGEX.containsMatchIn(v) ||
+                        ACTION_DM_REGEX.containsMatchIn(v) ||
                         v.contains("留言") || v.contains("關注") ||
                         ACTION_DATE_ONLY_REGEX.matches(v) ||
                         ACTION_ISO_DATE_PREFIX_REGEX.containsMatchIn(v)

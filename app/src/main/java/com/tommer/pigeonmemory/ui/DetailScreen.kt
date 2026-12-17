@@ -10,6 +10,8 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
@@ -112,6 +114,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -123,6 +126,7 @@ import coil.request.ImageRequest
 import coil.size.Dimension
 import coil.size.Precision
 import coil.size.Size
+import com.tommer.pigeonmemory.analysis.AnalysisParser
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.util.buildCalendarInsertIntent
 import com.tommer.pigeonmemory.util.buildMapsIntent
@@ -1073,6 +1077,17 @@ fun DetailScreen(
                 }
             }
             if (showNewCategoryDialog) {
+                val trimmedCategory = newCategoryName.trim().take(24)
+                val isReservedCategory = trimmedCategory in AnalysisParser.RESERVED_CATEGORIES
+                val isCategoryValid = trimmedCategory.isNotEmpty() && !isReservedCategory
+                fun submitNewCategory() {
+                    if (!isCategoryValid) return
+                    if (pickedCategory != trimmedCategory) {
+                        pickedCategory = trimmedCategory
+                        pickedSubcategory = if (trimmedCategory == current.category) current.subcategory else ""
+                    }
+                    showNewCategoryDialog = false
+                }
                 AlertDialog(
                     onDismissRequest = { showNewCategoryDialog = false },
                     title = { Text("新增分類") },
@@ -1082,22 +1097,19 @@ fun DetailScreen(
                             onValueChange = { newCategoryName = it.take(24) },
                             label = { Text("分類名稱") },
                             singleLine = true,
+                            isError = isReservedCategory,
+                            supportingText = if (isReservedCategory) {
+                                { Text("此名稱為系統保留，請使用其他名稱") }
+                            } else null,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { submitNewCategory() }),
                             modifier = Modifier.fillMaxWidth()
                         )
                     },
                     confirmButton = {
                         TextButton(
-                            enabled = newCategoryName.trim().isNotEmpty(),
-                            onClick = {
-                                val trimmed = newCategoryName.trim().take(24)
-                                if (trimmed.isNotEmpty()) {
-                                    if (pickedCategory != trimmed) {
-                                        pickedCategory = trimmed
-                                        pickedSubcategory = if (trimmed == current.category) current.subcategory else ""
-                                    }
-                                    showNewCategoryDialog = false
-                                }
-                            }
+                            enabled = isCategoryValid,
+                            onClick = { submitNewCategory() }
                         ) {
                             Text("確定")
                         }
@@ -1110,6 +1122,14 @@ fun DetailScreen(
                 )
             }
             if (showNewSubcategoryDialog) {
+                val trimmedSubcategory = newSubcategoryName.trim().take(24)
+                val isReservedSubcategory = trimmedSubcategory in AnalysisParser.RESERVED_SUBCATEGORIES
+                val isSubcategoryValid = trimmedSubcategory.isNotEmpty() && !isReservedSubcategory
+                fun submitNewSubcategory() {
+                    if (!isSubcategoryValid) return
+                    pickedSubcategory = trimmedSubcategory
+                    showNewSubcategoryDialog = false
+                }
                 AlertDialog(
                     onDismissRequest = { showNewSubcategoryDialog = false },
                     title = { Text("新增子分類") },
@@ -1119,19 +1139,19 @@ fun DetailScreen(
                             onValueChange = { newSubcategoryName = it.take(24) },
                             label = { Text("子分類名稱") },
                             singleLine = true,
+                            isError = isReservedSubcategory,
+                            supportingText = if (isReservedSubcategory) {
+                                { Text("此名稱為系統保留，請使用其他名稱") }
+                            } else null,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { submitNewSubcategory() }),
                             modifier = Modifier.fillMaxWidth()
                         )
                     },
                     confirmButton = {
                         TextButton(
-                            enabled = newSubcategoryName.trim().isNotEmpty(),
-                            onClick = {
-                                val trimmed = newSubcategoryName.trim().take(24)
-                                if (trimmed.isNotEmpty()) {
-                                    pickedSubcategory = trimmed
-                                    showNewSubcategoryDialog = false
-                                }
-                            }
+                            enabled = isSubcategoryValid,
+                            onClick = { submitNewSubcategory() }
                         ) {
                             Text("確定")
                         }

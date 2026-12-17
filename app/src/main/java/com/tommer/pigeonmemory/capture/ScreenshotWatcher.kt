@@ -139,6 +139,7 @@ class ScreenshotWatcher(private val context: Context) {
             } finally {
                 synchronized(recheckLock) { recheckScheduled = false }
             }
+            if (!Prefs(appContext).screenshotWatch) return@launch
             ScreenshotWatcher(appContext).checkLatest()
         }
         AnalysisLog.log(appContext, "ScreenshotWatch", "已排程 5 秒後重檢")

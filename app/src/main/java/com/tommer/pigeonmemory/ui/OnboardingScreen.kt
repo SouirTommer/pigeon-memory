@@ -268,7 +268,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                             val prefs = Prefs(context)
                             if (!prefs.onboardingDone && hasPhotoPermission(context)) {
                                 prefs.screenshotWatch = true
-                                ScreenshotJobService.schedule(context)
+                                ScreenshotJobService.scheduleAsync(context)
                             }
                             onFinish()
                         } else {

@@ -405,10 +405,11 @@ fun SettingsScreen(
                         supporting = "有新截圖即擷取入倉並通知你是否分析（背景觸發，無需常駐通知）",
                         checked = watch,
                         onCheckedChange = { v ->
+                            val wasWatching = watch
                             watch = v
                             prefs.screenshotWatch = v
                             if (v) {
-                                ScreenshotJobService.schedule(context)
+                                ScreenshotJobService.scheduleAsync(context, advanceWatermark = !wasWatching)
                                 val hasPhoto = hasPhotoPermission(context)
                                 val hasNotif = isNotificationPermissionGranted(context)
                                 val missing = buildList {

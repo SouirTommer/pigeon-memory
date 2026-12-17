@@ -16,6 +16,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * 用 JobScheduler content trigger 監聽 MediaStore 新截圖（無常駐通知）。
@@ -31,45 +33,76 @@ class ScreenshotJobService : JobService() {
 
     companion object {
         const val JOB_ID = 4001
+        private val scheduleScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private val scheduleLock = Any()
+        private val scheduleMutex = Mutex()
+
+        /** 於 IO 執行緒排程截圖監聽；[advanceWatermark] 為 true 時（如設定開關由關轉開）先推進水位至目前最新截圖。 */
+        fun scheduleAsync(context: Context, advanceWatermark: Boolean = false) {
+            val appContext = context.applicationContext
+            scheduleScope.launch {
+                scheduleMutex.withLock {
+                    val prefs = Prefs(appContext)
+                    if (!prefs.screenshotWatch) return@withLock
+                    if (advanceWatermark) {
+                        try {
+                            val latest = ScreenshotWatcher(appContext).latestScreenshotId()
+                            if (prefs.screenshotWatch) {
+                                prefs.lastScreenshotId = latest
+                            }
+                        } catch (e: Exception) { /* 權限未授予則留待下次 */ }
+                    }
+                    schedule(appContext)
+                }
+            }
+        }
 
         fun schedule(context: Context, force: Boolean = false) {
-            if (!Prefs(context).screenshotWatch) return
+            val prefs = Prefs(context)
+            if (!prefs.screenshotWatch) return
             val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
-            if (!force && scheduler.getPendingJob(JOB_ID) != null) return
-            // 第一次啟用監聽：記低現有最新 id，唔好將舊截圖全部入倉
-            // （要喺排程時做，唔可以喺 job 執行時做，否則會食咗觸發嗰張截圖）
+            // 首次啟用監聽（或授予相片權限後首次補設水位）：先記錄目前最新 id，避免將舊截圖一併入倉
+            // （須在待處理工作提前返回之前執行，不可留待工作觸發時才初始化，否則會略過觸發該張截圖）
             try {
-                val prefs = Prefs(context)
                 if (prefs.lastScreenshotId == 0L) {
-                    prefs.lastScreenshotId = ScreenshotWatcher(context).latestScreenshotId()
+                    val latest = ScreenshotWatcher(context).latestScreenshotId()
+                    if (latest > 0L && prefs.lastScreenshotId == 0L) {
+                        prefs.lastScreenshotId = latest
+                    }
                 }
-            } catch (e: Exception) { /* 權限未授予就等下次 */ }
-            val component = ComponentName(context, ScreenshotJobService::class.java)
-            try {
-                val info = JobInfo.Builder(JOB_ID, component)
-                    .addTriggerContentUri(
-                        JobInfo.TriggerContentUri(
-                            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                            JobInfo.TriggerContentUri.FLAG_NOTIFY_FOR_DESCENDANTS
+            } catch (e: Exception) { /* 權限未授予則留待下次 */ }
+            synchronized(scheduleLock) {
+                if (!prefs.screenshotWatch) return
+                if (!force && scheduler.getPendingJob(JOB_ID) != null) return
+                val component = ComponentName(context, ScreenshotJobService::class.java)
+                try {
+                    val info = JobInfo.Builder(JOB_ID, component)
+                        .addTriggerContentUri(
+                            JobInfo.TriggerContentUri(
+                                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                                JobInfo.TriggerContentUri.FLAG_NOTIFY_FOR_DESCENDANTS
+                            )
                         )
+                        .setTriggerContentUpdateDelay(600L)
+                        .setTriggerContentMaxDelay(2500L)
+                        .build()
+                    val result = scheduler.schedule(info)
+                    if (result != JobScheduler.RESULT_SUCCESS) {
+                        AnalysisLog.log(context, "ScreenshotWatch", "截圖監聽排程失敗：result=$result")
+                    }
+                } catch (e: Exception) {
+                    AnalysisLog.log(
+                        context, "ScreenshotWatch",
+                        "截圖監聽排程例外：${e.message ?: e.javaClass.simpleName}"
                     )
-                    .setTriggerContentUpdateDelay(600L)
-                    .setTriggerContentMaxDelay(2500L)
-                    .build()
-                val result = scheduler.schedule(info)
-                if (result != JobScheduler.RESULT_SUCCESS) {
-                    AnalysisLog.log(context, "ScreenshotWatch", "截圖監聽排程失敗：result=$result")
                 }
-            } catch (e: Exception) {
-                AnalysisLog.log(
-                    context, "ScreenshotWatch",
-                    "截圖監聽排程例外：${e.message ?: e.javaClass.simpleName}"
-                )
             }
         }
 
         fun cancel(context: Context) {
-            context.getSystemService(JobScheduler::class.java)?.cancel(JOB_ID)
+            synchronized(scheduleLock) {
+                context.getSystemService(JobScheduler::class.java)?.cancel(JOB_ID)
+            }
         }
     }
 
