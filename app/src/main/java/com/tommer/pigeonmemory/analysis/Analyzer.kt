@@ -183,8 +183,8 @@ $trailingBlock
     private val EVENT_DATE_REGEX = Regex("""\d{4}-\d{2}-\d{2}""")
     private val ACTION_DATE_ONLY_REGEX = Regex("""^\d{4}[-/年]\d{1,2}[-/月]\d{1,2}日?$""")
     private val ACTION_ISO_DATE_PREFIX_REGEX = Regex("""^\d{4}-\d{2}-\d{2}""")
-    private val ACTION_DM_REGEX = Regex("""\bdm\b""", RegexOption.IGNORE_CASE)
-    private val ACTION_FOLLOW_REGEX = Regex("""\bfollow\b(?!\s+up\b)""", RegexOption.IGNORE_CASE)
+    private val ACTION_DM_REGEX = Regex("""\bdm(?![a-z])""", RegexOption.IGNORE_CASE)
+    private val ACTION_FOLLOW_REGEX = Regex("""\bfollow(?:ing)?(?![-\s]*up\b)(?![a-z])""", RegexOption.IGNORE_CASE)
 
     /** 清理 AI 回傳的 summary：有時會變成 JSON 陣列字串或帶「標籤：」前綴，統一成 • 逐行。 */
     private fun cleanSummary(obj: JSONObject): String {
