@@ -7,6 +7,8 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
+import com.tommer.pigeonmemory.R
+import com.tommer.pigeonmemory.util.localizedContext
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -47,7 +49,11 @@ class ShareReceiverActivity : Activity() {
                     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
                         localFile.delete()
                         withContext(Dispatchers.Main) {
-                            Toast.makeText(appContext, "無法讀取圖片", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(
+                                appContext,
+                                localizedContext(appContext).getString(R.string.capture_image_read_failed),
+                                Toast.LENGTH_SHORT
+                            ).show()
                         }
                         return@launch
                     }
@@ -55,18 +61,30 @@ class ShareReceiverActivity : Activity() {
                         appContext, Uri.fromFile(localFile)
                     )
                     withContext(Dispatchers.Main) {
-                        Toast.makeText(appContext, "已加入記憶倉，正在分析", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            appContext,
+                            localizedContext(appContext).getString(R.string.capture_added_analyzing),
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
                 } catch (_: ImageTooLargeException) {
                     withContext(Dispatchers.Main) {
-                        Toast.makeText(appContext, "圖片過大，無法加入", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            appContext,
+                            localizedContext(appContext).getString(R.string.capture_image_too_large),
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
                     // 複製失敗就結束分享，唔好將已失效嘅 URI 交俾背景流程。
                     withContext(Dispatchers.Main) {
-                        Toast.makeText(appContext, "無法讀取圖片", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            appContext,
+                            localizedContext(appContext).getString(R.string.capture_image_read_failed),
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
                 } finally {
                     withContext(Dispatchers.Main) { finish() }
@@ -81,7 +99,11 @@ class ShareReceiverActivity : Activity() {
             if (combined.isNotEmpty()) {
                 CaptureCoordinator.saveText(this, combined, "分享")
             } else {
-                Toast.makeText(applicationContext, "沒有可加入的內容", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    applicationContext,
+                    localizedContext(applicationContext).getString(R.string.capture_no_content_to_add),
+                    Toast.LENGTH_SHORT
+                ).show()
             }
             finish()
         }

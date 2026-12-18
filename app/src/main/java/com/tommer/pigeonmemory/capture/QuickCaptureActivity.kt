@@ -9,7 +9,9 @@ import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.core.content.ContextCompat
+import com.tommer.pigeonmemory.R
 import com.tommer.pigeonmemory.util.AnalysisLog
+import com.tommer.pigeonmemory.util.localizedContext
 
 class QuickCaptureActivity : Activity() {
     private var activeRequestCode = REQUEST_CAPTURE - 1
@@ -76,7 +78,11 @@ class QuickCaptureActivity : Activity() {
                 applicationContext, TAG,
                 "快速擷取啟動失敗：${e.message ?: e.javaClass.simpleName}"
             )
-            Toast.makeText(applicationContext, "無法啟動擷取，請稍後再試", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                applicationContext,
+                localizedContext(applicationContext).getString(R.string.capture_start_failed_retry),
+                Toast.LENGTH_SHORT
+            ).show()
             finish()
         }
     }
@@ -101,7 +107,11 @@ class QuickCaptureActivity : Activity() {
                         applicationContext, TAG,
                         "快速擷取服務啟動失敗：${e.message ?: e.javaClass.simpleName}"
                     )
-                    Toast.makeText(applicationContext, "無法啟動擷取，請稍後再試", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        applicationContext,
+                        localizedContext(applicationContext).getString(R.string.capture_start_failed_retry),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
         }

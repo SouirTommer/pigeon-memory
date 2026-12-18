@@ -14,6 +14,7 @@ import com.tommer.pigeonmemory.MainActivity
 import com.tommer.pigeonmemory.R
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
+import com.tommer.pigeonmemory.util.localizedContext
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -47,7 +48,7 @@ object LiveUpdateManager {
 
     private const val SEGMENT_COLOR = 0xFF3F7CAC.toInt()
 
-    private val createdChannels = ConcurrentHashMap.newKeySet<String>()
+    private val createdChannelNames = ConcurrentHashMap<String, String>()
     private val ownerLock = Any()
 
     @Volatile private var analysisNotificationItemId: Long? = null
@@ -66,9 +67,9 @@ object LiveUpdateManager {
         name: String,
         importance: Int
     ) {
-        if (channelId in createdChannels) return
+        if (createdChannelNames[channelId] == name) return
         nm.createNotificationChannel(NotificationChannel(channelId, name, importance))
-        createdChannels.add(channelId)
+        createdChannelNames[channelId] = name
     }
 
     /**
@@ -79,7 +80,13 @@ object LiveUpdateManager {
      */
     fun showPending(context: Context, itemId: Long, sourceLabel: String, imagePath: String? = null) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        ensureChannel(nm, PENDING_CHANNEL_ID, "待分析提示", NotificationManager.IMPORTANCE_HIGH)
+        val localizedCtx = localizedContext(context)
+        ensureChannel(
+            nm,
+            PENDING_CHANNEL_ID,
+            localizedCtx.getString(R.string.notif_channel_pending),
+            NotificationManager.IMPORTANCE_HIGH
+        )
         val analyzeIntent = Intent(context, CaptureActionReceiver::class.java).apply {
             action = CaptureActionReceiver.ACTION_ANALYZE
             putExtra(CaptureActionReceiver.EXTRA_ITEM_ID, itemId)
@@ -107,10 +114,13 @@ object LiveUpdateManager {
         )
         val builder = Notification.Builder(context, PENDING_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_dove)
-            .setContentTitle("已擷取畫面")
+            .setContentTitle(localizedCtx.getString(R.string.notif_pending_title))
             .setContentText(
-                if (sourceLabel.isNotBlank()) "$sourceLabel · 點按「分析」加入記憶倉"
-                else "點按「分析」加入記憶倉"
+                if (sourceLabel.isNotBlank()) {
+                    localizedCtx.getString(R.string.notif_pending_text_with_source, sourceLabel)
+                } else {
+                    localizedCtx.getString(R.string.notif_pending_text)
+                }
             )
             .setContentIntent(analyzePi)
             .setDeleteIntent(dismissPi)
@@ -119,16 +129,16 @@ object LiveUpdateManager {
             .addAction(
                 Notification.Action.Builder(
                     null as android.graphics.drawable.Icon?,
-                    "取消", discardPi
+                    localizedCtx.getString(R.string.common_cancel), discardPi
                 ).build()
             )
             .addAction(
                 Notification.Action.Builder(
                     null as android.graphics.drawable.Icon?,
-                    "分析", analyzePi
+                    localizedCtx.getString(R.string.notif_action_analyze), analyzePi
                 ).build()
             )
-        applyPromotedOnly(builder, "待分析")
+        applyPromotedOnly(builder, localizedCtx.getString(R.string.notif_short_pending))
         // 解碼失敗就照原樣出通知，唔好阻住「分析／取消」流程。
         if (!imagePath.isNullOrBlank()) {
             try {
@@ -183,18 +193,41 @@ object LiveUpdateManager {
 
     /** 分析進行中：顯示階段文字；progress 參數只保留畀現有呼叫，實際係不確定進度。 */
     fun showProgress(context: Context, itemId: Long, stageText: String, progress: Int, shortText: String) {
-        post(context, itemId, title = stageText, text = "", subText = "鴿子記憶倉", progress = progress,
-            shortText = shortText, ongoing = true, indeterminate = true)
+        val localizedCtx = localizedContext(context)
+        post(
+            context,
+            itemId,
+            title = stageText,
+            text = "",
+            subText = localizedCtx.getString(R.string.app_name),
+            progress = progress,
+            shortText = shortText,
+            ongoing = true,
+            indeterminate = true
+        )
     }
 
     /** 分析完成：獨立通知（冇進度條）顯示已存入，撳「查看」入詳情頁；唔會自動收起，會一直顯示到用戶撳「查看」或者劃走為止。 */
     fun showDone(context: Context, itemId: Long, category: String, itemTitle: String) {
-        val categoryLine = if (category == "待分類") "開啟 App 自動 AI 分析" else "分類：$category"
-        post(context, itemId, title = "已存入鴿子記憶倉",
+        val localizedCtx = localizedContext(context)
+        val categoryLine = if (category == "待分類") {
+            localizedCtx.getString(R.string.notif_done_open_app_hint)
+        } else {
+            localizedCtx.getString(R.string.notif_done_category, category)
+        }
+        post(
+            context,
+            itemId,
+            title = localizedCtx.getString(R.string.notif_done_title),
             text = itemTitle.ifBlank { categoryLine },
-            subText = if (itemTitle.isBlank()) null else categoryLine, progress = 100,
-            shortText = "已存入", ongoing = true, openDetail = true,
-            notifId = NOTIF_ID_DONE, promotedOnly = true)
+            subText = if (itemTitle.isBlank()) null else categoryLine,
+            progress = 100,
+            shortText = localizedCtx.getString(R.string.notif_short_saved),
+            ongoing = true,
+            openDetail = true,
+            notifId = NOTIF_ID_DONE,
+            promotedOnly = true
+        )
         // 只收起屬於本次完成項目的分析中通知；若待分析提示也屬於同一項目則一併收起，不影響其他項目。
         val nm = context.getSystemService(NotificationManager::class.java)
         synchronized(ownerLock) {
@@ -217,7 +250,13 @@ object LiveUpdateManager {
             return false
         }
         val nm = context.getSystemService(NotificationManager::class.java) ?: return false
-        ensureChannel(nm, CHANNEL_ID, "分析進度", NotificationManager.IMPORTANCE_DEFAULT)
+        val localizedCtx = localizedContext(context)
+        ensureChannel(
+            nm,
+            CHANNEL_ID,
+            localizedCtx.getString(R.string.notif_channel_progress),
+            NotificationManager.IMPORTANCE_DEFAULT
+        )
         val openPi = PendingIntent.getActivity(
             context, itemId.toInt() + 3_000_000,
             Intent(context, MainActivity::class.java).apply {
@@ -246,8 +285,11 @@ object LiveUpdateManager {
             .setSmallIcon(R.drawable.ic_notification_dove)
             .setContentTitle("$kindLabel $code")
             .setContentText(
-                if (sourceLabel.isNotBlank()) "$sourceLabel · 按「已完成」收起"
-                else "按「已完成」收起"
+                if (sourceLabel.isNotBlank()) {
+                    localizedCtx.getString(R.string.notif_pickup_text_with_source, sourceLabel)
+                } else {
+                    localizedCtx.getString(R.string.notif_pickup_text)
+                }
             )
             .setContentIntent(openPi)
             .setDeleteIntent(dismissPi)
@@ -257,7 +299,7 @@ object LiveUpdateManager {
             .addAction(
                 Notification.Action.Builder(
                     null as android.graphics.drawable.Icon?,
-                    "已完成", donePi
+                    localizedCtx.getString(R.string.notif_action_done), donePi
                 ).build()
             )
         applyPromotedOnly(builder, code)
@@ -331,16 +373,21 @@ object LiveUpdateManager {
     const val ANALYZING_NOTIFICATION_ID = NOTIF_ID
 
     /** 前景服務用：建立「擷取中」通知供 QuickCaptureService 的 startForeground 使用（固定 id 3000）。 */
-    fun buildCapturingNotification(context: Context): Notification =
-        buildForegroundProgressNotification(
+    fun buildCapturingNotification(context: Context): Notification {
+        val localizedCtx = localizedContext(context)
+        return buildForegroundProgressNotification(
             context = context,
             itemId = 0L,
-            title = "擷取中",
-            shortText = "擷取中"
+            title = localizedCtx.getString(R.string.notif_capturing_title),
+            shortText = localizedCtx.getString(R.string.notif_short_capturing)
         )
+    }
 
     /** 前景服務用：建立「AI 分析中」通知供 startForeground 使用（固定 id 3000）。 */
     fun buildAnalyzingNotification(context: Context, itemId: Long): Notification {
+        val localizedCtx = localizedContext(context)
+        val defaultTitle = localizedCtx.getString(R.string.notif_analyzing_title)
+        val defaultShort = localizedCtx.getString(R.string.notif_short_analyzing)
         val (title, shortText) = if (itemId > 0L) {
             val nm = context.getSystemService(NotificationManager::class.java)
             synchronized(ownerLock) {
@@ -351,13 +398,13 @@ object LiveUpdateManager {
                 if (currentOwner == itemId && stage != null && stage.first == itemId) {
                     stage.second
                 } else {
-                    val defaultStage = "AI 分析中" to "分析中"
+                    val defaultStage = defaultTitle to defaultShort
                     activeAnalysisStage = itemId to defaultStage
                     defaultStage
                 }
             }
         } else {
-            "AI 分析中" to "分析中"
+            defaultTitle to defaultShort
         }
         return buildForegroundProgressNotification(
             context = context,
@@ -373,8 +420,14 @@ object LiveUpdateManager {
         title: String,
         shortText: String
     ): Notification {
+        val localizedCtx = localizedContext(context)
         context.getSystemService(NotificationManager::class.java)?.let { nm ->
-            ensureChannel(nm, PENDING_CHANNEL_ID, "待分析提示", NotificationManager.IMPORTANCE_HIGH)
+            ensureChannel(
+                nm,
+                PENDING_CHANNEL_ID,
+                localizedCtx.getString(R.string.notif_channel_pending),
+                NotificationManager.IMPORTANCE_HIGH
+            )
         }
         val openIntent = PendingIntent.getActivity(
             context, itemId.toInt(),
@@ -384,7 +437,7 @@ object LiveUpdateManager {
         val builder = Notification.Builder(context, PENDING_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_dove)
             .setContentTitle(title)
-            .setSubText("鴿子記憶倉")
+            .setSubText(localizedCtx.getString(R.string.app_name))
             .setContentIntent(openIntent)
             .setOngoing(true)
             .setAutoCancel(false)
@@ -445,8 +498,11 @@ object LiveUpdateManager {
         promotedOnly: Boolean = false
     ) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        val localizedCtx = localizedContext(context)
         val channelId = if (notifId == NOTIF_ID) PENDING_CHANNEL_ID else CHANNEL_ID
-        val channelName = if (notifId == NOTIF_ID) "待分析提示" else "分析進度"
+        val channelName = localizedCtx.getString(
+            if (notifId == NOTIF_ID) R.string.notif_channel_pending else R.string.notif_channel_progress
+        )
         val importance = if (notifId == NOTIF_ID) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT
         ensureChannel(nm, channelId, channelName, importance)
         val openIntent = PendingIntent.getActivity(
@@ -482,13 +538,13 @@ object LiveUpdateManager {
             builder.addAction(
                 Notification.Action.Builder(
                     null as android.graphics.drawable.Icon?,
-                    "關閉", dismissDonePi
+                    localizedCtx.getString(R.string.common_close), dismissDonePi
                 ).build()
             )
             builder.addAction(
                 Notification.Action.Builder(
                     null as android.graphics.drawable.Icon?,
-                    "查看", openIntent
+                    localizedCtx.getString(R.string.notif_action_view), openIntent
                 ).build()
             )
         }

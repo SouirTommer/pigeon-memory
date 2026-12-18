@@ -19,9 +19,11 @@ import android.os.Looper
 import android.view.WindowManager
 import android.widget.Toast
 import com.tommer.pigeonmemory.PigeonApp
+import com.tommer.pigeonmemory.R
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
+import com.tommer.pigeonmemory.util.localizedContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -197,7 +199,11 @@ class QuickCaptureService : Service() {
         val appContext = applicationContext
         mainHandler.post {
             runCatching {
-                Toast.makeText(appContext, "快速擷取失敗，請稍後再試", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    appContext,
+                    localizedContext(appContext).getString(R.string.capture_quick_failed_retry),
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         }
     }

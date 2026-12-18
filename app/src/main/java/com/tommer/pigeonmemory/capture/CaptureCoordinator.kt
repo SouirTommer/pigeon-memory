@@ -7,6 +7,7 @@ import android.os.Vibrator
 import android.widget.Toast
 import androidx.room.withTransaction
 import com.tommer.pigeonmemory.PigeonApp
+import com.tommer.pigeonmemory.R
 import com.tommer.pigeonmemory.analysis.AnalysisResult
 import com.tommer.pigeonmemory.analysis.CloudAnalyzer
 import com.tommer.pigeonmemory.analysis.bareFallbackResult
@@ -18,6 +19,7 @@ import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.OcrUtil
 import com.tommer.pigeonmemory.util.Prefs
 import com.tommer.pigeonmemory.util.codesOf
+import com.tommer.pigeonmemory.util.localizedContext
 import com.tommer.pigeonmemory.widget.MemoryWidgetProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -178,7 +180,11 @@ object CaptureCoordinator {
                 "擷取失敗：${e.message ?: e.javaClass.simpleName}"
             )
             withContext(Dispatchers.Main) {
-                Toast.makeText(appContext, "擷取失敗，請稍後再試", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    appContext,
+                    localizedContext(appContext).getString(R.string.capture_failed_retry),
+                    Toast.LENGTH_SHORT
+                ).show()
             }
             null
         } finally {
@@ -197,7 +203,11 @@ object CaptureCoordinator {
                 )
                 if (bitmap == null) {
                     withContext(Dispatchers.Main) {
-                        Toast.makeText(appContext, "無法讀取圖片", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            appContext,
+                            localizedContext(appContext).getString(R.string.capture_image_read_failed),
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
                     return@launch
                 }
@@ -237,7 +247,11 @@ object CaptureCoordinator {
                     }
                     if (showToast) {
                         withContext(Dispatchers.Main) {
-                            Toast.makeText(appContext, "已加入記憶倉，正在分析", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(
+                                appContext,
+                                localizedContext(appContext).getString(R.string.capture_added_analyzing),
+                                Toast.LENGTH_SHORT
+                            ).show()
                         }
                     }
                     if (fallbackToInProcess) {
@@ -251,7 +265,11 @@ object CaptureCoordinator {
             } catch (e: Exception) {
                 AnalysisLog.log(appContext, TAG, "手動加圖失敗：${e.message ?: e.javaClass.simpleName}")
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(appContext, "無法讀取圖片", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        appContext,
+                        localizedContext(appContext).getString(R.string.capture_image_read_failed),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
         }
@@ -377,7 +395,11 @@ object CaptureCoordinator {
                 app.repository.updateStatus(itemId, "done")
                 AnalysisLog.log(appContext, TAG, "重新分析無結果 #$itemId，保留原有內容")
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(appContext, "重新分析失敗，已保留原內容", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        appContext,
+                        localizedContext(appContext).getString(R.string.capture_reanalyze_failed_kept),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
                 if (notify) {
                     LiveUpdateManager.finish(appContext, itemId)
@@ -399,7 +421,7 @@ object CaptureCoordinator {
                 withContext(Dispatchers.Main) {
                     Toast.makeText(
                         appContext,
-                        "尚未設定雲端 AI 或下載本地模型，請先前往設定",
+                        localizedContext(appContext).getString(R.string.capture_reanalyze_no_engine),
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -411,7 +433,14 @@ object CaptureCoordinator {
             if (ocrText.isBlank() && !item.screenshotPath.isNullOrBlank()) {
                 val ocrBmp = ensureBitmap()
                 if (ocrBmp != null) {
-                    LiveUpdateManager.showProgress(appContext, itemId, "辨識文字中", 35, "分析中")
+                    val localizedCtx = localizedContext(appContext)
+                    LiveUpdateManager.showProgress(
+                        appContext,
+                        itemId,
+                        localizedCtx.getString(R.string.notif_stage_ocr),
+                        35,
+                        localizedCtx.getString(R.string.notif_short_analyzing)
+                    )
                     ocrText = OcrUtil.recognize(ocrBmp, appContext)
                 }
             }
@@ -419,7 +448,14 @@ object CaptureCoordinator {
             // 分類完全動態：餵實際用過嘅分類樹；一個都冇就交俾 AI 自己作
             val categoryTree = app.repository.categoryTree()
             val cloudResult = if (cloudReady) {
-                LiveUpdateManager.showProgress(appContext, itemId, "雲端 AI 分析中", 75, "分析中")
+                val localizedCtx = localizedContext(appContext)
+                LiveUpdateManager.showProgress(
+                    appContext,
+                    itemId,
+                    localizedCtx.getString(R.string.notif_stage_cloud_ai),
+                    75,
+                    localizedCtx.getString(R.string.notif_short_analyzing)
+                )
                 AnalysisLog.log(appContext, TAG, "使用雲端 AI 分析 #$itemId")
                 CloudAnalyzer.analyze(
                     context = appContext,
@@ -441,7 +477,14 @@ object CaptureCoordinator {
                 }
                 // 只用本地模型（LiteRT-LM，可直接讀圖）；模型未下載／失敗就只留基本記錄
                 val mpResult = if (MediaPipeAnalyzer.isReady(appContext)) {
-                    LiveUpdateManager.showProgress(appContext, itemId, "本機 AI 分析中", 75, "分析中")
+                    val localizedCtx = localizedContext(appContext)
+                    LiveUpdateManager.showProgress(
+                        appContext,
+                        itemId,
+                        localizedCtx.getString(R.string.notif_stage_local_ai),
+                        75,
+                        localizedCtx.getString(R.string.notif_short_analyzing)
+                    )
                     AnalysisLog.log(appContext, TAG, "使用本機模型分析 #$itemId")
                     val localBmp = ensureBitmap()
                     MediaPipeAnalyzer.analyze(
@@ -721,10 +764,11 @@ object CaptureCoordinator {
             val candidate = codes.firstOrNull { code ->
                 explicitPickupLabel || (shortSceneHint && isShortCode(code))
             } ?: return false
-            val kind = when {
-                mealLabel || counterHint || text.contains("取餐") -> "取餐號"
-                else -> "取件碼"
+            val kindRes = when {
+                mealLabel || counterHint || text.contains("取餐") -> R.string.notif_pickup_kind_meal
+                else -> R.string.notif_pickup_kind_package
             }
+            val kind = localizedContext(appContext).getString(kindRes)
             LiveUpdateManager.showPickupCode(appContext, item.id, candidate, kind, item.sourceLabel)
         } catch (e: Exception) { false /* 顯示通知失敗不影響分析流程 */ }
     }
@@ -786,7 +830,11 @@ object CaptureCoordinator {
                 )
                 enqueueReanalysis(appContext, itemId)
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(appContext, "已加入記憶倉，正在分析", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        appContext,
+                        localizedContext(appContext).getString(R.string.capture_added_analyzing),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -794,7 +842,11 @@ object CaptureCoordinator {
                 // 分析／入庫失敗不可傳至未捕獲例外處理器而導致崩潰
                 AnalysisLog.log(appContext, TAG, "saveText 失敗：${e.message ?: e.javaClass.simpleName}")
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(appContext, "儲存失敗，請稍後再試", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        appContext,
+                        localizedContext(appContext).getString(R.string.capture_save_failed_retry),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
         }

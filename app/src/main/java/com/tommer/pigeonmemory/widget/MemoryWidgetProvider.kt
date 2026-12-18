@@ -16,6 +16,7 @@ import com.tommer.pigeonmemory.R
 import com.tommer.pigeonmemory.capture.QuickCaptureActivity
 import com.tommer.pigeonmemory.data.WidgetMemoryItem
 import com.tommer.pigeonmemory.ui.formatTime
+import com.tommer.pigeonmemory.util.localizedContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -221,7 +222,16 @@ class MemoryWidgetProvider : AppWidgetProvider() {
             items: List<WidgetMemoryItem>,
             maxRows: Int
         ): RemoteViews {
+            val localizedCtx = localizedContext(context)
             val views = RemoteViews(context.packageName, R.layout.widget_memory)
+
+            views.setTextViewText(R.id.widget_title, localizedCtx.getString(R.string.app_name))
+            views.setTextViewText(R.id.widget_btn_capture, localizedCtx.getString(R.string.widget_capture))
+            views.setContentDescription(
+                R.id.widget_btn_capture,
+                localizedCtx.getString(R.string.shortcut_quick_capture)
+            )
+            views.setTextViewText(R.id.widget_empty, localizedCtx.getString(R.string.widget_empty))
 
             val homePi = homePendingIntent(context)
             views.setOnClickPendingIntent(R.id.widget_header, homePi)
@@ -240,8 +250,11 @@ class MemoryWidgetProvider : AppWidgetProvider() {
                     if (item != null) {
                         slot.dividerBeforeId?.let { views.setViewVisibility(it, View.VISIBLE) }
                         views.setViewVisibility(slot.containerId, View.VISIBLE)
-                        views.setTextViewText(slot.titleId, item.title.ifBlank { "未命名記憶" })
-                        views.setTextViewText(slot.metaId, formatMeta(item))
+                        views.setTextViewText(
+                            slot.titleId,
+                            item.title.ifBlank { localizedCtx.getString(R.string.widget_untitled_memory) }
+                        )
+                        views.setTextViewText(slot.metaId, formatMeta(localizedCtx, item))
                         views.setOnClickPendingIntent(
                             slot.containerId,
                             detailPendingIntent(context, item.id)
@@ -255,9 +268,14 @@ class MemoryWidgetProvider : AppWidgetProvider() {
             return views
         }
 
-        private fun formatMeta(item: WidgetMemoryItem): String {
-            val category = item.category.trim()
-            val timeText = formatTime(item.createdAt)
+        private fun formatMeta(context: Context, item: WidgetMemoryItem): String {
+            val rawCategory = item.category.trim()
+            val category = if (rawCategory == "待分類") {
+                context.getString(R.string.home_category_uncategorized)
+            } else {
+                rawCategory
+            }
+            val timeText = formatTime(context, item.createdAt)
             return if (category.isNotEmpty()) "$category · $timeText" else timeText
         }
 

@@ -55,11 +55,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tommer.pigeonmemory.R
 import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
 import com.tommer.pigeonmemory.capture.ForegroundAppResolver
 import com.tommer.pigeonmemory.capture.ScreenshotJobService
@@ -162,21 +164,21 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                     STEP_WELCOME -> WelcomeStep()
                     STEP_PHOTO -> RuntimePermissionStep(
                         icon = Icons.Filled.PhotoLibrary,
-                        title = "讀取相片權限",
-                        body = "需要讀取截圖才能擷取。App 只會處理相簿中的截圖，其他相片不會被讀取。",
-                        requestLabel = "允許讀取相片",
+                        title = stringResource(R.string.onboarding_photo_title),
+                        body = stringResource(R.string.onboarding_photo_body),
+                        requestLabel = stringResource(R.string.onboarding_photo_request),
                         granted = photoGranted,
                         requested = photoRequested,
                         partial = photoPartial,
-                        partialGuidance = "目前已授予部分相片存取權。截圖監聽需要完整相片權限才能讀取新產生的截圖，請前往應用程式設定改選「一律全部允許」。",
+                        partialGuidance = stringResource(R.string.onboarding_photo_partial_guidance),
                         onRequest = { photoLauncher.launch(photoPermissionName()) },
                         onOpenSettings = { openAppSettings(context) }
                     )
                     STEP_NOTIFICATION -> RuntimePermissionStep(
                         icon = Icons.Filled.Notifications,
-                        title = "通知權限",
-                        body = "擷取後會透過通知詢問你是否要分析。若沒有通知，便無法即時提示你分析截圖。",
-                        requestLabel = "允許通知",
+                        title = stringResource(R.string.onboarding_notification_title),
+                        body = stringResource(R.string.onboarding_notification_body),
+                        requestLabel = stringResource(R.string.onboarding_notification_request),
                         granted = notifGranted,
                         requested = notifRequested,
                         onRequest = {
@@ -192,21 +194,21 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                     )
                     STEP_USAGE -> SystemSettingsStep(
                         icon = Icons.Filled.Language,
-                        title = "使用情況存取權",
-                        body = "用來標示截圖來自哪個 App（可選）。不授權也可正常使用，只是來源標示會留空。",
+                        title = stringResource(R.string.onboarding_usage_title),
+                        body = stringResource(R.string.onboarding_usage_body),
                         granted = usageGranted,
-                        openLabel = "開啟使用情況存取設定",
+                        openLabel = stringResource(R.string.onboarding_usage_open),
                         onOpen = { openUsageAccessSettings(context) }
                     )
                     STEP_BATTERY -> SystemSettingsStep(
                         icon = Icons.Filled.BatteryChargingFull,
-                        title = "電池不受限制",
-                        body = "背景擷取與分析需要持續執行。將電池用量設為「不受限制」，可避免系統延遲或終止背景工作。",
+                        title = stringResource(R.string.onboarding_battery_title),
+                        body = stringResource(R.string.onboarding_battery_body),
                         granted = batteryUnrestricted,
-                        openLabel = "設定電池不受限制",
-                        grantedLabel = "電池已不受限制",
-                        deniedLabel = "尚未設為不受限制",
-                        grantedMessage = "設定已完成，可以按「下一步」繼續。",
+                        openLabel = stringResource(R.string.onboarding_battery_open),
+                        grantedLabel = stringResource(R.string.onboarding_battery_granted),
+                        deniedLabel = stringResource(R.string.onboarding_battery_denied),
+                        grantedMessage = stringResource(R.string.onboarding_battery_granted_message),
                         onOpen = {
                             val opened = runCatching {
                                 context.startActivity(
@@ -253,7 +255,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 if (step > STEP_WELCOME) {
-                    TextButton(onClick = { step -= 1 }) { Text("上一步") }
+                    TextButton(onClick = { step -= 1 }) { Text(stringResource(R.string.onboarding_action_previous)) }
                 } else {
                     Spacer(Modifier.width(1.dp))
                 }
@@ -268,9 +270,12 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                 }
                 if (isRequirementStep && !currentStepSatisfied) {
                     val skipLabel = when {
-                        step == STEP_MODEL && activeDownloading != null -> "背景繼續"
-                        step == STEP_MODEL -> "稍後再說"
-                        else -> "跳過"
+                        step == STEP_MODEL && activeDownloading != null ->
+                            stringResource(R.string.onboarding_action_continue_in_background)
+                        step == STEP_MODEL ->
+                            stringResource(R.string.onboarding_action_later)
+                        else ->
+                            stringResource(R.string.onboarding_action_skip)
                     }
                     TextButton(onClick = { step += 1 }) {
                         Text(skipLabel)
@@ -288,7 +293,12 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                             step += 1
                         }
                     }) {
-                        Text(if (step == STEP_DONE) "開始使用" else "下一步")
+                        Text(
+                            stringResource(
+                                if (step == STEP_DONE) R.string.onboarding_action_get_started
+                                else R.string.onboarding_action_next
+                            )
+                        )
                     }
                 }
             }
@@ -323,8 +333,8 @@ private fun StepHeader(icon: ImageVector, title: String, body: String) {
 @Composable
 private fun StatusText(
     granted: Boolean,
-    grantedLabel: String = "已授權",
-    deniedLabel: String = "未授權"
+    grantedLabel: String = stringResource(R.string.onboarding_status_granted),
+    deniedLabel: String = stringResource(R.string.onboarding_status_denied)
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Surface(
@@ -377,11 +387,11 @@ private fun StepDots(current: Int) {
 private fun WelcomeStep() {
     StepHeader(
         icon = Icons.Filled.AutoAwesome,
-        title = "歡迎使用鴿子記憶倉",
-        body = "截圖後自動整理成可搜尋的記憶。"
+        title = stringResource(R.string.onboarding_welcome_title),
+        body = stringResource(R.string.onboarding_welcome_body)
     )
     Text(
-        "以下步驟會協助你完成首次設定，包括權限與本地 AI 模型，只需幾分鐘。",
+        stringResource(R.string.onboarding_welcome_subtitle),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
@@ -398,17 +408,17 @@ private fun RuntimePermissionStep(
     onRequest: () -> Unit,
     onOpenSettings: () -> Unit,
     partial: Boolean = false,
-    partialLabel: String = "僅部分授權",
+    partialLabel: String = stringResource(R.string.onboarding_status_partial),
     partialGuidance: String = ""
 ) {
     StepHeader(icon = icon, title = title, body = body)
     StatusText(
         granted = granted,
-        deniedLabel = if (partial) partialLabel else "未授權"
+        deniedLabel = if (partial) partialLabel else stringResource(R.string.onboarding_status_denied)
     )
     if (granted) {
         Text(
-            "權限已開啟，可以按「下一步」繼續。",
+            stringResource(R.string.onboarding_permission_granted_message),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -419,7 +429,7 @@ private fun RuntimePermissionStep(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Button(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
-            Text("開啟應用程式設定")
+            Text(stringResource(R.string.onboarding_open_app_settings))
         }
     } else {
         Button(onClick = onRequest, modifier = Modifier.fillMaxWidth()) {
@@ -428,13 +438,13 @@ private fun RuntimePermissionStep(
         if (requested) {
             Spacer(Modifier.height(8.dp))
             Text(
-                "如系統不再顯示授權視窗，表示已被永久拒絕，請到系統設定手動開啟。",
+                stringResource(R.string.onboarding_permission_permanently_denied),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(8.dp))
             OutlinedButton(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
-                Text("開啟應用程式設定")
+                Text(stringResource(R.string.onboarding_open_app_settings))
             }
         }
     }
@@ -448,9 +458,9 @@ private fun SystemSettingsStep(
     granted: Boolean,
     openLabel: String,
     onOpen: () -> Unit,
-    grantedLabel: String = "已授權",
-    deniedLabel: String = "未授權",
-    grantedMessage: String = "權限已開啟，可以按「下一步」繼續。"
+    grantedLabel: String = stringResource(R.string.onboarding_status_granted),
+    deniedLabel: String = stringResource(R.string.onboarding_status_denied),
+    grantedMessage: String = stringResource(R.string.onboarding_permission_granted_message)
 ) {
     StepHeader(icon = icon, title = title, body = body)
     StatusText(
@@ -470,7 +480,7 @@ private fun SystemSettingsStep(
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            "授權後返回此頁，狀態會自動更新。",
+            stringResource(R.string.onboarding_return_auto_update),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -482,15 +492,15 @@ private fun QuickCaptureStep() {
     val context = LocalContext.current
     StepHeader(
         icon = Icons.Filled.AutoAwesome,
-        title = "快速擷取",
-        body = "桌面上有「鴿子擷取」圖示，點一下即可擷取畫面並自動分析，無需再點按通知。你也可以將「鴿子擷取」加入快速設定磚，隨時從快捷設定擷取。"
+        title = stringResource(R.string.onboarding_quick_capture_title),
+        body = stringResource(R.string.onboarding_quick_capture_body)
     )
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Button(
             onClick = { requestAddQuickCaptureTile(context) },
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("加入快速設定磚")
+            Text(stringResource(R.string.onboarding_add_qs_tile))
         }
     }
 }
@@ -506,14 +516,19 @@ private fun ModelDownloadStep(
 ) {
     StepHeader(
         icon = Icons.Filled.AutoAwesome,
-        title = "下載本地模型",
-        body = "AI 分析在本機進行，需要下載 Gemma 4 E2B（約 2.6 GB，建議用 Wi-Fi）。圖片不會離開裝置。"
+        title = stringResource(R.string.onboarding_model_download),
+        body = stringResource(R.string.onboarding_model_body)
     )
     when {
-        ready -> StatusText(true, grantedLabel = "模型已就緒")
+        ready -> StatusText(true, grantedLabel = stringResource(R.string.onboarding_model_ready))
         downloading != null -> {
             Text(
-                "下載中 ${downloading.percent}%（${downloading.downloadedMb}/${downloading.totalMb} MB）",
+                stringResource(
+                    R.string.onboarding_model_downloading,
+                    downloading.percent,
+                    downloading.downloadedMb,
+                    downloading.totalMb
+                ),
                 style = MaterialTheme.typography.bodyMedium
             )
             LinearWavyProgressIndicator(
@@ -521,35 +536,35 @@ private fun ModelDownloadStep(
                 modifier = Modifier.fillMaxWidth()
             )
             Text(
-                "下載期間請保持 App 在前景，完成後即可使用本機分析。",
+                stringResource(R.string.onboarding_model_downloading_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             OutlinedButton(onClick = onCancelDownload, modifier = Modifier.fillMaxWidth()) {
-                Text("取消")
+                Text(stringResource(R.string.common_cancel))
             }
         }
         else -> {
             if (errorMessage != null) {
                 Text(
-                    "下載失敗：$errorMessage",
+                    stringResource(R.string.onboarding_model_download_failed, errorMessage),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error
                 )
             }
             Button(onClick = onDownload, modifier = Modifier.fillMaxWidth()) {
-                Text("下載本地模型")
+                Text(stringResource(R.string.onboarding_model_download))
             }
             OutlinedButton(onClick = onUseCloud, modifier = Modifier.fillMaxWidth()) {
-                Text("啟用雲端 AI（稍後設定 Key）")
+                Text(stringResource(R.string.onboarding_model_use_cloud))
             }
             Text(
-                "此選項只會啟用雲端 AI，不代表設定已完成。截圖會上傳至你選擇的雲端供應商分析；請在「設定 → 分析」選擇供應商並填入 API Key 後才能使用。",
+                stringResource(R.string.onboarding_model_cloud_note),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                "可以先按「稍後再說」，之後在設定頁下載。未下載模型且未設定雲端 AI 時，只會先存入標題，之後可重新分析。",
+                stringResource(R.string.onboarding_model_later_note),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -561,12 +576,12 @@ private fun ModelDownloadStep(
 private fun DoneStep() {
     StepHeader(
         icon = Icons.Filled.Check,
-        title = "設定完成",
-        body = "之後每次截圖，都會經以下流程存入記憶倉。"
+        title = stringResource(R.string.onboarding_done_title),
+        body = stringResource(R.string.onboarding_done_body)
     )
-    HowToRow("1", "截圖")
-    HowToRow("2", "點通知的「分析」，或用快速擷取自動分析")
-    HowToRow("3", "自動存入，可搜尋")
+    HowToRow("1", stringResource(R.string.onboarding_done_step_1))
+    HowToRow("2", stringResource(R.string.onboarding_done_step_2))
+    HowToRow("3", stringResource(R.string.onboarding_done_step_3))
 }
 
 @Composable

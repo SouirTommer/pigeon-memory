@@ -12,6 +12,11 @@
     <string name="widget_preview_meta_2">生活 · 2 小時前</string>
     <string name="widget_preview_title_3">專案會議重點與下週待辦</string>
     <string name="widget_preview_meta_3">工作 · 昨日</string>
+    <string name="widget_untitled_memory">未命名記憶</string>
+
+    <!-- Manifest & Capture Labels -->
+    <string name="capture_quick_capture_label">鴿子擷取</string>
+    <string name="capture_share_label">存入鴿子記憶倉</string>
 
     <!-- Common -->
     <string name="common_back">返回</string>
@@ -363,4 +368,98 @@
     <string name="detail_subcategory_add_chip">＋ 新增子分類</string>
     <string name="detail_share_screenshot_chooser">分享截圖</string>
     <string name="detail_share_memory_chooser">分享記憶</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_welcome_title">歡迎使用鴿子記憶倉</string>
+    <string name="onboarding_welcome_body">截圖後自動整理成可搜尋的記憶。</string>
+    <string name="onboarding_welcome_subtitle">以下步驟會協助你完成首次設定，包括權限與本地 AI 模型，只需幾分鐘。</string>
+    <string name="onboarding_photo_title">讀取相片權限</string>
+    <string name="onboarding_photo_body">需要讀取截圖才能擷取。App 只會處理相簿中的截圖，其他相片不會被讀取。</string>
+    <string name="onboarding_photo_request">允許讀取相片</string>
+    <string name="onboarding_photo_partial_guidance">目前已授予部分相片存取權。截圖監聽需要完整相片權限才能讀取新產生的截圖，請前往應用程式設定改選「一律全部允許」。</string>
+    <string name="onboarding_notification_title">通知權限</string>
+    <string name="onboarding_notification_body">擷取後會透過通知詢問你是否要分析。若沒有通知，便無法即時提示你分析截圖。</string>
+    <string name="onboarding_notification_request">允許通知</string>
+    <string name="onboarding_usage_title">使用情況存取權</string>
+    <string name="onboarding_usage_body">用來標示截圖來自哪個 App（可選）。不授權也可正常使用，只是來源標示會留空。</string>
+    <string name="onboarding_usage_open">開啟使用情況存取設定</string>
+    <string name="onboarding_usage_open_failed">無法開啟使用情況存取設定</string>
+    <string name="onboarding_battery_title">電池不受限制</string>
+    <string name="onboarding_battery_body">背景擷取與分析需要持續執行。將電池用量設為「不受限制」，可避免系統延遲或終止背景工作。</string>
+    <string name="onboarding_battery_open">設定電池不受限制</string>
+    <string name="onboarding_battery_granted">電池已不受限制</string>
+    <string name="onboarding_battery_denied">尚未設為不受限制</string>
+    <string name="onboarding_battery_granted_message">設定已完成，可以按「下一步」繼續。</string>
+    <string name="onboarding_status_granted">已授權</string>
+    <string name="onboarding_status_denied">未授權</string>
+    <string name="onboarding_status_partial">僅部分授權</string>
+    <string name="onboarding_permission_granted_message">權限已開啟，可以按「下一步」繼續。</string>
+    <string name="onboarding_open_app_settings">開啟應用程式設定</string>
+    <string name="onboarding_permission_permanently_denied">如系統不再顯示授權視窗，表示已被永久拒絕，請到系統設定手動開啟。</string>
+    <string name="onboarding_return_auto_update">授權後返回此頁，狀態會自動更新。</string>
+    <string name="onboarding_quick_capture_title">快速擷取</string>
+    <string name="onboarding_quick_capture_body">桌面上有「鴿子擷取」圖示，點一下即可擷取畫面並自動分析，無需再點按通知。你也可以將「鴿子擷取」加入快速設定磚，隨時從快捷設定擷取。</string>
+    <string name="onboarding_add_qs_tile">加入快速設定磚</string>
+    <string name="onboarding_model_download">下載本地模型</string>
+    <string name="onboarding_model_body">AI 分析在本機進行，需要下載 Gemma 4 E2B（約 2.6 GB，建議用 Wi-Fi）。圖片不會離開裝置。</string>
+    <string name="onboarding_model_ready">模型已就緒</string>
+    <string name="onboarding_model_downloading">下載中 %1$d%%（%2$d/%3$d MB）</string>
+    <string name="onboarding_model_downloading_hint">下載期間請保持 App 在前景，完成後即可使用本機分析。</string>
+    <string name="onboarding_model_download_failed">下載失敗：%1$s</string>
+    <string name="onboarding_model_use_cloud">啟用雲端 AI（稍後設定 Key）</string>
+    <string name="onboarding_model_cloud_note">此選項只會啟用雲端 AI，不代表設定已完成。截圖會上傳至你選擇的雲端供應商分析；請在「設定 → 分析」選擇供應商並填入 API Key 後才能使用。</string>
+    <string name="onboarding_model_later_note">可以先按「稍後再說」，之後在設定頁下載。未下載模型且未設定雲端 AI 時，只會先存入標題，之後可重新分析。</string>
+    <string name="onboarding_done_title">設定完成</string>
+    <string name="onboarding_done_body">之後每次截圖，都會經以下流程存入記憶倉。</string>
+    <string name="onboarding_done_step_1">截圖</string>
+    <string name="onboarding_done_step_2">點通知的「分析」，或用快速擷取自動分析</string>
+    <string name="onboarding_done_step_3">自動存入，可搜尋</string>
+    <string name="onboarding_action_previous">上一步</string>
+    <string name="onboarding_action_continue_in_background">背景繼續</string>
+    <string name="onboarding_action_later">稍後再說</string>
+    <string name="onboarding_action_skip">跳過</string>
+    <string name="onboarding_action_get_started">開始使用</string>
+    <string name="onboarding_action_next">下一步</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_pending">待分析提示</string>
+    <string name="notif_channel_progress">分析進度</string>
+    <string name="notif_pending_title">已擷取畫面</string>
+    <string name="notif_pending_text_with_source">%1$s · 點按「分析」加入記憶倉</string>
+    <string name="notif_pending_text">點按「分析」加入記憶倉</string>
+    <string name="notif_action_analyze">分析</string>
+    <string name="notif_short_pending">待分析</string>
+    <string name="notif_done_open_app_hint">開啟 App 自動 AI 分析</string>
+    <string name="notif_done_category">分類：%1$s</string>
+    <string name="notif_done_title">已存入鴿子記憶倉</string>
+    <string name="notif_short_saved">已存入</string>
+    <string name="notif_action_view">查看</string>
+    <string name="notif_pickup_text_with_source">%1$s · 按「已完成」收起</string>
+    <string name="notif_pickup_text">按「已完成」收起</string>
+    <string name="notif_action_done">已完成</string>
+    <string name="notif_pickup_kind_meal">取餐號</string>
+    <string name="notif_pickup_kind_package">取件碼</string>
+    <string name="notif_capturing_title">擷取中</string>
+    <string name="notif_short_capturing">擷取中</string>
+    <string name="notif_analyzing_title">AI 分析中</string>
+    <string name="notif_short_analyzing">分析中</string>
+    <string name="notif_stage_ocr">辨識文字中</string>
+    <string name="notif_stage_cloud_ai">雲端 AI 分析中</string>
+    <string name="notif_stage_local_ai">本機 AI 分析中</string>
+
+    <!-- Capture -->
+    <string name="capture_failed_retry">擷取失敗，請稍後再試</string>
+    <string name="capture_image_read_failed">無法讀取圖片</string>
+    <string name="capture_added_analyzing">已加入記憶倉，正在分析</string>
+    <string name="capture_reanalyze_failed_kept">重新分析失敗，已保留原內容</string>
+    <string name="capture_reanalyze_no_engine">尚未設定雲端 AI 或下載本地模型，請先前往設定</string>
+    <string name="capture_save_failed_retry">儲存失敗，請稍後再試</string>
+    <string name="capture_start_failed_retry">無法啟動擷取，請稍後再試</string>
+    <string name="capture_quick_failed_retry">快速擷取失敗，請稍後再試</string>
+    <string name="capture_image_too_large">圖片過大，無法加入</string>
+    <string name="capture_no_content_to_add">沒有可加入的內容</string>
+    <string name="capture_qs_tile_added">已加入快速設定磚</string>
+    <string name="capture_qs_tile_already_added">快速設定磚已存在</string>
+    <string name="capture_qs_tile_add_failed">加入快速設定磚失敗，請從系統快速設定手動加入</string>
+    <string name="capture_qs_tile_unsupported">此裝置不支援自動加入，請從系統快速設定手動加入</string>
 </resources>

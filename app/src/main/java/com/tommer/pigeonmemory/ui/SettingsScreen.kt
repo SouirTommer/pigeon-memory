@@ -131,6 +131,7 @@ import com.tommer.pigeonmemory.util.APP_LANGUAGE_ZH
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
 import com.tommer.pigeonmemory.util.localizedContext
+import com.tommer.pigeonmemory.widget.MemoryWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
@@ -922,6 +923,7 @@ fun SettingsScreen(
                                     if (appLanguage != langCode) {
                                         appLanguage = langCode
                                         prefs.appLanguage = langCode
+                                        MemoryWidgetProvider.updateAll(context)
                                         activity?.recreate()
                                     }
                                 },

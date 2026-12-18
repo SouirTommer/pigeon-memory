@@ -1,5 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="app_name">Pigeon Memory</string>
+    <string name="shortcut_quick_capture">Quick Capture</string>
+    <string name="shortcut_open_app">Open Vault</string>
+    <string name="widget_capture">Capture</string>
+    <string name="widget_empty">No memories yet</string>
+    <string name="widget_memory_description">Shows recent memories (count adjusts to widget height) with quick capture access</string>
+    <string name="widget_preview_title_1">High-speed rail e-ticket Taipei–Zuoying</string>
+    <string name="widget_preview_meta_1">Transport · 10 minutes ago</string>
+    <string name="widget_preview_title_2">Pour-over coffee brew ratio notes</string>
+    <string name="widget_preview_meta_2">Lifestyle · 2 hours ago</string>
+    <string name="widget_preview_title_3">Project meeting notes &amp; next week\'s tasks</string>
+    <string name="widget_preview_meta_3">Work · Yesterday</string>
+    <string name="widget_untitled_memory">Untitled memory</string>
+
+    <!-- Manifest & Capture Labels -->
+    <string name="capture_quick_capture_label">Pigeon Capture</string>
+    <string name="capture_share_label">Save to Pigeon Memory</string>
+
     <!-- Common -->
     <string name="common_back">Back</string>
     <string name="common_cancel">Cancel</string>
@@ -367,4 +385,98 @@
     <string name="detail_subcategory_add_chip">+ Add subcategory</string>
     <string name="detail_share_screenshot_chooser">Share screenshot</string>
     <string name="detail_share_memory_chooser">Share memory</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_welcome_title">Welcome to Pigeon Memory</string>
+    <string name="onboarding_welcome_body">Automatically turn your screenshots into searchable memories.</string>
+    <string name="onboarding_welcome_subtitle">The following steps will help you finish initial setup, including permissions and the local AI model, in just a few minutes.</string>
+    <string name="onboarding_photo_title">Photo access permission</string>
+    <string name="onboarding_photo_body">Required to read screenshots for capture. The app only processes screenshots in your gallery; other photos are not read.</string>
+    <string name="onboarding_photo_request">Allow photo access</string>
+    <string name="onboarding_photo_partial_guidance">Limited photo access is currently granted. Screenshot monitoring requires full photo access to read newly captured screenshots. Please go to App Settings and choose \"Always allow all\".</string>
+    <string name="onboarding_notification_title">Notification permission</string>
+    <string name="onboarding_notification_body">After capturing, a notification will ask whether you want to analyze. Without notifications, you won\'t be prompted to analyze screenshots right away.</string>
+    <string name="onboarding_notification_request">Allow notifications</string>
+    <string name="onboarding_usage_title">Usage access</string>
+    <string name="onboarding_usage_body">Used to label which app a screenshot came from (optional). The app works normally without it, leaving the source blank.</string>
+    <string name="onboarding_usage_open">Open usage access settings</string>
+    <string name="onboarding_usage_open_failed">Unable to open usage access settings</string>
+    <string name="onboarding_battery_title">Unrestricted battery</string>
+    <string name="onboarding_battery_body">Background capture and analysis need to run reliably. Setting battery usage to \"Unrestricted\" prevents the system from delaying or stopping background work.</string>
+    <string name="onboarding_battery_open">Set battery to unrestricted</string>
+    <string name="onboarding_battery_granted">Battery unrestricted</string>
+    <string name="onboarding_battery_denied">Not set to unrestricted</string>
+    <string name="onboarding_battery_granted_message">Setup is complete. Tap \"Next\" to continue.</string>
+    <string name="onboarding_status_granted">Granted</string>
+    <string name="onboarding_status_denied">Not granted</string>
+    <string name="onboarding_status_partial">Limited access</string>
+    <string name="onboarding_permission_granted_message">Permission enabled. Tap \"Next\" to continue.</string>
+    <string name="onboarding_open_app_settings">Open app settings</string>
+    <string name="onboarding_permission_permanently_denied">If the system no longer shows the permission prompt, it has been permanently denied. Please enable it manually in system settings.</string>
+    <string name="onboarding_return_auto_update">Return to this screen after granting access; status updates automatically.</string>
+    <string name="onboarding_quick_capture_title">Quick Capture</string>
+    <string name="onboarding_quick_capture_body">Use the \"Pigeon Capture\" home icon to capture your screen and auto-analyze with one tap—no need to tap a notification. You can also add \"Pigeon Capture\" to Quick Settings to capture anytime.</string>
+    <string name="onboarding_add_qs_tile">Add Quick Settings tile</string>
+    <string name="onboarding_model_download">Download local model</string>
+    <string name="onboarding_model_body">AI analysis runs on your device and requires downloading Gemma 4 E2B (about 2.6 GB, Wi-Fi recommended). Images never leave your device.</string>
+    <string name="onboarding_model_ready">Model ready</string>
+    <string name="onboarding_model_downloading">Downloading %1$d%% (%2$d/%3$d MB)</string>
+    <string name="onboarding_model_downloading_hint">Keep the app in the foreground during the download. On-device analysis will be ready once complete.</string>
+    <string name="onboarding_model_download_failed">Download failed: %1$s</string>
+    <string name="onboarding_model_use_cloud">Enable Cloud AI (set API key later)</string>
+    <string name="onboarding_model_cloud_note">This only enables Cloud AI and does not complete setup. Screenshots will be uploaded to your chosen cloud provider for analysis; go to Settings → Analysis to choose a provider and enter your API key before use.</string>
+    <string name="onboarding_model_later_note">You can tap \"Later\" and download it in Settings anytime. Without a local model or Cloud AI configured, only the title is saved first and you can re-analyze later.</string>
+    <string name="onboarding_done_title">Setup complete</string>
+    <string name="onboarding_done_body">Every screenshot you take will be saved to your vault through these steps.</string>
+    <string name="onboarding_done_step_1">Take a screenshot</string>
+    <string name="onboarding_done_step_2">Tap \"Analyze\" on the notification, or use Quick Capture to auto-analyze</string>
+    <string name="onboarding_done_step_3">Saved automatically and ready to search</string>
+    <string name="onboarding_action_previous">Previous</string>
+    <string name="onboarding_action_continue_in_background">Continue in background</string>
+    <string name="onboarding_action_later">Later</string>
+    <string name="onboarding_action_skip">Skip</string>
+    <string name="onboarding_action_get_started">Get started</string>
+    <string name="onboarding_action_next">Next</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_pending">Pending analysis alerts</string>
+    <string name="notif_channel_progress">Analysis progress</string>
+    <string name="notif_pending_title">Screen captured</string>
+    <string name="notif_pending_text_with_source">%1$s · Tap \"Analyze\" to save to vault</string>
+    <string name="notif_pending_text">Tap \"Analyze\" to save to vault</string>
+    <string name="notif_action_analyze">Analyze</string>
+    <string name="notif_short_pending">Pending</string>
+    <string name="notif_done_open_app_hint">Open app for automatic AI analysis</string>
+    <string name="notif_done_category">Category: %1$s</string>
+    <string name="notif_done_title">Saved to Pigeon Memory</string>
+    <string name="notif_short_saved">Saved</string>
+    <string name="notif_action_view">View</string>
+    <string name="notif_pickup_text_with_source">%1$s · Tap \"Done\" to dismiss</string>
+    <string name="notif_pickup_text">Tap \"Done\" to dismiss</string>
+    <string name="notif_action_done">Done</string>
+    <string name="notif_pickup_kind_meal">Order No.</string>
+    <string name="notif_pickup_kind_package">Pickup Code</string>
+    <string name="notif_capturing_title">Capturing</string>
+    <string name="notif_short_capturing">Capturing</string>
+    <string name="notif_analyzing_title">Analyzing with AI</string>
+    <string name="notif_short_analyzing">Analyzing</string>
+    <string name="notif_stage_ocr">Recognizing text</string>
+    <string name="notif_stage_cloud_ai">Analyzing with Cloud AI</string>
+    <string name="notif_stage_local_ai">Analyzing with local AI</string>
+
+    <!-- Capture -->
+    <string name="capture_failed_retry">Capture failed. Please try again later.</string>
+    <string name="capture_image_read_failed">Unable to read image</string>
+    <string name="capture_added_analyzing">Added to vault, analyzing</string>
+    <string name="capture_reanalyze_failed_kept">Re-analysis failed; original content kept</string>
+    <string name="capture_reanalyze_no_engine">Cloud AI is not configured and no local model is downloaded. Please check Settings first.</string>
+    <string name="capture_save_failed_retry">Save failed. Please try again later.</string>
+    <string name="capture_start_failed_retry">Unable to start capture. Please try again later.</string>
+    <string name="capture_quick_failed_retry">Quick capture failed. Please try again later.</string>
+    <string name="capture_image_too_large">Image is too large to add</string>
+    <string name="capture_no_content_to_add">Nothing to add</string>
+    <string name="capture_qs_tile_added">Quick Settings tile added</string>
+    <string name="capture_qs_tile_already_added">Quick Settings tile already added</string>
+    <string name="capture_qs_tile_add_failed">Failed to add Quick Settings tile. Please add it manually from system Quick Settings.</string>
+    <string name="capture_qs_tile_unsupported">Automatic adding is not supported on this device. Please add it manually from system Quick Settings.</string>
 </resources>

@@ -64,7 +64,7 @@
             android:taskAffinity="com.tommer.pigeonmemory.quickcapture"
             android:excludeFromRecents="true"
             android:icon="@mipmap/ic_quickcapture"
-            android:label="鴿子擷取"
+            android:label="@string/capture_quick_capture_label"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -75,7 +75,7 @@
         <activity
             android:name=".capture.ShareReceiverActivity"
             android:exported="true"
-            android:label="存入鴿子記憶倉"
+            android:label="@string/capture_share_label"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -109,7 +109,7 @@
             android:name=".capture.QuickCaptureTileService"
             android:exported="true"
             android:icon="@drawable/ic_tile_dove"
-            android:label="鴿子擷取"
+            android:label="@string/capture_quick_capture_label"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

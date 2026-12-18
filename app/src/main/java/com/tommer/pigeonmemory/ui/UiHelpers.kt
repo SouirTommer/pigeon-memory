@@ -21,6 +21,7 @@ import com.tommer.pigeonmemory.R
 import com.tommer.pigeonmemory.capture.QuickCaptureTileService
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.data.MemoryListItem
+import com.tommer.pigeonmemory.util.localizedContext
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -216,7 +217,11 @@ internal fun openUsageAccessSettings(context: Context) {
     )
     if (!safeStartActivity(context, packageScoped)) {
         safeStartActivity(context, Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) {
-            Toast.makeText(context, "無法開啟使用情況存取設定", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                context,
+                localizedContext(context).getString(R.string.onboarding_usage_open_failed),
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 }
@@ -224,29 +229,34 @@ internal fun openUsageAccessSettings(context: Context) {
 internal fun requestAddQuickCaptureTile(context: Context) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
     val appContext = context.applicationContext
+    val localizedCtx = localizedContext(appContext)
     try {
         val manager = context.getSystemService(StatusBarManager::class.java)
         if (manager == null) {
             Toast.makeText(
                 appContext,
-                "加入快速設定磚失敗，請從系統快速設定手動加入",
+                localizedCtx.getString(R.string.capture_qs_tile_add_failed),
                 Toast.LENGTH_SHORT
             ).show()
         } else {
             manager.requestAddTileService(
                 ComponentName(context, QuickCaptureTileService::class.java),
-                "鴿子擷取",
+                localizedCtx.getString(R.string.capture_quick_capture_label),
                 Icon.createWithResource(context, R.drawable.ic_tile_dove),
                 ContextCompat.getMainExecutor(context)
             ) { resultCode ->
-                val message = when (resultCode) {
-                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> "已加入快速設定磚"
-                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> "快速設定磚已存在"
+                val messageRes = when (resultCode) {
+                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> R.string.capture_qs_tile_added
+                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> R.string.capture_qs_tile_already_added
                     StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> null
-                    else -> "加入快速設定磚失敗，請從系統快速設定手動加入"
+                    else -> R.string.capture_qs_tile_add_failed
                 }
-                if (message != null) {
-                    Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
+                if (messageRes != null) {
+                    Toast.makeText(
+                        appContext,
+                        localizedContext(appContext).getString(messageRes),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
         }
@@ -254,7 +264,7 @@ internal fun requestAddQuickCaptureTile(context: Context) {
         // 部分裝置不支援由 App 要求加入快速設定磚，仍可手動加入。
         Toast.makeText(
             appContext,
-            "此裝置不支援自動加入，請從系統快速設定手動加入",
+            localizedCtx.getString(R.string.capture_qs_tile_unsupported),
             Toast.LENGTH_SHORT
         ).show()
     }
