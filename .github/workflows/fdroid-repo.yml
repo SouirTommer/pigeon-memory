@@ -43,7 +43,7 @@ jobs:
           repo_description: Pigeon Memory FOSS builds
           keystore: $RUNNER_TEMP/pigeon.p12
           keystorepass: $KEYSTORE_PASSWORD
-          keyalias: pigeon
+          repo_keyalias: pigeon
           keypass: $KEYSTORE_PASSWORD
           EOF
           cd fdroid && fdroid update --create-metadata --use-date-from-apk
