@@ -39,6 +39,7 @@ class MemoryRepository(private val dao: MemoryDao) {
     suspend fun updateCategory(itemId: Long, category: String, subcategory: String) =
         dao.updateCategory(itemId, category, subcategory)
     suspend fun updateNote(id: Long, note: String) = dao.updateNote(id, note)
+    suspend fun updateTags(id: Long, tagsCsv: String) = dao.updateTags(id, tagsCsv)
     suspend fun updateActionItems(id: Long, actionItemsCsv: String) =
         dao.updateActionItems(id, actionItemsCsv)
     suspend fun updateStatus(id: Long, status: String) = dao.updateStatus(id, status)
@@ -125,7 +126,7 @@ class MemoryRepository(private val dao: MemoryDao) {
         ids.chunked(IN_QUERY_CHUNK_SIZE).forEach { chunk -> dao.clearSourceUris(chunk) }
     }
 
-    suspend fun recentDoneForWidget(limit: Int = 3): List<WidgetMemoryItem> =
+    suspend fun recentDoneForWidget(limit: Int = 5): List<WidgetMemoryItem> =
         dao.getRecentDone(limit)
 
     suspend fun getAllNonPending(): List<MemoryItem> = dao.getAllNonPending()

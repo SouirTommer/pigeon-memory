@@ -65,6 +65,9 @@ interface MemoryDao {
     @Query("UPDATE memory_items SET note = :note WHERE id = :id")
     suspend fun updateNote(id: Long, note: String)
 
+    @Query("UPDATE memory_items SET tagsCsv = :tagsCsv WHERE id = :id")
+    suspend fun updateTags(id: Long, tagsCsv: String)
+
     @Query("UPDATE memory_items SET actionItemsCsv = :actionItemsCsv WHERE id = :id")
     suspend fun updateActionItems(id: Long, actionItemsCsv: String)
 
@@ -227,7 +230,7 @@ interface MemoryDao {
         LIMIT :limit
         """
     )
-    suspend fun getRecentDone(limit: Int = 3): List<WidgetMemoryItem>
+    suspend fun getRecentDone(limit: Int = 5): List<WidgetMemoryItem>
 
     @Query("SELECT * FROM memory_items WHERE status != 'pending' ORDER BY id ASC")
     suspend fun getAllNonPending(): List<MemoryItem>

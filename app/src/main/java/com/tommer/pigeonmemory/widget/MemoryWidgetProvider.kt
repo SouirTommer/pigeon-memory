@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
@@ -15,13 +16,33 @@ import com.tommer.pigeonmemory.R
 import com.tommer.pigeonmemory.capture.QuickCaptureActivity
 import com.tommer.pigeonmemory.data.WidgetMemoryItem
 import com.tommer.pigeonmemory.ui.formatTime
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+internal const val WIDGET_MIN_ITEMS = 2
+internal const val WIDGET_DEFAULT_ITEMS = 3
+internal const val WIDGET_MAX_ITEMS = 5
+private const val WIDGET_CHROME_HEIGHT_DP = 56
+private const val WIDGET_ROW_HEIGHT_DP = 44
 
 /**
- * 桌面小工具：顯示最近 3 則已完成且未封存的記憶，並提供快速擷取入口。
+ * 依小工具 `OPTION_APPWIDGET_MIN_HEIGHT`（dp）推算可完整顯示而不裁切最後一列的筆數：
+ * - 未提供高度（<= 0）時採預設 3 筆；
+ * - 緊湊高度（< 188dp）顯示 2 筆；
+ * - 較高尺寸依序遞增至最多 5 筆（>= 276dp）。
+ */
+internal fun resolveWidgetRowCount(minHeightDp: Int): Int {
+    if (minHeightDp <= 0) return WIDGET_DEFAULT_ITEMS
+    val fit = (minHeightDp - WIDGET_CHROME_HEIGHT_DP) / WIDGET_ROW_HEIGHT_DP
+    return fit.coerceIn(WIDGET_MIN_ITEMS, WIDGET_MAX_ITEMS)
+}
+
+/**
+ * 桌面小工具：顯示最近 2 至 5 則已完成且未封存的記憶（依小工具高度自動調整），並提供快速擷取入口。
  * 點按標題列開啟 App 首頁；點按「擷取」啟動 QuickCaptureActivity；點按項目開啟該記憶詳情頁。
  */
 class MemoryWidgetProvider : AppWidgetProvider() {
@@ -50,6 +71,31 @@ class MemoryWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        val appContext = context.applicationContext
+        val pendingResult = goAsync()
+        try {
+            scope.launch {
+                try {
+                    refreshWidget(appContext, appWidgetManager, appWidgetId, newOptions)
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Widget options update failed", t)
+                } finally {
+                    pendingResult.finish()
+                }
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "Failed to schedule widget options update", t)
+            pendingResult.finish()
+        }
+    }
+
     private data class ItemSlot(
         val containerId: Int,
         val titleId: Int,
@@ -59,7 +105,7 @@ class MemoryWidgetProvider : AppWidgetProvider() {
 
     companion object {
         private const val TAG = "MemoryWidget"
-        private const val MAX_ITEMS = 3
+        private const val MAX_ITEMS = WIDGET_MAX_ITEMS
         private const val REQ_OPEN_HOME = 10_000_001
         private const val REQ_QUICK_CAPTURE = 10_000_002
         private const val REQ_ITEM_BASE = 11_000_000
@@ -84,10 +130,41 @@ class MemoryWidgetProvider : AppWidgetProvider() {
                 titleId = R.id.widget_item_2_title,
                 metaId = R.id.widget_item_2_meta,
                 dividerBeforeId = R.id.widget_divider_2
+            ),
+            ItemSlot(
+                containerId = R.id.widget_item_3,
+                titleId = R.id.widget_item_3_title,
+                metaId = R.id.widget_item_3_meta,
+                dividerBeforeId = R.id.widget_divider_3
+            ),
+            ItemSlot(
+                containerId = R.id.widget_item_4,
+                titleId = R.id.widget_item_4_title,
+                metaId = R.id.widget_item_4_meta,
+                dividerBeforeId = R.id.widget_divider_4
             )
         )
 
-        /** 主動更新所有桌面小工具實例；無實例時立即返回，失敗不影響呼叫端。 */
+        /** 同步等待所有桌面小工具實例更新完成；適用於 BroadcastReceiver／Service 結束前，避免進程凍結導致漏更。 */
+        suspend fun updateAllNow(context: Context) {
+            try {
+                val appContext = context.applicationContext
+                val manager = AppWidgetManager.getInstance(appContext) ?: return
+                val ids = manager.getAppWidgetIds(
+                    ComponentName(appContext, MemoryWidgetProvider::class.java)
+                )
+                if (ids.isEmpty()) return
+                withContext(Dispatchers.IO) {
+                    refreshWidgets(appContext, manager, ids)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                Log.w(TAG, "Widget refresh failed", t)
+            }
+        }
+
+        /** 主動更新所有桌面小工具實例（非同步，不阻塞呼叫端）；無實例時立即返回，失敗不影響呼叫端。 */
         fun updateAll(context: Context) {
             runCatching {
                 val appContext = context.applicationContext
@@ -113,13 +190,36 @@ class MemoryWidgetProvider : AppWidgetProvider() {
         ) {
             val app = appContext as? PigeonApp ?: return
             val items = app.repository.recentDoneForWidget(MAX_ITEMS)
-            val views = buildRemoteViews(appContext, items)
-            appWidgetManager.updateAppWidget(appWidgetIds, views)
+            for (widgetId in appWidgetIds) {
+                val options = runCatching { appWidgetManager.getAppWidgetOptions(widgetId) }.getOrNull()
+                val maxRows = resolveRowCount(options)
+                val views = buildRemoteViews(appContext, items, maxRows)
+                appWidgetManager.updateAppWidget(widgetId, views)
+            }
+        }
+
+        private suspend fun refreshWidget(
+            appContext: Context,
+            appWidgetManager: AppWidgetManager,
+            appWidgetId: Int,
+            options: Bundle?
+        ) {
+            val app = appContext as? PigeonApp ?: return
+            val items = app.repository.recentDoneForWidget(MAX_ITEMS)
+            val maxRows = resolveRowCount(options)
+            val views = buildRemoteViews(appContext, items, maxRows)
+            appWidgetManager.updateAppWidget(appWidgetId, views)
+        }
+
+        private fun resolveRowCount(options: Bundle?): Int {
+            val minHeightDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0
+            return resolveWidgetRowCount(minHeightDp)
         }
 
         private fun buildRemoteViews(
             context: Context,
-            items: List<WidgetMemoryItem>
+            items: List<WidgetMemoryItem>,
+            maxRows: Int
         ): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_memory)
 
@@ -128,14 +228,15 @@ class MemoryWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_empty, homePi)
             views.setOnClickPendingIntent(R.id.widget_btn_capture, capturePendingIntent(context))
 
-            if (items.isEmpty()) {
+            val visibleItems = items.take(maxRows.coerceIn(WIDGET_MIN_ITEMS, MAX_ITEMS))
+            if (visibleItems.isEmpty()) {
                 views.setViewVisibility(R.id.widget_empty, View.VISIBLE)
                 views.setViewVisibility(R.id.widget_list_container, View.GONE)
             } else {
                 views.setViewVisibility(R.id.widget_empty, View.GONE)
                 views.setViewVisibility(R.id.widget_list_container, View.VISIBLE)
                 ITEM_SLOTS.forEachIndexed { index, slot ->
-                    val item = items.getOrNull(index)
+                    val item = visibleItems.getOrNull(index)
                     if (item != null) {
                         slot.dividerBeforeId?.let { views.setViewVisibility(it, View.VISIBLE) }
                         views.setViewVisibility(slot.containerId, View.VISIBLE)

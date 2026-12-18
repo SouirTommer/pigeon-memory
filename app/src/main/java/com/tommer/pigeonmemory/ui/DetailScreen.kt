@@ -69,6 +69,8 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -99,6 +101,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -137,6 +141,7 @@ import coil.size.Size
 import com.tommer.pigeonmemory.analysis.AnalysisParser
 import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import com.tommer.pigeonmemory.data.MemoryItem
+import com.tommer.pigeonmemory.data.TagCodec
 import com.tommer.pigeonmemory.util.Prefs
 import com.tommer.pigeonmemory.util.buildCalendarInsertIntent
 import com.tommer.pigeonmemory.util.buildMapsIntent
@@ -214,10 +219,26 @@ fun DetailScreen(
             }
         }
     }
+    fun removeTagWithUndo(targetId: Long, tag: String) {
+        vm.removeTag(targetId, tag)
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                message = "已移除標籤「$tag」",
+                actionLabel = "復原",
+                duration = SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                vm.addTag(targetId, tag)
+            }
+        }
+    }
     var showCategorySheet by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showNoteDialog by rememberSaveable(itemId) { mutableStateOf(false) }
     var noteDraft by rememberSaveable(itemId) { mutableStateOf("") }
+    var showAddTagDialog by rememberSaveable(itemId) { mutableStateOf(false) }
+    var tagDraft by rememberSaveable(itemId) { mutableStateOf("") }
     var deleting by remember(itemId) { mutableStateOf(false) }
     var showFullImage by remember(itemId) { mutableStateOf(false) }
     val activeAnalysisIds by CaptureCoordinator.activeAnalysisIds.collectAsStateWithLifecycle()
@@ -317,8 +338,16 @@ fun DetailScreen(
     val detailActions = remember(current?.id, current?.actionItemsCsv) {
         current?.parsedActionItems() ?: emptyList()
     }
-    val detailTags = remember(current?.id, current?.tagsCsv, current?.category, current?.subcategory) {
-        current?.let { it.tags().filter { t -> t != it.category && t != it.subcategory } } ?: emptyList()
+    val storedTags = remember(current?.id, current?.tagsCsv) {
+        current?.tags() ?: emptyList()
+    }
+    val detailTags = remember(storedTags, current?.category, current?.subcategory) {
+        current?.let { cur ->
+            storedTags.filterNot { t ->
+                t.equals(cur.category, ignoreCase = true) ||
+                    (cur.subcategory.isNotBlank() && t.equals(cur.subcategory, ignoreCase = true))
+            }
+        } ?: emptyList()
     }
     val firstPlace = remember(parsedJson) {
         parsedJson?.optJSONArray("places")?.optString(0)?.takeIf { s -> s.isNotBlank() }
@@ -592,6 +621,76 @@ fun DetailScreen(
                 },
                 dismissButton = {
                     TextButton(onClick = { showNoteDialog = false }) {
+                        Text("取消")
+                    }
+                }
+            )
+        }
+
+        if (showAddTagDialog) {
+            val cleanedTag = TagCodec.sanitize(tagDraft)
+            val isDuplicate = cleanedTag.isNotEmpty() && TagCodec.contains(current.tagsCsv, cleanedTag)
+            val matchesCategory = cleanedTag.isNotEmpty() && (
+                cleanedTag.equals(current.category, ignoreCase = true) ||
+                    (current.subcategory.isNotBlank() && cleanedTag.equals(current.subcategory, ignoreCase = true))
+                )
+            val atLimit = storedTags.size >= TagCodec.MAX_TAGS
+            val isTagValid = cleanedTag.isNotEmpty() && !isDuplicate && !matchesCategory && !atLimit
+            fun submitNewTag() {
+                if (!isTagValid) return
+                vm.addTag(current.id, cleanedTag)
+                showAddTagDialog = false
+                tagDraft = ""
+                scope.launch {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    snackbarHostState.showSnackbar(
+                        message = "已新增標籤「$cleanedTag」",
+                        duration = SnackbarDuration.Short
+                    )
+                }
+            }
+            AlertDialog(
+                onDismissRequest = { showAddTagDialog = false },
+                title = { Text("新增標籤") },
+                text = {
+                    OutlinedTextField(
+                        value = tagDraft,
+                        onValueChange = { raw ->
+                            tagDraft = raw
+                                .replace(",", "")
+                                .replace("\r", "")
+                                .replace("\n", "")
+                                .take(TagCodec.MAX_TAG_LENGTH)
+                        },
+                        label = { Text("標籤名稱") },
+                        placeholder = { Text("輸入標籤") },
+                        singleLine = true,
+                        isError = isDuplicate || matchesCategory || atLimit,
+                        supportingText = {
+                            Text(
+                                when {
+                                    atLimit -> "標籤數量已達上限（${TagCodec.MAX_TAGS} 個）"
+                                    isDuplicate -> "此標籤已存在"
+                                    matchesCategory -> "此標籤與目前分類名稱相同"
+                                    else -> "${cleanedTag.length}/${TagCodec.MAX_TAG_LENGTH}"
+                                }
+                            )
+                        },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { submitNewTag() }),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = isTagValid,
+                        onClick = { submitNewTag() }
+                    ) {
+                        Text("確定")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showAddTagDialog = false }) {
                         Text("取消")
                     }
                 }
@@ -1101,31 +1200,75 @@ fun DetailScreen(
                 }
             }
 
-            // 6. Tags (borderless tonal chips)
-            if (detailTags.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "標籤",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(0.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        detailTags.forEach { tag ->
-                            SuggestionChip(
-                                onClick = { onTagClick(tag) },
-                                label = { Text(tag) },
-                                border = null,
-                                colors = SuggestionChipDefaults.suggestionChipColors(
-                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    labelColor = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
+            // 6. Tags (borderless tonal chips with × remove + 「＋」 add chip)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "標籤",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    detailTags.forEach { tag ->
+                        InputChip(
+                            selected = false,
+                            onClick = { onTagClick(tag) },
+                            label = { Text(tag) },
+                            trailingIcon = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .clip(CircleShape)
+                                        .clickable(
+                                            role = Role.Button,
+                                            onClickLabel = "移除"
+                                        ) {
+                                            removeTagWithUndo(current.id, tag)
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Close,
+                                        contentDescription = "移除標籤 $tag",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            },
+                            border = null,
+                            colors = InputChipDefaults.inputChipColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                labelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                trailingIconColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f)
                             )
-                        }
+                        )
                     }
+                    SuggestionChip(
+                        onClick = {
+                            if (storedTags.size >= TagCodec.MAX_TAGS) {
+                                scope.launch {
+                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                    snackbarHostState.showSnackbar("標籤數量已達上限（${TagCodec.MAX_TAGS} 個）")
+                                }
+                            } else {
+                                tagDraft = ""
+                                showAddTagDialog = true
+                            }
+                        },
+                        label = {
+                            Text(if (detailTags.isEmpty()) "＋ 新增標籤" else "＋")
+                        },
+                        border = null,
+                        colors = SuggestionChipDefaults.suggestionChipColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        modifier = Modifier.semantics {
+                            contentDescription = "新增標籤"
+                        }
+                    )
                 }
             }
 

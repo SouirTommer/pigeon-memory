@@ -28,6 +28,7 @@ import com.tommer.pigeonmemory.data.BackupManager
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.data.MemoryListItem
 import com.tommer.pigeonmemory.data.MemorySourceUri
+import com.tommer.pigeonmemory.data.TagCodec
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
 import com.tommer.pigeonmemory.widget.MemoryWidgetProvider
@@ -492,6 +493,37 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
 
     fun updateNote(itemId: Long, note: String) = viewModelScope.launch {
         repo.updateNote(itemId, note.trim())
+    }
+
+    private val tagsMutex = Mutex()
+
+    fun addTag(itemId: Long, rawTag: String) = viewModelScope.launch {
+        val clean = TagCodec.sanitize(rawTag)
+        if (clean.isEmpty()) return@launch
+        tagsMutex.withLock {
+            database.withTransaction {
+                val dao = database.dao()
+                val current = dao.getById(itemId) ?: return@withTransaction
+                val updatedCsv = TagCodec.add(current.tagsCsv, clean)
+                if (updatedCsv != current.tagsCsv) {
+                    dao.updateTags(itemId, updatedCsv)
+                }
+            }
+        }
+    }
+
+    fun removeTag(itemId: Long, tag: String) = viewModelScope.launch {
+        if (tag.isBlank()) return@launch
+        tagsMutex.withLock {
+            database.withTransaction {
+                val dao = database.dao()
+                val current = dao.getById(itemId) ?: return@withTransaction
+                val updatedCsv = TagCodec.remove(current.tagsCsv, tag)
+                if (updatedCsv != current.tagsCsv) {
+                    dao.updateTags(itemId, updatedCsv)
+                }
+            }
+        }
     }
 
     private val actionItemToggleMutex = Mutex()

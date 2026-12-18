@@ -44,7 +44,7 @@ class CaptureActionReceiver : BroadcastReceiver() {
                     CoroutineScope(Dispatchers.IO).launch {
                         try {
                             deleteItemWithScreenshot(context, itemId)
-                            runCatching { MemoryWidgetProvider.updateAll(context) }
+                            MemoryWidgetProvider.updateAllNow(context)
                         } catch (e: Exception) {
                             /* 刪唔到都唔好 crash，通知照樣收起 */
                         } finally {

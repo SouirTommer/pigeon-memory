@@ -9,11 +9,13 @@ import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
 import com.tommer.pigeonmemory.util.AnalysisLog
+import com.tommer.pigeonmemory.widget.MemoryWidgetProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -185,6 +187,16 @@ class AnalysisService : Service() {
                         MediaPipeAnalyzer.unloadEngine()
                     } catch (t: Throwable) {
                         Log.w(TAG, "unloadEngine failed", t)
+                    }
+                    // 停止前景服務前同步等待小工具更新完成，避免進程隨即遭凍結而漏更。
+                    if (isActive) {
+                        try {
+                            MemoryWidgetProvider.updateAllNow(this@AnalysisService)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (t: Throwable) {
+                            Log.w(TAG, "Widget updateAllNow failed", t)
+                        }
                     }
                     finishUp(idleStopId, lastItemId)
                 } else {

@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.widget.Toast
+import androidx.room.withTransaction
 import com.tommer.pigeonmemory.PigeonApp
 import com.tommer.pigeonmemory.analysis.AnalysisResult
 import com.tommer.pigeonmemory.analysis.CloudAnalyzer
@@ -12,6 +13,7 @@ import com.tommer.pigeonmemory.analysis.bareFallbackResult
 import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
 import com.tommer.pigeonmemory.data.ActionItemCodec
 import com.tommer.pigeonmemory.data.MemoryItem
+import com.tommer.pigeonmemory.data.TagCodec
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.OcrUtil
 import com.tommer.pigeonmemory.util.Prefs
@@ -556,13 +558,19 @@ object CaptureCoordinator {
                                 AnalysisLog.log(appContext, TAG, "恢復中斷分析 #${item.id}：重新排入分析服務")
                             } catch (e: Exception) {
                                 val result = bareFallbackResult(item.rawText, item.ocrText, item.sourceLabel)
+                                val mergedTags = TagCodec.mergeOnReanalysis(
+                                    existingCsv = item.tagsCsv,
+                                    newTags = result.tags,
+                                    newCategory = result.category,
+                                    newSubcategory = result.subcategory
+                                )
                                 app.repository.updateAnalysisResult(
                                     id = item.id,
                                     title = result.title,
                                     summary = result.summary,
                                     category = result.category,
                                     subcategory = result.subcategory,
-                                    tagsCsv = result.tags.joinToString(","),
+                                    tagsCsv = mergedTags.joinToString(","),
                                     entitiesJson = JSONObject(result.entities).toString(),
                                     actionItemsCsv = ActionItemCodec.encodeFresh(result.actionItems),
                                     ocrText = item.ocrText,
@@ -580,13 +588,19 @@ object CaptureCoordinator {
                         }
                     } else {
                         val result = bareFallbackResult(item.rawText, item.ocrText, item.sourceLabel)
+                        val mergedTags = TagCodec.mergeOnReanalysis(
+                            existingCsv = item.tagsCsv,
+                            newTags = result.tags,
+                            newCategory = result.category,
+                            newSubcategory = result.subcategory
+                        )
                         val updated = app.repository.completeIfStillAnalyzing(
                             id = item.id,
                             title = result.title,
                             summary = result.summary,
                             category = result.category,
                             subcategory = result.subcategory,
-                            tagsCsv = result.tags.joinToString(","),
+                            tagsCsv = mergedTags.joinToString(","),
                             entitiesJson = JSONObject(result.entities).toString(),
                             actionItemsCsv = ActionItemCodec.encodeFresh(result.actionItems),
                             ocrText = item.ocrText,
@@ -732,19 +746,28 @@ object CaptureCoordinator {
         app: PigeonApp, itemId: Long, ocrText: String,
         result: com.tommer.pigeonmemory.analysis.AnalysisResult, analyzer: String
     ) {
-        app.repository.updateAnalysisResult(
-            id = itemId,
-            title = result.title,
-            summary = result.summary,
-            category = result.category,
-            subcategory = result.subcategory,
-            tagsCsv = result.tags.joinToString(","),
-            entitiesJson = JSONObject(result.entities).toString(),
-            actionItemsCsv = ActionItemCodec.encodeFresh(result.actionItems),
-            ocrText = ocrText,
-            analyzer = analyzer,
-            status = "done"
-        )
+        app.database.withTransaction {
+            val existingTagsCsv = app.repository.getById(itemId)?.tagsCsv.orEmpty()
+            val mergedTags = TagCodec.mergeOnReanalysis(
+                existingCsv = existingTagsCsv,
+                newTags = result.tags,
+                newCategory = result.category,
+                newSubcategory = result.subcategory
+            )
+            app.repository.updateAnalysisResult(
+                id = itemId,
+                title = result.title,
+                summary = result.summary,
+                category = result.category,
+                subcategory = result.subcategory,
+                tagsCsv = mergedTags.joinToString(","),
+                entitiesJson = JSONObject(result.entities).toString(),
+                actionItemsCsv = ActionItemCodec.encodeFresh(result.actionItems),
+                ocrText = ocrText,
+                analyzer = analyzer,
+                status = "done"
+            )
+        }
     }
 
     fun saveText(context: Context, text: String, sourceLabel: String) {
