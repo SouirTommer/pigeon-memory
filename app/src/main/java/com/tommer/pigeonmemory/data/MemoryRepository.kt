@@ -125,6 +125,10 @@ class MemoryRepository(private val dao: MemoryDao) {
     suspend fun recentDoneForWidget(limit: Int = 3): List<WidgetMemoryItem> =
         dao.getRecentDone(limit)
 
+    suspend fun getAllNonPending(): List<MemoryItem> = dao.getAllNonPending()
+    suspend fun allExistingKeys(): List<ExistingMemoryKey> = dao.allExistingKeys()
+    suspend fun insertIgnore(item: MemoryItem): Long = dao.insertIgnore(item)
+
     companion object {
         private const val IN_QUERY_CHUNK_SIZE = 500
     }

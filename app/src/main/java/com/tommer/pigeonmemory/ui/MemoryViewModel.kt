@@ -21,9 +21,12 @@ import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
 import com.tommer.pigeonmemory.capture.AnalysisService
 import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import com.tommer.pigeonmemory.capture.LiveUpdateManager
+import com.tommer.pigeonmemory.data.BackupException
+import com.tommer.pigeonmemory.data.BackupManager
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.data.MemoryListItem
 import com.tommer.pigeonmemory.data.MemorySourceUri
+import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
 import com.tommer.pigeonmemory.widget.MemoryWidgetProvider
 import java.io.File
@@ -44,6 +47,11 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+enum class BackupOperation {
+    EXPORTING,
+    IMPORTING
+}
 
 data class IngestedOriginal(
     val id: Long,
@@ -80,6 +88,7 @@ private data class MemoryFilter(
 
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class MemoryViewModel(app: Application) : AndroidViewModel(app) {
+    private val database = (app as PigeonApp).database
     private val repo = (app as PigeonApp).repository
 
     val query = MutableStateFlow("")
@@ -532,6 +541,90 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _savingGalleryPaths = MutableStateFlow<Set<String>>(emptySet())
     val savingGalleryPaths: StateFlow<Set<String>> = _savingGalleryPaths
+
+    private val _backupOperation = MutableStateFlow<BackupOperation?>(null)
+    val backupOperation: StateFlow<BackupOperation?> = _backupOperation
+
+    /** 將非 pending 記憶與 App 私有截圖打包為 ZIP 寫入使用者透過 SAF 指定的檔案；於 viewModelScope 執行，離開設定頁不中斷。 */
+    fun exportBackup(uri: Uri) {
+        if (!_backupOperation.compareAndSet(null, BackupOperation.EXPORTING)) return
+        val appContext = getApplication<Application>().applicationContext
+        viewModelScope.launch {
+            try {
+                val result = BackupManager.exportToUri(appContext, database, uri)
+                withContext(Dispatchers.Main.immediate) {
+                    Toast.makeText(
+                        appContext,
+                        "已匯出 ${result.itemCount} 則記憶",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: BackupException) {
+                AnalysisLog.log(appContext, "Backup", "匯出失敗：${e.message}")
+                withContext(Dispatchers.Main.immediate) {
+                    Toast.makeText(
+                        appContext,
+                        e.message ?: "匯出失敗",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            } catch (e: Exception) {
+                AnalysisLog.log(appContext, "Backup", "匯出失敗：${e.message ?: e.javaClass.simpleName}")
+                withContext(Dispatchers.Main.immediate) {
+                    Toast.makeText(
+                        appContext,
+                        "匯出失敗，請稍後再試",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            } finally {
+                _backupOperation.value = null
+            }
+        }
+    }
+
+    /** 從使用者透過 SAF 選取的 ZIP 備份檔驗證並合併還原記憶與截圖；於 viewModelScope 執行，離開設定頁不中斷。 */
+    fun importBackup(uri: Uri) {
+        if (!_backupOperation.compareAndSet(null, BackupOperation.IMPORTING)) return
+        val appContext = getApplication<Application>().applicationContext
+        viewModelScope.launch {
+            try {
+                val result = BackupManager.importFromUri(appContext, database, uri)
+                runCatching { MemoryWidgetProvider.updateAll(appContext) }
+                withContext(Dispatchers.Main.immediate) {
+                    Toast.makeText(
+                        appContext,
+                        "匯入完成（匯入 ${result.importedCount} 則，略過 ${result.skippedCount} 則）",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: BackupException) {
+                AnalysisLog.log(appContext, "Backup", "匯入失敗：${e.message}")
+                withContext(Dispatchers.Main.immediate) {
+                    Toast.makeText(
+                        appContext,
+                        e.message ?: "備份檔案格式不正確",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            } catch (e: Exception) {
+                AnalysisLog.log(appContext, "Backup", "匯入失敗：${e.message ?: e.javaClass.simpleName}")
+                withContext(Dispatchers.Main.immediate) {
+                    Toast.makeText(
+                        appContext,
+                        "匯入失敗，請確認檔案是否完整",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            } finally {
+                _backupOperation.value = null
+            }
+        }
+    }
 
     /** 將 App 私有截圖副本存回圖庫（Pictures/Screenshots）；於 viewModelScope 執行，返回上頁不中斷。 */
     fun saveScreenshotToGallery(path: String) {

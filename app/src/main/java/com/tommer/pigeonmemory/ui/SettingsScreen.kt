@@ -4,6 +4,7 @@ package com.tommer.pigeonmemory.ui
 
 import android.Manifest
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -40,12 +41,14 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -119,6 +122,7 @@ import kotlinx.coroutines.launch
 import com.tommer.pigeonmemory.capture.ForegroundAppResolver
 import com.tommer.pigeonmemory.capture.LiveUpdateManager
 import com.tommer.pigeonmemory.capture.ScreenshotJobService
+import com.tommer.pigeonmemory.data.BackupManager
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
 import kotlinx.coroutines.Dispatchers
@@ -195,6 +199,46 @@ fun SettingsScreen(
         ingestedOriginals.distinctBy { it.uri }.size
     }
     val launchOriginalsCleanup = rememberOriginalsCleanupLauncher(vm)
+    val backupOperation by vm.backupOperation.collectAsStateWithLifecycle()
+    val backupBusy = backupOperation != null
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        if (uri != null) {
+            vm.exportBackup(uri)
+        }
+    }
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            vm.importBackup(uri)
+        }
+    }
+    val launchExportBackup: () -> Unit = {
+        if (!backupBusy) {
+            try {
+                exportBackupLauncher.launch(BackupManager.suggestedBackupFilename())
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(context, "找不到可用的檔案管理工具", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    val launchImportBackup: () -> Unit = {
+        if (!backupBusy) {
+            try {
+                importBackupLauncher.launch(
+                    arrayOf(
+                        "application/zip",
+                        "application/x-zip-compressed",
+                        "application/octet-stream"
+                    )
+                )
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(context, "找不到可用的檔案管理工具", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
     var photoGranted by remember {
         mutableStateOf(hasPhotoPermission(context))
     }
@@ -973,6 +1017,91 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            // 備份與還原
+            item {
+                SettingsSection("備份與還原") {
+                    ListItem(
+                        leadingContent = { TonalIcon(Icons.Filled.Backup) },
+                        headlineContent = {
+                            Text(
+                                "匯出備份",
+                                color = if (!backupBusy) {
+                                    MaterialTheme.colorScheme.onSurface
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                }
+                            )
+                        },
+                        supportingContent = {
+                            Text(
+                                "將所有已建立的記憶與截圖打包為 ZIP 檔（不含 API Key、設定與本地模型）",
+                                color = if (!backupBusy) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                                }
+                            )
+                        },
+                        trailingContent = {
+                            FilledTonalButton(
+                                onClick = launchExportBackup,
+                                enabled = !backupBusy
+                            ) {
+                                Text(if (backupOperation == BackupOperation.EXPORTING) "匯出中…" else "匯出")
+                            }
+                        },
+                        modifier = if (!backupBusy) {
+                            Modifier.clickable(onClick = launchExportBackup)
+                        } else {
+                            Modifier
+                        }
+                    )
+                    ListItem(
+                        leadingContent = { TonalIcon(Icons.Filled.Restore) },
+                        headlineContent = {
+                            Text(
+                                "匯入備份",
+                                color = if (!backupBusy) {
+                                    MaterialTheme.colorScheme.onSurface
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                }
+                            )
+                        },
+                        supportingContent = {
+                            Text(
+                                "從 ZIP 備份檔合併還原記憶；已存在的項目會自動略過，不會覆蓋現有資料",
+                                color = if (!backupBusy) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                                }
+                            )
+                        },
+                        trailingContent = {
+                            OutlinedButton(
+                                onClick = launchImportBackup,
+                                enabled = !backupBusy
+                            ) {
+                                Text(if (backupOperation == BackupOperation.IMPORTING) "匯入中…" else "匯入")
+                            }
+                        },
+                        modifier = if (!backupBusy) {
+                            Modifier.clickable(onClick = launchImportBackup)
+                        } else {
+                            Modifier
+                        }
+                    )
+                    if (backupBusy) {
+                        LinearWavyProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp)
                         )
                     }
                 }

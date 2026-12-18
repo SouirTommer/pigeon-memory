@@ -3,6 +3,7 @@ package com.tommer.pigeonmemory.data
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
@@ -47,6 +48,9 @@ interface MemoryDao {
 
     @Insert
     suspend fun insert(item: MemoryItem): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIgnore(item: MemoryItem): Long
 
     @Update
     suspend fun update(item: MemoryItem): Int
@@ -218,11 +222,18 @@ interface MemoryDao {
     )
     suspend fun getRecentDone(limit: Int = 3): List<WidgetMemoryItem>
 
+    @Query("SELECT * FROM memory_items WHERE status != 'pending' ORDER BY id ASC")
+    suspend fun getAllNonPending(): List<MemoryItem>
+
+    @Query("SELECT id, createdAt, title FROM memory_items")
+    suspend fun allExistingKeys(): List<ExistingMemoryKey>
+
 }
 
 data class CategoryPair(val category: String, val subcategory: String)
 data class CategoryCount(val category: String, val cnt: Int)
 data class MemorySourceUri(val id: Long, val sourceUri: String)
+data class ExistingMemoryKey(val id: Long, val createdAt: Long, val title: String)
 data class WidgetMemoryItem(
     val id: Long,
     val title: String,
