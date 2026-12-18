@@ -23,10 +23,13 @@ jobs:
           gradle-version: '9.9.3'
 
       - name: Run unit tests
-        run: gradle :app:testDebugUnitTest --no-daemon
+        run: gradle :app:testFullDebugUnitTest --no-daemon
 
       - name: Build debug APK
-        run: gradle :app:assembleDebug --no-daemon
+        run: gradle :app:assembleFullDebug --no-daemon
+
+      - name: Build foss release APK
+        run: gradle :app:assembleFossRelease --no-daemon
 
       - name: Enable KVM
         run: |
