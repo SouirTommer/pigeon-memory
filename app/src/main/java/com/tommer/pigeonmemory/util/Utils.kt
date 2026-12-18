@@ -14,16 +14,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
-import android.util.Log
 import com.tommer.pigeonmemory.analysis.AnalysisLanguage
 import com.tommer.pigeonmemory.analysis.CloudProvider
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlin.coroutines.resume
 
 /** 解碼圖片並縮到最長邊 maxDim，避免全尺寸 bitmap 食記憶體。 */
 fun decodeBitmapDownsampled(path: String, maxDim: Int = 1024): Bitmap? {
@@ -372,51 +364,3 @@ fun buildCalendarInsertIntent(
 /** 開 Google Maps 搜尋地址。 */
 fun buildMapsIntent(place: String): Intent =
     Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=" + Uri.encode(place)))
-
-object OcrUtil {
-    private const val TAG = "OcrUtil"
-    private val recognizeMutex = Mutex()
-    private val recognizer by lazy {
-        TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build())
-    }
-
-    suspend fun recognize(bitmap: Bitmap, context: Context? = null): String =
-        recognizeMutex.withLock {
-            suspendCancellableCoroutine { cont ->
-                try {
-                    recognizer.process(InputImage.fromBitmap(bitmap, 0))
-                        .addOnSuccessListener {
-                            if (cont.isActive) cont.resume(it.text)
-                        }
-                        .addOnFailureListener { e ->
-                            Log.w(TAG, "文字辨識失敗", e)
-                            if (context != null) {
-                                AnalysisLog.log(
-                                    context,
-                                    "OCR",
-                                    "文字辨識失敗：${e.message ?: e.javaClass.simpleName}"
-                                )
-                            }
-                            if (cont.isActive) cont.resume("")
-                        }
-                        .addOnCanceledListener {
-                            Log.w(TAG, "文字辨識已取消")
-                            if (context != null) {
-                                AnalysisLog.log(context, "OCR", "文字辨識已取消")
-                            }
-                            if (cont.isActive) cont.resume("")
-                        }
-                } catch (e: Exception) {
-                    Log.w(TAG, "文字辨識失敗", e)
-                    if (context != null) {
-                        AnalysisLog.log(
-                            context,
-                            "OCR",
-                            "文字辨識失敗：${e.message ?: e.javaClass.simpleName}"
-                        )
-                    }
-                    if (cont.isActive) cont.resume("")
-                }
-            }
-        }
-}

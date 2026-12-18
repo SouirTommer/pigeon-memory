@@ -1,0 +1,22 @@
+Pigeon Memory turns screenshots into searchable memories so you do not have to scroll through your gallery to find them later.
+
+Features:
+- Watches for new screenshots automatically, or captures the screen on demand from a Quick Settings tile or quick-capture icon.
+- Extracts a title, short summary, tags, two-level categories, dates, places, phone numbers, and pickup codes.
+- Search across titles, summaries, tags, and categories, with favorites, archive, and multi-select.
+- Persistent notification for pickup codes until marked done.
+- Home screen widget showing recent memories and a capture button.
+- Keeps original screenshots in your gallery unless you turn on cleanup.
+
+Analysis engines:
+- On-device AI: Gemma 4 E2B via LiteRT-LM (downloaded on demand in Settings, runs fully offline).
+- Cloud AI (optional, off by default): bring your own API key for OpenCode Go, Gemini, OpenAI, or OpenRouter. Screenshots only leave the device if you enable cloud AI.
+
+Note on the FOSS build:
+This FOSS build excludes proprietary Google ML Kit OCR. Image analysis works directly through the on-device Gemma model or your chosen cloud provider without a separate OCR step.
+
+Languages:
+Supports English and Traditional Chinese.
+
+License:
+Free and open source software licensed under GPL-3.0.

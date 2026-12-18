@@ -24,6 +24,17 @@ android {
         }
     }
 
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("full") {
+            dimension = "distribution"
+            isDefault = true
+        }
+        create("foss") {
+            dimension = "distribution"
+        }
+    }
+
     // 穩定簽名：CI 設了 KEYSTORE_FILE 就用固定 keystore，否則維持預設 debug 簽名
     // KEYSTORE_FILE=keystore 路徑(相對 app/ 或絕對), KEYSTORE_PASSWORD, KEY_ALIAS(預設 pigeon), KEY_PASSWORD
     val keystoreFile = System.getenv("KEYSTORE_FILE")
@@ -109,7 +120,7 @@ dependencies {
     implementation("androidx.room:room-ktx:$roomVersion")
     ksp("androidx.room:room-compiler:$roomVersion")
 
-    implementation("com.google.android.gms:play-services-mlkit-text-recognition-chinese:16.0.1")
+    "fullImplementation"("com.google.android.gms:play-services-mlkit-text-recognition-chinese:16.0.1")
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.17.1")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")

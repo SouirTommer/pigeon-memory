@@ -40,11 +40,6 @@
         <uses-native-library android:name="libvndksupport.so" android:required="false" />
         <uses-native-library android:name="libOpenCL.so" android:required="false" />
 
-        <!-- Download the Play services ML Kit Chinese OCR model when the app is installed. -->
-        <meta-data
-            android:name="com.google.mlkit.vision.DEPENDENCIES"
-            android:value="ocr_chinese" />
-
         <activity
             android:name=".MainActivity"
             android:exported="true"

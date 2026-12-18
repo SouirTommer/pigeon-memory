@@ -48,6 +48,8 @@ First run walks through the permissions: photo access for screenshot watch, noti
 
 Kotlin + Jetpack Compose (Material 3), Room for storage. Open in Android Studio or run `./gradlew assembleRelease`. Release builds are signed with a keystore supplied through GitHub Secrets in CI; a local build without one falls back to the debug key.
 
+There is also a `foss` build flavor (`./gradlew assembleFossRelease`) without ML Kit OCR for F-Droid.
+
 ## License
 
 GPL-3.0. See [LICENSE](LICENSE).
