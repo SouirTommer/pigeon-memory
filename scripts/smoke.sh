@@ -6,7 +6,7 @@
 # separate shells, so all multi-line logic must live in this file.
 set -e
 
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/full/debug/app-full-debug.apk
 adb shell am start -n com.tommer.pigeonmemory/.MainActivity
 sleep 5
 APP_ALIVE=0
