@@ -19,7 +19,7 @@ jobs:
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/pigeon.p12"
-      - run: gradle :app:assembleRelease --no-daemon
+      - run: gradle :app:assembleFullRelease --no-daemon
         env:
           KEYSTORE_FILE: ${{ runner.temp }}/pigeon.p12
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -28,7 +28,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: pigeon-memory-release-apk
-          path: app/build/outputs/apk/release/app-release.apk
+          path: app/build/outputs/apk/full/release/app-full-release.apk
       - name: Upload Room schemas
         uses: actions/upload-artifact@v4
         with:
