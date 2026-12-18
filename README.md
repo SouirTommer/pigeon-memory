@@ -40,6 +40,10 @@ First run walks through the permissions: photo access for screenshot watch, noti
 |---|---|---|
 | <img src="docs/screenshots/home.jpg" width="220" /> | <img src="docs/screenshots/detail.jpg" width="220" /> | <img src="docs/screenshots/pending.jpg" width="220" /> |
 
+| Home (English) | Settings (English) |  |
+|---|---|---|
+| <img src="docs/screenshots/home-en.jpg" width="220" /> | <img src="docs/screenshots/settings-en.jpg" width="220" /> |  |
+
 ## Building
 
 Kotlin + Jetpack Compose (Material 3), Room for storage. Open in Android Studio or run `./gradlew assembleRelease`. Release builds are signed with a keystore supplied through GitHub Secrets in CI; a local build without one falls back to the debug key.
