@@ -2,13 +2,17 @@ package com.tommer.pigeonmemory.ui
 
 import android.app.Application
 import android.content.ContentResolver
+import android.content.ContentValues
 import android.net.Uri
 import android.provider.MediaStore
+import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tommer.pigeonmemory.PigeonApp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.withContext
@@ -22,6 +26,7 @@ import com.tommer.pigeonmemory.data.MemoryListItem
 import com.tommer.pigeonmemory.data.MemorySourceUri
 import com.tommer.pigeonmemory.util.Prefs
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -516,5 +521,85 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
         if (alreadyActive) return false
         CaptureCoordinator.enqueueReanalysis(getApplication<Application>(), item.id, notify = !silent)
         return true
+    }
+
+    private val _savingGalleryPaths = MutableStateFlow<Set<String>>(emptySet())
+    val savingGalleryPaths: StateFlow<Set<String>> = _savingGalleryPaths
+
+    /** 將 App 私有截圖副本存回圖庫（Pictures/Screenshots）；於 viewModelScope 執行，返回上頁不中斷。 */
+    fun saveScreenshotToGallery(path: String) {
+        if (path.isBlank()) return
+        var added = false
+        _savingGalleryPaths.update { current ->
+            if (path in current) {
+                added = false
+                current
+            } else {
+                added = true
+                current + path
+            }
+        }
+        if (!added) return
+        val appContext = getApplication<Application>().applicationContext
+        viewModelScope.launch {
+            try {
+                val success = withContext(Dispatchers.IO) {
+                    var pendingUri: Uri? = null
+                    try {
+                        val file = File(path)
+                        val isPng = file.extension.equals("png", ignoreCase = true)
+                        val extension = if (isPng) "png" else "jpg"
+                        val values = ContentValues().apply {
+                            put(
+                                MediaStore.Images.Media.DISPLAY_NAME,
+                                "pigeon_${System.currentTimeMillis()}.$extension"
+                            )
+                            put(
+                                MediaStore.Images.Media.MIME_TYPE,
+                                if (isPng) "image/png" else "image/jpeg"
+                            )
+                            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Screenshots")
+                            put(MediaStore.Images.Media.IS_PENDING, 1)
+                        }
+                        val uri = appContext.contentResolver.insert(
+                            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                            values
+                        ) ?: throw IOException("Cannot create MediaStore entry")
+                        pendingUri = uri
+                        val output = appContext.contentResolver.openOutputStream(uri)
+                            ?: throw IOException("Cannot open output stream")
+                        output.use { out ->
+                            file.inputStream().use { input -> input.copyTo(out) }
+                        }
+                        values.clear()
+                        values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                        appContext.contentResolver.update(uri, values, null, null)
+                        pendingUri = null
+                        true
+                    } catch (e: CancellationException) {
+                        pendingUri?.let { uri ->
+                            withContext(NonCancellable) {
+                                runCatching { appContext.contentResolver.delete(uri, null, null) }
+                            }
+                        }
+                        throw e
+                    } catch (e: Exception) {
+                        pendingUri?.let { uri ->
+                            runCatching { appContext.contentResolver.delete(uri, null, null) }
+                        }
+                        false
+                    }
+                }
+                withContext(Dispatchers.Main.immediate) {
+                    Toast.makeText(
+                        appContext,
+                        if (success) "已存回圖庫" else "存回失敗",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            } finally {
+                _savingGalleryPaths.update { it - path }
+            }
+        }
     }
 }

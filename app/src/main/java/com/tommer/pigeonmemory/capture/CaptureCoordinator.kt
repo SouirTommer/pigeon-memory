@@ -111,15 +111,6 @@ object CaptureCoordinator {
                         }
                         shotPath = shotFile.absolutePath
                     }
-                    // 僅於非自動分析且來源名稱非空時，取代同一來源且尚未排入分析的 pending 項目；
-                    // 自動分析、來源不明、已排隊或分析中的項目一律保留。
-                    if (!auto && label.isNotBlank()) {
-                        app.repository.pendingBySourceLabel(label).forEach { old ->
-                            if (isAnalysisActive(old.id) || AnalysisService.isActive(old.id)) return@forEach
-                            old.screenshotPath?.let { File(it).delete() }
-                            app.repository.delete(old)
-                        }
-                    }
                     val insertedId = app.repository.insert(
                         MemoryItem(
                             sourcePackage = sourcePackage,
@@ -133,7 +124,7 @@ object CaptureCoordinator {
                         )
                     )
                     if (auto) {
-                        // 在釋放鎖前同步標記為活躍，避免連拍時下一張截圖將此項目誤刪。
+                        // 在釋放鎖前同步標記為活躍，避免交棒至分析服務前出現在待分析卡或被清理。
                         markAnalysisStarted(insertedId)
                     }
                     insertedId

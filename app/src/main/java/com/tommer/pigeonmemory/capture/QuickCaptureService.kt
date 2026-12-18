@@ -43,17 +43,27 @@ class QuickCaptureService : Service() {
     private var projectionCallback: MediaProjection.Callback? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
+    private val stateLock = Any()
+    private var latestStartId = 0
     private var foregroundStarted = false
     private var foregroundHandled = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (captureInProgress) {
+        val alreadyInProgress = synchronized(stateLock) {
+            latestStartId = startId
+            if (captureInProgress) {
+                true
+            } else {
+                captureInProgress = true
+                false
+            }
+        }
+        if (alreadyInProgress) {
             AnalysisLog.log(this, TAG, "已有快速擷取進行中，忽略重複請求")
             return START_NOT_STICKY
         }
-        captureInProgress = true
 
         try {
             startCaptureForeground()
@@ -151,15 +161,21 @@ class QuickCaptureService : Service() {
                 } finally {
                     releaseProjection()
                     stopCaptureForeground(handOffToAnalysis)
-                    captureInProgress = false
-                    stopSelf()
+                    val stopId = synchronized(stateLock) {
+                        captureInProgress = false
+                        latestStartId
+                    }
+                    stopSelf(stopId)
                 }
             }
         } catch (_: CancellationException) {
             releaseProjection()
             stopCaptureForeground(handOffToAnalysis = false)
-            captureInProgress = false
-            stopSelf()
+            val stopId = synchronized(stateLock) {
+                captureInProgress = false
+                latestStartId
+            }
+            stopSelf(stopId)
         } catch (e: Exception) {
             AnalysisLog.log(
                 this, TAG,
@@ -168,8 +184,11 @@ class QuickCaptureService : Service() {
             showCaptureFailedToast()
             releaseProjection()
             stopCaptureForeground(handOffToAnalysis = false)
-            captureInProgress = false
-            stopSelf()
+            val stopId = synchronized(stateLock) {
+                captureInProgress = false
+                latestStartId
+            }
+            stopSelf(stopId)
         }
         return START_NOT_STICKY
     }
@@ -187,7 +206,9 @@ class QuickCaptureService : Service() {
         captureJob?.cancel()
         releaseProjection()
         stopCaptureForeground(handOffToAnalysis = false)
-        captureInProgress = false
+        synchronized(stateLock) {
+            captureInProgress = false
+        }
         super.onDestroy()
     }
 

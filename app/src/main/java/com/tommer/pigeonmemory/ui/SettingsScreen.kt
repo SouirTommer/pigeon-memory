@@ -1032,17 +1032,24 @@ private fun AnalysisLogDialog(
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
-    var logText by remember { mutableStateOf("載入中…") }
+    var logText by remember { mutableStateOf("") }
+    var isLoading by remember { mutableStateOf(true) }
     var reloadKey by remember { mutableStateOf(0) }
     val scrollState = rememberScrollState()
     LaunchedEffect(reloadKey) {
-        logText = withContext(Dispatchers.IO) { AnalysisLog.read(context) }
+        isLoading = true
+        try {
+            logText = withContext(Dispatchers.IO) { AnalysisLog.read(context) }
+        } finally {
+            isLoading = false
+        }
     }
     LaunchedEffect(logText, scrollState.maxValue) {
         if (scrollState.maxValue != Int.MAX_VALUE) {
             scrollState.scrollTo(scrollState.maxValue)
         }
     }
+    val hasLogContent = !isLoading && logText.isNotBlank()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("分析日誌") },
@@ -1071,7 +1078,11 @@ private fun AnalysisLogDialog(
                     ) {
                         SelectionContainer {
                             Text(
-                                logText.ifBlank { "暫無分析日誌。" },
+                                when {
+                                    isLoading -> "載入中…"
+                                    logText.isBlank() -> "暫無分析日誌。"
+                                    else -> logText
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 fontFamily = FontFamily.Monospace,
                                 modifier = Modifier.fillMaxWidth()
@@ -1082,18 +1093,31 @@ private fun AnalysisLogDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                copyToClipboard(context, clipboard, logText, "已複製分析日誌")
-            }) { Text("複製") }
+            TextButton(
+                enabled = hasLogContent,
+                onClick = {
+                    if (hasLogContent) {
+                        copyToClipboard(context, clipboard, logText, "已複製分析日誌")
+                    }
+                }
+            ) { Text("複製") }
         },
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = {
-                    scope.launch {
-                        withContext(Dispatchers.IO) { AnalysisLog.clear(context) }
-                        reloadKey++
+                TextButton(
+                    enabled = hasLogContent,
+                    onClick = {
+                        if (!hasLogContent) return@TextButton
+                        isLoading = true
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { AnalysisLog.clear(context) }
+                            } finally {
+                                reloadKey++
+                            }
+                        }
                     }
-                }) { Text("清除") }
+                ) { Text("清除") }
                 TextButton(onClick = onDismiss) { Text("關閉") }
             }
         }

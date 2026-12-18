@@ -145,6 +145,12 @@ class ScreenshotWatcher(private val context: Context) {
         AnalysisLog.log(appContext, "ScreenshotWatch", "已排程 5 秒後重檢")
     }
 
+    private fun advanceWatermark(prefs: Prefs, id: Long) {
+        if (id > prefs.lastScreenshotId) {
+            prefs.lastScreenshotId = id
+        }
+    }
+
     suspend fun checkLatest(): Unit = withContext(Dispatchers.IO) {
         checkMutex.withLock {
             Log.d(TAG, "checkLatest 被呼叫")
@@ -212,7 +218,7 @@ class ScreenshotWatcher(private val context: Context) {
                                 return@withContext
                             }
                             if (displayName.startsWith("pigeon_", ignoreCase = true)) {
-                                prefs.lastScreenshotId = id
+                                advanceWatermark(prefs, id)
                                 AnalysisLog.log(context, "ScreenshotWatch", "本 App 存回圖庫的圖片，略過 #$id")
                                 continue
                             }
@@ -254,7 +260,7 @@ class ScreenshotWatcher(private val context: Context) {
                                 prefs.lastFailedAtMs = nowMs
                                 if (attempts >= 5) {
                                     // 永久壞檔不可永遠卡住後續截圖。
-                                    prefs.lastScreenshotId = id
+                                    advanceWatermark(prefs, id)
                                     prefs.failedScreenshotId = 0L
                                     prefs.failedScreenshotAttempts = 0
                                     prefs.lastFailedAtMs = 0L
@@ -274,7 +280,7 @@ class ScreenshotWatcher(private val context: Context) {
                                 scheduleDelayedRecheck()
                                 return@withContext
                             }
-                            prefs.lastScreenshotId = id
+                            advanceWatermark(prefs, id)
                             if (prefs.failedScreenshotId == id) {
                                 prefs.failedScreenshotId = 0L
                                 prefs.failedScreenshotAttempts = 0
@@ -284,9 +290,7 @@ class ScreenshotWatcher(private val context: Context) {
                         }
                     } finally {
                         if (skippedNonScreenshotCount > 0) {
-                            if (pendingSkippedWatermark > prefs.lastScreenshotId) {
-                                prefs.lastScreenshotId = pendingSkippedWatermark
-                            }
+                            advanceWatermark(prefs, pendingSkippedWatermark)
                             val skipMsg = if (skippedNonScreenshotCount == 1) {
                                 "新圖非截圖，略過 #$lastSkippedId"
                             } else {

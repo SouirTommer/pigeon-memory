@@ -6,7 +6,6 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
@@ -132,15 +131,14 @@ import coil.size.Dimension
 import coil.size.Precision
 import coil.size.Size
 import com.tommer.pigeonmemory.analysis.AnalysisParser
+import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.util.buildCalendarInsertIntent
 import com.tommer.pigeonmemory.util.buildMapsIntent
 import com.tommer.pigeonmemory.util.extractUrls
 import com.tommer.pigeonmemory.util.parseEventTimeMillis
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -215,12 +213,15 @@ fun DetailScreen(
     var showDeleteDialog by remember { mutableStateOf(false) }
     var deleting by remember(itemId) { mutableStateOf(false) }
     var showFullImage by remember(itemId) { mutableStateOf(false) }
-    var savingToGallery by remember { mutableStateOf(false) }
+    val activeAnalysisIds by CaptureCoordinator.activeAnalysisIds.collectAsStateWithLifecycle()
+    val savingGalleryPaths by vm.savingGalleryPaths.collectAsStateWithLifecycle()
 
     var showOverflowMenu by remember { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     val isCollapsed by remember { derivedStateOf { scrollBehavior.state.collapsedFraction > 0.5f } }
     val current = item
+    val isAnalyzing = current?.status == "analyzing"
+    val isQueued = current != null && current.status == "done" && current.id in activeAnalysisIds
 
     val shot = current?.screenshotPath
 
@@ -451,7 +452,7 @@ fun DetailScreen(
                                     leadingIcon = {
                                         Icon(Icons.Filled.Refresh, contentDescription = null)
                                     },
-                                    enabled = cur.status != "analyzing",
+                                    enabled = cur.status != "analyzing" && cur.id !in activeAnalysisIds,
                                     onClick = {
                                         showOverflowMenu = false
                                         requestReanalyze(cur)
@@ -564,7 +565,7 @@ fun DetailScreen(
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            if (current.status == "analyzing") {
+            if (isAnalyzing || isQueued) {
                 Surface(
                     shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.secondaryContainer,
@@ -575,7 +576,7 @@ fun DetailScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            "AI 分析中…",
+                            if (isAnalyzing) "AI 分析中…" else "已排隊，等待 AI 分析…",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSecondaryContainer
                         )
@@ -602,15 +603,9 @@ fun DetailScreen(
             }
 
             if (shot != null && shotExists) {
+                val savingToGallery = shot in savingGalleryPaths
                 OutlinedButton(
-                    onClick = {
-                        if (!savingToGallery) {
-                            savingToGallery = true
-                            saveScreenshotToGallery(scope, context, shot) {
-                                savingToGallery = false
-                            }
-                        }
-                    },
+                    onClick = { vm.saveScreenshotToGallery(shot) },
                     enabled = !savingToGallery,
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -682,9 +677,10 @@ fun DetailScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    if (current.analyzer == "none" && current.status != "analyzing") {
+                    if (current.analyzer == "none" && !isAnalyzing) {
                         FilledTonalButton(
                             onClick = { requestReanalyze(current) },
+                            enabled = current.id !in activeAnalysisIds,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 4.dp)
@@ -1377,74 +1373,6 @@ private fun shareItem(scope: CoroutineScope, context: Context, item: MemoryItem)
                 putExtra(Intent.EXTRA_TEXT, text)
             }
             safeStartActivity(context, Intent.createChooser(intent, "分享記憶"))
-        }
-    }
-}
-
-/** 將 App 私有截圖副本存回圖庫（Pictures/Screenshots）。 */
-private fun saveScreenshotToGallery(
-    scope: CoroutineScope,
-    context: Context,
-    path: String,
-    onFinished: () -> Unit
-) {
-    val appContext = context.applicationContext
-    scope.launch {
-        try {
-            val success = withContext(Dispatchers.IO) {
-                var pendingUri: Uri? = null
-                try {
-                    val file = File(path)
-                    val isPng = file.extension.equals("png", ignoreCase = true)
-                    val extension = if (isPng) "png" else "jpg"
-                    val values = android.content.ContentValues().apply {
-                        put(
-                            android.provider.MediaStore.Images.Media.DISPLAY_NAME,
-                            "pigeon_${System.currentTimeMillis()}.$extension"
-                        )
-                        put(
-                            android.provider.MediaStore.Images.Media.MIME_TYPE,
-                            if (isPng) "image/png" else "image/jpeg"
-                        )
-                        put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Screenshots")
-                        put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
-                    }
-                    val uri = appContext.contentResolver.insert(
-                        android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                        values
-                    ) ?: throw java.io.IOException("Cannot create MediaStore entry")
-                    pendingUri = uri
-                    val output = appContext.contentResolver.openOutputStream(uri)
-                        ?: throw java.io.IOException("Cannot open output stream")
-                    output.use { out ->
-                        file.inputStream().use { input -> input.copyTo(out) }
-                    }
-                    values.clear()
-                    values.put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
-                    appContext.contentResolver.update(uri, values, null, null)
-                    pendingUri = null
-                    true
-                } catch (e: CancellationException) {
-                    pendingUri?.let { uri ->
-                        withContext(NonCancellable) {
-                            runCatching { appContext.contentResolver.delete(uri, null, null) }
-                        }
-                    }
-                    throw e
-                } catch (e: Exception) {
-                    pendingUri?.let { uri ->
-                        runCatching { appContext.contentResolver.delete(uri, null, null) }
-                    }
-                    false
-                }
-            }
-            Toast.makeText(
-                appContext,
-                if (success) "已存回圖庫" else "存回失敗",
-                Toast.LENGTH_SHORT
-            ).show()
-        } finally {
-            onFinished()
         }
     }
 }
