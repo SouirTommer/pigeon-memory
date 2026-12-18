@@ -69,16 +69,17 @@ object CloudAnalyzer {
                 return@withContext null
             }
 
+            val language = prefs.analysisLanguage
             AnalysisLog.log(
                 context, TAG,
-                "開始分析（${provider.displayName} / $model，rawText：${rawText.length} 字，ocrText：${ocrText.length} 字）"
+                "開始分析（${provider.displayName} / $model，語言：${language.id}，rawText：${rawText.length} 字，ocrText：${ocrText.length} 字）"
             )
 
             val prompt = if (hasImage) {
-                AnalysisParser.buildImagePrompt(sourceLabel, categoryTree, ocrText)
+                AnalysisParser.buildImagePrompt(sourceLabel, categoryTree, ocrText, language)
             } else {
                 val text = AnalysisParser.combineInputText(rawText, ocrText)
-                AnalysisParser.buildPrompt(text, sourceLabel, categoryTree)
+                AnalysisParser.buildPrompt(text, sourceLabel, categoryTree, language)
             }
 
             val contentParts = JSONArray()
@@ -102,7 +103,7 @@ object CloudAnalyzer {
                 .put(
                     JSONObject()
                         .put("role", "system")
-                        .put("content", AnalysisParser.SYSTEM_INSTRUCTION)
+                        .put("content", AnalysisParser.systemInstruction(language))
                 )
                 .put(
                     JSONObject()
@@ -219,7 +220,7 @@ object CloudAnalyzer {
                 AnalysisLog.log(context, TAG, "雲端分析失敗：回應內容為空")
                 return@withContext null
             }
-            AnalysisParser.parse(content, rawText + "\n" + ocrText)
+            AnalysisParser.parse(content, rawText + "\n" + ocrText, language)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

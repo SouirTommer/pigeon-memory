@@ -13,16 +13,16 @@ class MemoryRepository(private val dao: MemoryDao) {
     ): Flow<List<MemoryListItem>> =
         dao.observeFiltered(category, subcategory, query, sourceLabel, pinnedOnly)
 
-    /** 分類樹字串：最多 60 個分類名，名稱截至 24 字，避免 prompt 無限膨脹。 */
+    /** 分類樹字串：最多 60 個分類名，名稱截至 40 字（兼容英文分類），避免 prompt 無限膨脹。 */
     suspend fun categoryTree(): String {
         val pairs = dao.usedCategoryPairs()
         if (pairs.isEmpty()) return ""
         var remainingNames = 60
         return pairs.groupBy { it.category }.entries.mapNotNull { (rawCat, list) ->
             if (remainingNames <= 0) return@mapNotNull null
-            val cat = rawCat.take(AnalysisParser.MAX_CATEGORY_LENGTH)
+            val cat = rawCat.take(AnalysisParser.MAX_CATEGORY_LENGTH_EN)
             remainingNames--
-            val subs = list.map { it.subcategory.take(AnalysisParser.MAX_CATEGORY_LENGTH) }
+            val subs = list.map { it.subcategory.take(AnalysisParser.MAX_CATEGORY_LENGTH_EN) }
                 .filter { it.isNotBlank() }
                 .distinct()
                 .take(remainingNames)

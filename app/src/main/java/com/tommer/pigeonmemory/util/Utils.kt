@@ -15,6 +15,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.util.Log
+import com.tommer.pigeonmemory.analysis.AnalysisLanguage
 import com.tommer.pigeonmemory.analysis.CloudProvider
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
@@ -274,6 +275,11 @@ class Prefs(context: Context) {
     var accentColor: String
         get() = sp.getString("accent_color", "blue") ?: "blue"
         set(v) = sp.edit().putString("accent_color", v).apply()
+
+    /** AI 分析輸出語言：zh-TW（繁體中文，預設）或 en（English）。 */
+    var analysisLanguage: AnalysisLanguage
+        get() = AnalysisLanguage.fromId(sp.getString("analysis_language", AnalysisLanguage.ZH_TW.id))
+        set(v) = sp.edit().putString("analysis_language", v.id).apply()
 
     /** 是否記錄分析日誌；預設開啟，關閉後不再寫入日誌檔。 */
     var analysisLogEnabled: Boolean

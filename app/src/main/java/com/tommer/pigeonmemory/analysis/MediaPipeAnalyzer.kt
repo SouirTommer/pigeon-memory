@@ -594,11 +594,12 @@ object MediaPipeAnalyzer {
         try {
             if (!isReady(context)) return@withContext null
 
+            val language = Prefs(context).analysisLanguage
             val prompt: String
             val contents: Contents
             val hasImage = bitmap != null
             if (bitmap != null) {
-                prompt = AnalysisParser.buildImagePrompt(sourceLabel, categoryTree, ocrText)
+                prompt = AnalysisParser.buildImagePrompt(sourceLabel, categoryTree, ocrText, language)
                 val scaled = scaleToMaxPixels(bitmap, MAX_IMAGE_PIXELS)
                 val bytes = try {
                     jpegBytes(scaled, 90)
@@ -614,18 +615,18 @@ object MediaPipeAnalyzer {
             } else {
                 val text = AnalysisParser.combineInputText(rawText, ocrText)
                 if (text.isBlank()) return@withContext null
-                prompt = AnalysisParser.buildPrompt(text, sourceLabel, categoryTree)
+                prompt = AnalysisParser.buildPrompt(text, sourceLabel, categoryTree, language)
                 contents = Contents.of(Content.Text(prompt))
             }
 
             val config = ConversationConfig(
-                systemInstruction = Contents.of(AnalysisParser.SYSTEM_INSTRUCTION),
+                systemInstruction = Contents.of(AnalysisParser.systemInstruction(language)),
                 samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 1.0)
             )
 
-            Log.d(TAG, "Analyze start (bitmap=$hasImage)")
+            Log.d(TAG, "Analyze start (bitmap=$hasImage, lang=${language.id})")
             val startedAt = System.currentTimeMillis()
-            AnalysisLog.log(context, TAG, "開始分析（bitmap=$hasImage）")
+            AnalysisLog.log(context, TAG, "開始分析（bitmap=$hasImage，語言：${language.id}）")
             val response = withTimeoutOrNull(300_000L) {
                 Log.d(TAG, "Waiting for engine lock")
                 val lockAcquired = withTimeoutOrNull(180_000L) { mutex.lock() } != null
@@ -713,7 +714,7 @@ object MediaPipeAnalyzer {
             )
 
             Log.d(TAG, "Response chars=${response.length}")
-            val parsed = AnalysisParser.parse(response, rawText + "\n" + ocrText)
+            val parsed = AnalysisParser.parse(response, rawText + "\n" + ocrText, language)
             Log.d(TAG, "Parse result: ${parsed?.title ?: "null"}")
             parsed
         } catch (t: TimeoutCancellationException) {

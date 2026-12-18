@@ -133,6 +133,7 @@ import coil.size.Size
 import com.tommer.pigeonmemory.analysis.AnalysisParser
 import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import com.tommer.pigeonmemory.data.MemoryItem
+import com.tommer.pigeonmemory.util.Prefs
 import com.tommer.pigeonmemory.util.buildCalendarInsertIntent
 import com.tommer.pigeonmemory.util.buildMapsIntent
 import com.tommer.pigeonmemory.util.extractUrls
@@ -1127,9 +1128,11 @@ fun DetailScreen(
                     }
                 }
             }
+            val analysisLanguage = remember { Prefs(context).analysisLanguage }
+            val maxCategoryLength = AnalysisParser.maxCategoryLength(analysisLanguage)
             if (showNewCategoryDialog) {
-                val trimmedCategory = newCategoryName.trim().take(AnalysisParser.MAX_CATEGORY_LENGTH)
-                val isReservedCategory = trimmedCategory in AnalysisParser.RESERVED_CATEGORIES
+                val trimmedCategory = newCategoryName.trim().take(maxCategoryLength)
+                val isReservedCategory = AnalysisParser.isReservedCategory(trimmedCategory, analysisLanguage)
                 val isCategoryValid = trimmedCategory.isNotEmpty() && !isReservedCategory
                 fun submitNewCategory() {
                     if (!isCategoryValid) return
@@ -1145,7 +1148,7 @@ fun DetailScreen(
                     text = {
                         OutlinedTextField(
                             value = newCategoryName,
-                            onValueChange = { newCategoryName = it.take(AnalysisParser.MAX_CATEGORY_LENGTH) },
+                            onValueChange = { newCategoryName = it.take(maxCategoryLength) },
                             label = { Text("分類名稱") },
                             singleLine = true,
                             isError = isReservedCategory,
@@ -1173,8 +1176,8 @@ fun DetailScreen(
                 )
             }
             if (showNewSubcategoryDialog) {
-                val trimmedSubcategory = newSubcategoryName.trim().take(AnalysisParser.MAX_CATEGORY_LENGTH)
-                val isReservedSubcategory = trimmedSubcategory in AnalysisParser.RESERVED_SUBCATEGORIES
+                val trimmedSubcategory = newSubcategoryName.trim().take(maxCategoryLength)
+                val isReservedSubcategory = AnalysisParser.isReservedSubcategory(trimmedSubcategory, analysisLanguage)
                 val isSubcategoryValid = trimmedSubcategory.isNotEmpty() && !isReservedSubcategory
                 fun submitNewSubcategory() {
                     if (!isSubcategoryValid) return
@@ -1187,7 +1190,7 @@ fun DetailScreen(
                     text = {
                         OutlinedTextField(
                             value = newSubcategoryName,
-                            onValueChange = { newSubcategoryName = it.take(AnalysisParser.MAX_CATEGORY_LENGTH) },
+                            onValueChange = { newSubcategoryName = it.take(maxCategoryLength) },
                             label = { Text("子分類名稱") },
                             singleLine = true,
                             isError = isReservedSubcategory,

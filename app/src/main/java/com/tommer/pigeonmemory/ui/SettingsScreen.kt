@@ -70,6 +70,9 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -108,6 +111,7 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tommer.pigeonmemory.BuildConfig
+import com.tommer.pigeonmemory.analysis.AnalysisLanguage
 import com.tommer.pigeonmemory.analysis.CloudAnalyzer
 import com.tommer.pigeonmemory.analysis.CloudProvider
 import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
@@ -143,6 +147,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
     var watch by remember { mutableStateOf(prefs.screenshotWatch) }
+    var analysisLanguage by remember { mutableStateOf(prefs.analysisLanguage) }
     var localModelUseGpu by remember { mutableStateOf(prefs.localModelUseGpu) }
     var cloudEnabled by remember { mutableStateOf(prefs.cloudEnabled) }
     var cloudProvider by remember { mutableStateOf(prefs.cloudProvider) }
@@ -742,6 +747,34 @@ fun SettingsScreen(
                             prefs.localModelUseGpu = v
                         }
                     )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    ListItem(
+                        leadingContent = { TonalIcon(Icons.Filled.Language) },
+                        headlineContent = { Text("分析語言") },
+                        supportingContent = {
+                            Text("設定 AI 產生標題、摘要、標籤與分類的語言；既有分類不會自動轉換")
+                        }
+                    )
+                    SingleChoiceSegmentedButtonRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
+                    ) {
+                        AnalysisLanguage.entries.forEachIndexed { index, lang ->
+                            SegmentedButton(
+                                selected = analysisLanguage == lang,
+                                onClick = {
+                                    analysisLanguage = lang
+                                    prefs.analysisLanguage = lang
+                                },
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index,
+                                    count = AnalysisLanguage.entries.size
+                                ),
+                                label = { Text(lang.displayName) }
+                            )
+                        }
+                    }
                 }
             }
 
