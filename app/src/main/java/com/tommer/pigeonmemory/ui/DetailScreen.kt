@@ -116,6 +116,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.SuggestionChipDefaults
@@ -138,6 +140,7 @@ import coil.request.ImageRequest
 import coil.size.Dimension
 import coil.size.Precision
 import coil.size.Size
+import com.tommer.pigeonmemory.R
 import com.tommer.pigeonmemory.analysis.AnalysisParser
 import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import com.tommer.pigeonmemory.data.MemoryItem
@@ -157,6 +160,23 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+
+private const val DETAIL_CATEGORY_UNCATEGORIZED = "待分類"
+
+private enum class EntityField(val jsonKey: String) {
+    DATES("dates"),
+    PLACES("places"),
+    PEOPLE("people"),
+    PHONES("phones"),
+    URLS("urls"),
+    EVENT_TIME("eventTime")
+}
+
+@Composable
+private fun displayDetailCategoryLabel(category: String): String = when (category) {
+    DETAIL_CATEGORY_UNCATEGORIZED -> stringResource(R.string.detail_category_uncategorized)
+    else -> category
+}
 
 /**
  * 詳情頁載入狀態：
@@ -200,8 +220,10 @@ fun DetailScreen(
         scope.launch {
             snackbarHostState.currentSnackbarData?.dismiss()
             val result = snackbarHostState.showSnackbar(
-                message = if (targetArchived) "已封存記憶" else "已取消封存",
-                actionLabel = "復原",
+                message = context.getString(
+                    if (targetArchived) R.string.detail_snackbar_archived else R.string.detail_snackbar_unarchived
+                ),
+                actionLabel = context.getString(R.string.common_undo),
                 duration = SnackbarDuration.Short
             )
             if (result == SnackbarResult.ActionPerformed) {
@@ -215,7 +237,7 @@ fun DetailScreen(
         scope.launch {
             if (vm.isAnalysisEngineReady()) {
                 snackbarHostState.currentSnackbarData?.dismiss()
-                snackbarHostState.showSnackbar("已排入 AI 分析")
+                snackbarHostState.showSnackbar(context.getString(R.string.detail_snackbar_reanalyze_queued))
             }
         }
     }
@@ -224,8 +246,8 @@ fun DetailScreen(
         scope.launch {
             snackbarHostState.currentSnackbarData?.dismiss()
             val result = snackbarHostState.showSnackbar(
-                message = "已移除標籤「$tag」",
-                actionLabel = "復原",
+                message = context.getString(R.string.detail_snackbar_tag_removed, tag),
+                actionLabel = context.getString(R.string.common_undo),
                 duration = SnackbarDuration.Short
             )
             if (result == SnackbarResult.ActionPerformed) {
@@ -379,11 +401,29 @@ fun DetailScreen(
             }
         }
     }
-    val dayOnlyFmt = remember { SimpleDateFormat("M月d日", Locale.CHINESE) }
-    val dayTimeFmt = remember { SimpleDateFormat("M月d日 HH:mm", Locale.CHINESE) }
-    val yearDayOnlyFmt = remember { SimpleDateFormat("yyyy年M月d日", Locale.CHINESE) }
-    val yearDayTimeFmt = remember { SimpleDateFormat("yyyy年M月d日 HH:mm", Locale.CHINESE) }
-    val eventRangeText = remember(eventTime, eventEndTime, eventEndMillis) {
+    val eventLocale = remember(context) {
+        context.resources.configuration.locales.let { locales ->
+            if (!locales.isEmpty) locales[0] else Locale.getDefault()
+        }
+    }
+    val dayOnlyPattern = stringResource(R.string.detail_event_date_same_year)
+    val dayTimePattern = stringResource(R.string.detail_event_datetime_same_year)
+    val yearDayOnlyPattern = stringResource(R.string.detail_event_date_other_year)
+    val yearDayTimePattern = stringResource(R.string.detail_event_datetime_other_year)
+    val dayOnlyFmt = remember(dayOnlyPattern, eventLocale) { SimpleDateFormat(dayOnlyPattern, eventLocale) }
+    val dayTimeFmt = remember(dayTimePattern, eventLocale) { SimpleDateFormat(dayTimePattern, eventLocale) }
+    val yearDayOnlyFmt = remember(yearDayOnlyPattern, eventLocale) { SimpleDateFormat(yearDayOnlyPattern, eventLocale) }
+    val yearDayTimeFmt = remember(yearDayTimePattern, eventLocale) { SimpleDateFormat(yearDayTimePattern, eventLocale) }
+    val eventRangeText = remember(
+        context,
+        eventTime,
+        eventEndTime,
+        eventEndMillis,
+        dayOnlyFmt,
+        dayTimeFmt,
+        yearDayOnlyFmt,
+        yearDayTimeFmt
+    ) {
         val currentYear = Calendar.getInstance().get(Calendar.YEAR)
         fun formatEventValue(value: String): String? {
             val trimmed = value.trim()
@@ -403,7 +443,10 @@ fun DetailScreen(
         val startText = eventTime?.let { formatEventValue(it) }
         val endText = if (eventEndMillis != null) eventEndTime?.let { formatEventValue(it) } else null
         if (startText == null) null
-        else "活動時間：" + startText + (endText?.let { " – $it" } ?: "")
+        else context.getString(
+            R.string.detail_event_time,
+            startText + (endText?.let { " – $it" } ?: "")
+        )
     }
     val otherEntities = remember(
         parsedJson,
@@ -413,14 +456,14 @@ fun DetailScreen(
         current?.ocrText
     ) {
         val parsed = if (parsedJson == null) emptyList() else parseEntities(parsedJson)
-        val storedUrls = parsed.firstOrNull { it.first == "連結" }?.second.orEmpty()
+        val storedUrls = parsed.firstOrNull { it.first == EntityField.URLS }?.second.orEmpty()
         val scannedUrls = extractUrls("${current?.rawText.orEmpty()}\n${current?.ocrText.orEmpty()}")
         val mergedUrls = (storedUrls + scannedUrls).distinctBy { it.lowercase().trimEnd('/') }
-        val withUrls = parsed.filterNot { it.first == "連結" }.let { base ->
-            if (mergedUrls.isNotEmpty()) base + ("連結" to mergedUrls) else base
+        val withUrls = parsed.filterNot { it.first == EntityField.URLS }.let { base ->
+            if (mergedUrls.isNotEmpty()) base + (EntityField.URLS to mergedUrls) else base
         }
         if (eventRangeText == null && rawEventTimes.isNotEmpty()) {
-            withUrls + ("活動時間" to rawEventTimes)
+            withUrls + (EntityField.EVENT_TIME to rawEventTimes)
         } else {
             withUrls
         }
@@ -441,10 +484,10 @@ fun DetailScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         topBarItem?.let { cur ->
-                            val subtitle = remember(cur.id, cur.createdAt, cur.sourceLabel) {
+                            val subtitle = remember(context, cur.id, cur.createdAt, cur.sourceLabel) {
                                 listOf(
                                     displaySourceLabel(context, cur),
-                                    formatTime(cur.createdAt)
+                                    formatTime(context, cur.createdAt)
                                 ).filter { it.isNotBlank() }.joinToString(" · ")
                             }
                             Text(
@@ -460,7 +503,7 @@ fun DetailScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
                     }
                 },
                 actions = {
@@ -468,23 +511,25 @@ fun DetailScreen(
                         IconButton(onClick = { vm.togglePin(cur) }) {
                             Icon(
                                 if (cur.pinned) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                                contentDescription = if (cur.pinned) "已加入最愛" else "加入最愛",
+                                contentDescription = stringResource(
+                                    if (cur.pinned) R.string.detail_action_favorited else R.string.detail_action_favorite
+                                ),
                                 tint = if (cur.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         IconButton(onClick = { shareItem(scope, context, cur) }) {
-                            Icon(Icons.Filled.Share, contentDescription = "分享")
+                            Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.detail_action_share))
                         }
                         Box {
                             IconButton(onClick = { showOverflowMenu = true }) {
-                                Icon(Icons.Filled.MoreVert, contentDescription = "更多選項")
+                                Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.detail_action_more_options))
                             }
                             DropdownMenu(
                                 expanded = showOverflowMenu,
                                 onDismissRequest = { showOverflowMenu = false }
                             ) {
                                 DropdownMenuItem(
-                                    text = { Text("重新分析") },
+                                    text = { Text(stringResource(R.string.detail_action_reanalyze)) },
                                     leadingIcon = {
                                         Icon(Icons.Filled.Refresh, contentDescription = null)
                                     },
@@ -495,7 +540,13 @@ fun DetailScreen(
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text(if (cur.archived) "取消封存" else "封存") },
+                                    text = {
+                                        Text(
+                                            stringResource(
+                                                if (cur.archived) R.string.detail_action_unarchive else R.string.detail_action_archive
+                                            )
+                                        )
+                                    },
                                     leadingIcon = {
                                         Icon(
                                             if (cur.archived) Icons.Outlined.Unarchive else Icons.Outlined.Archive,
@@ -511,7 +562,7 @@ fun DetailScreen(
                                 DropdownMenuItem(
                                     text = {
                                         Text(
-                                            "刪除",
+                                            stringResource(R.string.common_delete),
                                             color = MaterialTheme.colorScheme.error
                                         )
                                     },
@@ -549,8 +600,8 @@ fun DetailScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        Text("找不到此記憶", style = MaterialTheme.typography.titleMedium)
-                        OutlinedButton(onClick = onBack) { Text("返回") }
+                        Text(stringResource(R.string.detail_not_found), style = MaterialTheme.typography.titleMedium)
+                        OutlinedButton(onClick = onBack) { Text(stringResource(R.string.common_back)) }
                     }
                 }
             }
@@ -560,23 +611,23 @@ fun DetailScreen(
         if (showDeleteDialog) {
             AlertDialog(
                 onDismissRequest = { showDeleteDialog = false },
-                title = { Text("刪除此則記憶？") },
-                text = { Text("刪除後無法復原。") },
+                title = { Text(stringResource(R.string.detail_delete_title)) },
+                text = { Text(stringResource(R.string.common_delete_irreversible)) },
                 confirmButton = {
                     TextButton(onClick = {
                         if (deleting) return@TextButton
                         deleting = true
                         showDeleteDialog = false
                         vm.delete(current)
-                        vm.showHomeMessage("已刪除記憶")
+                        vm.showHomeMessage(context.getString(R.string.detail_snackbar_deleted))
                         onBack()
                     }) {
-                        Text("刪除")
+                        Text(stringResource(R.string.common_delete))
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showDeleteDialog = false }) {
-                        Text("取消")
+                        Text(stringResource(R.string.common_cancel))
                     }
                 }
             )
@@ -585,12 +636,12 @@ fun DetailScreen(
         if (showNoteDialog) {
             AlertDialog(
                 onDismissRequest = { showNoteDialog = false },
-                title = { Text("備註") },
+                title = { Text(stringResource(R.string.detail_note_title)) },
                 text = {
                     OutlinedTextField(
                         value = noteDraft,
                         onValueChange = { noteDraft = it },
-                        placeholder = { Text("新增備註") },
+                        placeholder = { Text(stringResource(R.string.detail_note_add)) },
                         minLines = 3,
                         maxLines = 8,
                         modifier = Modifier.fillMaxWidth()
@@ -606,8 +657,14 @@ fun DetailScreen(
                             scope.launch {
                                 snackbarHostState.currentSnackbarData?.dismiss()
                                 val result = snackbarHostState.showSnackbar(
-                                    message = if (cleaned.isEmpty()) "已清除備註" else "已儲存備註",
-                                    actionLabel = if (cleaned.isEmpty() && prevNote.isNotEmpty()) "復原" else null,
+                                    message = context.getString(
+                                        if (cleaned.isEmpty()) R.string.detail_snackbar_note_cleared else R.string.detail_snackbar_note_saved
+                                    ),
+                                    actionLabel = if (cleaned.isEmpty() && prevNote.isNotEmpty()) {
+                                        context.getString(R.string.common_undo)
+                                    } else {
+                                        null
+                                    },
                                     duration = SnackbarDuration.Short
                                 )
                                 if (result == SnackbarResult.ActionPerformed) {
@@ -616,12 +673,12 @@ fun DetailScreen(
                             }
                         }
                     }) {
-                        Text("儲存")
+                        Text(stringResource(R.string.detail_action_save))
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showNoteDialog = false }) {
-                        Text("取消")
+                        Text(stringResource(R.string.common_cancel))
                     }
                 }
             )
@@ -644,14 +701,14 @@ fun DetailScreen(
                 scope.launch {
                     snackbarHostState.currentSnackbarData?.dismiss()
                     snackbarHostState.showSnackbar(
-                        message = "已新增標籤「$cleanedTag」",
+                        message = context.getString(R.string.detail_snackbar_tag_added, cleanedTag),
                         duration = SnackbarDuration.Short
                     )
                 }
             }
             AlertDialog(
                 onDismissRequest = { showAddTagDialog = false },
-                title = { Text("新增標籤") },
+                title = { Text(stringResource(R.string.detail_tag_add_title)) },
                 text = {
                     OutlinedTextField(
                         value = tagDraft,
@@ -662,16 +719,20 @@ fun DetailScreen(
                                 .replace("\n", "")
                                 .take(TagCodec.MAX_TAG_LENGTH)
                         },
-                        label = { Text("標籤名稱") },
-                        placeholder = { Text("輸入標籤") },
+                        label = { Text(stringResource(R.string.detail_tag_name_label)) },
+                        placeholder = { Text(stringResource(R.string.detail_tag_name_placeholder)) },
                         singleLine = true,
                         isError = isDuplicate || matchesCategory || atLimit,
                         supportingText = {
                             Text(
                                 when {
-                                    atLimit -> "標籤數量已達上限（${TagCodec.MAX_TAGS} 個）"
-                                    isDuplicate -> "此標籤已存在"
-                                    matchesCategory -> "此標籤與目前分類名稱相同"
+                                    atLimit -> pluralStringResource(
+                                        R.plurals.detail_tag_limit_reached,
+                                        TagCodec.MAX_TAGS,
+                                        TagCodec.MAX_TAGS
+                                    )
+                                    isDuplicate -> stringResource(R.string.detail_tag_error_duplicate)
+                                    matchesCategory -> stringResource(R.string.detail_tag_error_matches_category)
                                     else -> "${cleanedTag.length}/${TagCodec.MAX_TAG_LENGTH}"
                                 }
                             )
@@ -686,12 +747,12 @@ fun DetailScreen(
                         enabled = isTagValid,
                         onClick = { submitNewTag() }
                     ) {
-                        Text("確定")
+                        Text(stringResource(R.string.detail_action_confirm))
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showAddTagDialog = false }) {
-                        Text("取消")
+                        Text(stringResource(R.string.common_cancel))
                     }
                 }
             )
@@ -727,7 +788,9 @@ fun DetailScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            if (isAnalyzing) "AI 分析中…" else "已排隊，等待 AI 分析…",
+                            stringResource(
+                                if (isAnalyzing) R.string.detail_status_analyzing else R.string.detail_status_queued
+                            ),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSecondaryContainer
                         )
@@ -745,7 +808,7 @@ fun DetailScreen(
                 }
                 AsyncImage(
                     model = shotImageRequest,
-                    contentDescription = "截圖，點按以查看大圖",
+                    contentDescription = stringResource(R.string.detail_screenshot_desc),
                     contentScale = ContentScale.FillWidth,
                     modifier = imageSizeModifier
                         .clip(RoundedCornerShape(28.dp))
@@ -762,7 +825,11 @@ fun DetailScreen(
                 ) {
                     Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(if (savingToGallery) "儲存中…" else "存回圖庫")
+                    Text(
+                        stringResource(
+                            if (savingToGallery) R.string.detail_saving_to_gallery else R.string.detail_save_to_gallery
+                        )
+                    )
                 }
             }
 
@@ -781,18 +848,23 @@ fun DetailScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            "✨ 摘要",
+                            stringResource(R.string.detail_summary_title),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f)
                         )
                         if (summaryText.isNotEmpty()) {
                             IconButton(onClick = {
-                                copyToClipboard(context, clipboard, summaryText, "已複製摘要")
+                                copyToClipboard(
+                                    context,
+                                    clipboard,
+                                    summaryText,
+                                    context.getString(R.string.detail_copied_summary)
+                                )
                             }) {
                                 Icon(
                                     Icons.Filled.ContentCopy,
-                                    contentDescription = "複製摘要",
+                                    contentDescription = stringResource(R.string.detail_action_copy_summary),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -823,7 +895,7 @@ fun DetailScreen(
                         }
                     } else {
                         Text(
-                            "尚無摘要",
+                            stringResource(R.string.detail_summary_empty),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -842,7 +914,7 @@ fun DetailScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(8.dp))
-                            Text("使用 AI 分析")
+                            Text(stringResource(R.string.detail_action_analyze_with_ai))
                         }
                     }
                 }
@@ -864,7 +936,7 @@ fun DetailScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            "提取資訊",
+                            stringResource(R.string.detail_extracted_info_title),
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -883,11 +955,16 @@ fun DetailScreen(
                                                 modifier = Modifier.weight(1f)
                                             )
                                             IconButton(onClick = {
-                                                copyToClipboard(context, clipboard, code, "已複製：$code")
+                                                copyToClipboard(
+                                                    context,
+                                                    clipboard,
+                                                    code,
+                                                    context.getString(R.string.detail_copied_value, code)
+                                                )
                                             }) {
                                                 Icon(
                                                     Icons.Filled.ContentCopy,
-                                                    contentDescription = "複製代碼",
+                                                    contentDescription = stringResource(R.string.detail_action_copy_code),
                                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     modifier = Modifier.size(18.dp)
                                                 )
@@ -903,8 +980,21 @@ fun DetailScreen(
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                             )
                         }
-                        otherEntities.forEach { (label, values) ->
-                            val isActionable = label == "地點" || label == "電話" || label == "連結"
+                        val entitySeparator = stringResource(R.string.detail_entity_separator)
+                        otherEntities.forEach { (field, values) ->
+                            val label = stringResource(
+                                when (field) {
+                                    EntityField.DATES -> R.string.detail_entity_dates
+                                    EntityField.PLACES -> R.string.detail_entity_places
+                                    EntityField.PEOPLE -> R.string.detail_entity_people
+                                    EntityField.PHONES -> R.string.detail_entity_phones
+                                    EntityField.URLS -> R.string.detail_entity_urls
+                                    EntityField.EVENT_TIME -> R.string.detail_entity_event_time
+                                }
+                            )
+                            val isActionable = field == EntityField.PLACES ||
+                                field == EntityField.PHONES ||
+                                field == EntityField.URLS
                             Row(
                                 verticalAlignment = Alignment.Top,
                                 modifier = Modifier.fillMaxWidth()
@@ -922,14 +1012,23 @@ fun DetailScreen(
                                     )
                                 }
                                 if (isActionable) {
-                                    val actionClickLabel = when (label) {
-                                        "地點" -> "開啟地圖"
-                                        "電話" -> "撥打電話"
-                                        else -> "開啟連結"
-                                    }
-                                    val actionIcon = when (label) {
-                                        "地點" -> Icons.Filled.LocationOn
-                                        "電話" -> Icons.Filled.Phone
+                                    val actionClickLabel = stringResource(
+                                        when (field) {
+                                            EntityField.PLACES -> R.string.detail_action_open_map
+                                            EntityField.PHONES -> R.string.detail_action_dial_phone
+                                            else -> R.string.detail_action_open_link
+                                        }
+                                    )
+                                    val actionLongClickLabel = stringResource(
+                                        when (field) {
+                                            EntityField.PLACES -> R.string.detail_action_copy_place
+                                            EntityField.PHONES -> R.string.detail_action_copy_phone
+                                            else -> R.string.detail_action_copy_link
+                                        }
+                                    )
+                                    val actionIcon = when (field) {
+                                        EntityField.PLACES -> Icons.Filled.LocationOn
+                                        EntityField.PHONES -> Icons.Filled.Phone
                                         else -> Icons.AutoMirrored.Filled.OpenInNew
                                     }
                                     Column(
@@ -946,11 +1045,11 @@ fun DetailScreen(
                                                     .clip(RoundedCornerShape(8.dp))
                                                     .combinedClickable(
                                                         onClickLabel = actionClickLabel,
-                                                        onLongClickLabel = "複製$label",
+                                                        onLongClickLabel = actionLongClickLabel,
                                                         onClick = {
-                                                            val intent = when (label) {
-                                                                "地點" -> buildMapsIntent(v)
-                                                                "電話" -> Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + v.filter { it.isDigit() || it == '+' }))
+                                                            val intent = when (field) {
+                                                                EntityField.PLACES -> buildMapsIntent(v)
+                                                                EntityField.PHONES -> Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + v.filter { it.isDigit() || it == '+' }))
                                                                 else -> {
                                                                     val raw = v.trim()
                                                                     val normalized = when {
@@ -970,12 +1069,16 @@ fun DetailScreen(
                                                             }
                                                             if (intent == null) {
                                                                 scope.launch {
-                                                                    snackbarHostState.showSnackbar("無法開啟此連結")
+                                                                    snackbarHostState.showSnackbar(
+                                                                        context.getString(R.string.detail_error_cannot_open_link)
+                                                                    )
                                                                 }
                                                             } else {
                                                                 safeStartActivity(context, intent) {
                                                                     scope.launch {
-                                                                        snackbarHostState.showSnackbar("找不到可處理此操作的 App")
+                                                                        snackbarHostState.showSnackbar(
+                                                                            context.getString(R.string.detail_error_no_app_for_action)
+                                                                        )
                                                                     }
                                                                 }
                                                             }
@@ -983,7 +1086,12 @@ fun DetailScreen(
                                                         onLongClick = {
                                                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                                             val displayValue = if (v.length > 40) v.take(40) + "…" else v
-                                                            copyToClipboard(context, clipboard, v, "已複製：$displayValue")
+                                                            copyToClipboard(
+                                                                context,
+                                                                clipboard,
+                                                                v,
+                                                                context.getString(R.string.detail_copied_value, displayValue)
+                                                            )
                                                         }
                                                     )
                                                     .padding(horizontal = 4.dp, vertical = 10.dp)
@@ -1009,7 +1117,7 @@ fun DetailScreen(
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Text(
-                                            values.joinToString("、"),
+                                            values.joinToString(entitySeparator),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
@@ -1082,14 +1190,18 @@ fun DetailScreen(
                                             endMillis = eventEndMillis, allDay = eventAllDay
                                         )
                                     ) {
-                                        scope.launch { snackbarHostState.showSnackbar("找不到可開啟行事曆的 App") }
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                context.getString(R.string.detail_error_no_calendar_app)
+                                            )
+                                        }
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Icon(Icons.Filled.DateRange, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("加入行事曆")
+                                Text(stringResource(R.string.detail_action_add_to_calendar))
                             }
                         }
                     }
@@ -1097,6 +1209,9 @@ fun DetailScreen(
             }
 
             // 4. 「備註」card (tap to edit in dialog; empty shows placeholder 「新增備註」)
+            val noteClickLabel = stringResource(
+                if (current.note.isBlank()) R.string.detail_note_add else R.string.detail_note_edit
+            )
             Surface(
                 shape = MaterialTheme.shapes.extraLarge,
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1104,7 +1219,7 @@ fun DetailScreen(
                     .fillMaxWidth()
                     .clip(MaterialTheme.shapes.extraLarge)
                     .clickable(
-                        onClickLabel = if (current.note.isBlank()) "新增備註" else "編輯備註"
+                        onClickLabel = noteClickLabel
                     ) {
                         noteDraft = current.note
                         showNoteDialog = true
@@ -1119,7 +1234,7 @@ fun DetailScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            "備註",
+                            stringResource(R.string.detail_note_title),
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f)
@@ -1139,7 +1254,7 @@ fun DetailScreen(
                         )
                     } else {
                         Text(
-                            "新增備註",
+                            stringResource(R.string.detail_note_add),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                         )
@@ -1153,19 +1268,22 @@ fun DetailScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
+                val displayedCategory = displayDetailCategoryLabel(current.category)
+                val categoryValue = if (current.subcategory.isNotBlank()) {
+                    "$displayedCategory / ${current.subcategory}"
+                } else {
+                    displayedCategory
+                }
                 FilterChip(
                     selected = false,
                     onClick = { showCategorySheet = true },
                     label = {
-                        Text(
-                            "分類：${current.category}" +
-                                if (current.subcategory.isNotBlank()) " / ${current.subcategory}" else ""
-                        )
+                        Text(stringResource(R.string.detail_category_chip, categoryValue))
                     },
                     trailingIcon = {
                         Icon(
                             Icons.Filled.ArrowDropDown,
-                            contentDescription = "更改分類",
+                            contentDescription = stringResource(R.string.detail_category_change),
                             modifier = Modifier.size(18.dp)
                         )
                     },
@@ -1181,11 +1299,11 @@ fun DetailScreen(
                     FilterChip(
                         selected = true,
                         onClick = { setItemArchived(current.id, false) },
-                        label = { Text("已封存") },
+                        label = { Text(stringResource(R.string.detail_archived_badge)) },
                         trailingIcon = {
                             Icon(
                                 Icons.Outlined.Unarchive,
-                                contentDescription = "取消封存",
+                                contentDescription = stringResource(R.string.detail_action_unarchive),
                                 modifier = Modifier.size(18.dp)
                             )
                         },
@@ -1203,10 +1321,12 @@ fun DetailScreen(
             // 6. Tags (borderless tonal chips with × remove + 「＋」 add chip)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "標籤",
+                    stringResource(R.string.detail_tags_title),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                val removeTagActionLabel = stringResource(R.string.detail_tag_remove_action)
+                val addTagDesc = stringResource(R.string.detail_tag_add_title)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(0.dp),
@@ -1224,7 +1344,7 @@ fun DetailScreen(
                                         .clip(CircleShape)
                                         .clickable(
                                             role = Role.Button,
-                                            onClickLabel = "移除"
+                                            onClickLabel = removeTagActionLabel
                                         ) {
                                             removeTagWithUndo(current.id, tag)
                                         },
@@ -1232,7 +1352,7 @@ fun DetailScreen(
                                 ) {
                                     Icon(
                                         Icons.Filled.Close,
-                                        contentDescription = "移除標籤 $tag",
+                                        contentDescription = stringResource(R.string.detail_tag_remove_desc, tag),
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -1250,7 +1370,13 @@ fun DetailScreen(
                             if (storedTags.size >= TagCodec.MAX_TAGS) {
                                 scope.launch {
                                     snackbarHostState.currentSnackbarData?.dismiss()
-                                    snackbarHostState.showSnackbar("標籤數量已達上限（${TagCodec.MAX_TAGS} 個）")
+                                    snackbarHostState.showSnackbar(
+                                        context.resources.getQuantityString(
+                                            R.plurals.detail_tag_limit_reached,
+                                            TagCodec.MAX_TAGS,
+                                            TagCodec.MAX_TAGS
+                                        )
+                                    )
                                 }
                             } else {
                                 tagDraft = ""
@@ -1258,7 +1384,11 @@ fun DetailScreen(
                             }
                         },
                         label = {
-                            Text(if (detailTags.isEmpty()) "＋ 新增標籤" else "＋")
+                            Text(
+                                stringResource(
+                                    if (detailTags.isEmpty()) R.string.detail_tag_add_chip else R.string.detail_tag_add_short
+                                )
+                            )
                         },
                         border = null,
                         colors = SuggestionChipDefaults.suggestionChipColors(
@@ -1266,7 +1396,7 @@ fun DetailScreen(
                             labelColor = MaterialTheme.colorScheme.onSurfaceVariant
                         ),
                         modifier = Modifier.semantics {
-                            contentDescription = "新增標籤"
+                            contentDescription = addTagDesc
                         }
                     )
                 }
@@ -1274,7 +1404,7 @@ fun DetailScreen(
 
             // 7. Bottom AI hint text
             Text(
-                "由 AI 產生，內容僅供參考 · 分析：${analyzerLabel(current.analyzer)}",
+                stringResource(R.string.detail_ai_disclaimer, analyzerLabel(current.analyzer)),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -1338,7 +1468,7 @@ fun DetailScreen(
                 ) {
                     AsyncImage(
                         model = fullShotImageRequest,
-                        contentDescription = "截圖大圖",
+                        contentDescription = stringResource(R.string.detail_full_image_desc),
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxSize()
@@ -1359,7 +1489,7 @@ fun DetailScreen(
                     ) {
                         Icon(
                             Icons.Filled.Close,
-                            contentDescription = "關閉大圖",
+                            contentDescription = stringResource(R.string.detail_full_image_close),
                             tint = Color.White
                         )
                     }
@@ -1388,8 +1518,8 @@ fun DetailScreen(
                 scope.launch {
                     snackbarHostState.currentSnackbarData?.dismiss()
                     val result = snackbarHostState.showSnackbar(
-                        message = "已更新分類",
-                        actionLabel = "復原",
+                        message = context.getString(R.string.detail_snackbar_category_updated),
+                        actionLabel = context.getString(R.string.common_undo),
                         duration = SnackbarDuration.Short
                     )
                     if (result == SnackbarResult.ActionPerformed) {
@@ -1413,16 +1543,16 @@ fun DetailScreen(
                 }
                 AlertDialog(
                     onDismissRequest = { showNewCategoryDialog = false },
-                    title = { Text("新增分類") },
+                    title = { Text(stringResource(R.string.detail_category_add_title)) },
                     text = {
                         OutlinedTextField(
                             value = newCategoryName,
                             onValueChange = { newCategoryName = it.take(maxCategoryLength) },
-                            label = { Text("分類名稱") },
+                            label = { Text(stringResource(R.string.detail_category_name_label)) },
                             singleLine = true,
                             isError = isReservedCategory,
                             supportingText = if (isReservedCategory) {
-                                { Text("此名稱為系統保留，請使用其他名稱") }
+                                { Text(stringResource(R.string.detail_category_reserved_error)) }
                             } else null,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                             keyboardActions = KeyboardActions(onDone = { submitNewCategory() }),
@@ -1434,12 +1564,12 @@ fun DetailScreen(
                             enabled = isCategoryValid,
                             onClick = { submitNewCategory() }
                         ) {
-                            Text("確定")
+                            Text(stringResource(R.string.detail_action_confirm))
                         }
                     },
                     dismissButton = {
                         TextButton(onClick = { showNewCategoryDialog = false }) {
-                            Text("取消")
+                            Text(stringResource(R.string.common_cancel))
                         }
                     }
                 )
@@ -1455,16 +1585,16 @@ fun DetailScreen(
                 }
                 AlertDialog(
                     onDismissRequest = { showNewSubcategoryDialog = false },
-                    title = { Text("新增子分類") },
+                    title = { Text(stringResource(R.string.detail_subcategory_add_title)) },
                     text = {
                         OutlinedTextField(
                             value = newSubcategoryName,
                             onValueChange = { newSubcategoryName = it.take(maxCategoryLength) },
-                            label = { Text("子分類名稱") },
+                            label = { Text(stringResource(R.string.detail_subcategory_name_label)) },
                             singleLine = true,
                             isError = isReservedSubcategory,
                             supportingText = if (isReservedSubcategory) {
-                                { Text("此名稱為系統保留，請使用其他名稱") }
+                                { Text(stringResource(R.string.detail_category_reserved_error)) }
                             } else null,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                             keyboardActions = KeyboardActions(onDone = { submitNewSubcategory() }),
@@ -1476,12 +1606,12 @@ fun DetailScreen(
                             enabled = isSubcategoryValid,
                             onClick = { submitNewSubcategory() }
                         ) {
-                            Text("確定")
+                            Text(stringResource(R.string.detail_action_confirm))
                         }
                     },
                     dismissButton = {
                         TextButton(onClick = { showNewSubcategoryDialog = false }) {
-                            Text("取消")
+                            Text(stringResource(R.string.common_cancel))
                         }
                     }
                 )
@@ -1502,7 +1632,7 @@ fun DetailScreen(
                         .navigationBarsPadding(),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("更改分類", style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.detail_category_change), style = MaterialTheme.typography.titleMedium)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items((usedCategories + current.category + pickedCategory).distinct()) { c ->
                             val selected = pickedCategory == c
@@ -1514,7 +1644,7 @@ fun DetailScreen(
                                         pickedSubcategory = if (c == current.category) current.subcategory else ""
                                     }
                                 },
-                                label = { Text(c) },
+                                label = { Text(displayDetailCategoryLabel(c)) },
                                 leadingIcon = if (selected) {
                                     { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
                                 } else null
@@ -1527,12 +1657,12 @@ fun DetailScreen(
                                     newCategoryName = ""
                                     showNewCategoryDialog = true
                                 },
-                                label = { Text("＋ 新增分類") }
+                                label = { Text(stringResource(R.string.detail_category_add_chip)) }
                             )
                         }
                     }
                     Text(
-                        "子分類",
+                        stringResource(R.string.detail_subcategory_title),
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1542,7 +1672,7 @@ fun DetailScreen(
                             FilterChip(
                                 selected = selected,
                                 onClick = { pickedSubcategory = "" },
-                                label = { Text("無子分類") },
+                                label = { Text(stringResource(R.string.detail_subcategory_none)) },
                                 leadingIcon = if (selected) {
                                     { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
                                 } else null
@@ -1566,7 +1696,7 @@ fun DetailScreen(
                                     newSubcategoryName = ""
                                     showNewSubcategoryDialog = true
                                 },
-                                label = { Text("＋ 新增子分類") }
+                                label = { Text(stringResource(R.string.detail_subcategory_add_chip)) }
                             )
                         }
                     }
@@ -1581,7 +1711,7 @@ fun DetailScreen(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("完成")
+                        Text(stringResource(R.string.common_done))
                     }
                 }
             }
@@ -1589,23 +1719,28 @@ fun DetailScreen(
     }
 }
 
+@Composable
 private fun analyzerLabel(analyzer: String): String = when (analyzer) {
-    "cloud" -> "雲端 AI"
-    "mediapipe" -> "本地模型"
-    "none" -> "未分析"
+    "cloud" -> stringResource(R.string.detail_analyzer_cloud)
+    "mediapipe" -> stringResource(R.string.detail_analyzer_local)
+    "none" -> stringResource(R.string.detail_analyzer_none)
     else -> analyzer
 }
 
-private fun parseEntities(obj: JSONObject): List<Pair<String, List<String>>> {
-    val labels = mapOf(
-        "dates" to "日期", "places" to "地點", "people" to "人物", "phones" to "電話", "urls" to "連結"
+private fun parseEntities(obj: JSONObject): List<Pair<EntityField, List<String>>> {
+    val fields = listOf(
+        EntityField.DATES,
+        EntityField.PLACES,
+        EntityField.PEOPLE,
+        EntityField.PHONES,
+        EntityField.URLS
     )
-    return labels.entries.mapNotNull { (key, label) ->
-        val arr = obj.optJSONArray(key) ?: return@mapNotNull null
+    return fields.mapNotNull { field ->
+        val arr = obj.optJSONArray(field.jsonKey) ?: return@mapNotNull null
         val values = (0 until arr.length()).mapNotNull { i ->
             arr.optString(i).takeIf { it.isNotBlank() }
         }
-        if (values.isEmpty()) null else label to values
+        if (values.isEmpty()) null else field to values
     }
 }
 
@@ -1631,7 +1766,10 @@ private fun shareItem(scope: CoroutineScope, context: Context, item: MemoryItem)
                 clipData = ClipData.newUri(context.contentResolver, item.title, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            safeStartActivity(context, Intent.createChooser(intent, "分享截圖"))
+            safeStartActivity(
+                context,
+                Intent.createChooser(intent, context.getString(R.string.detail_share_screenshot_chooser))
+            )
         } else {
             val title = item.title.trim()
             val body = item.summary.trim().ifBlank { item.rawText.trim() }
@@ -1644,7 +1782,10 @@ private fun shareItem(scope: CoroutineScope, context: Context, item: MemoryItem)
                 type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, text)
             }
-            safeStartActivity(context, Intent.createChooser(intent, "分享記憶"))
+            safeStartActivity(
+                context,
+                Intent.createChooser(intent, context.getString(R.string.detail_share_memory_chooser))
+            )
         }
     }
 }
