@@ -484,7 +484,7 @@ fun DetailScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         topBarItem?.let { cur ->
-                            val subtitle = remember(context, cur.id, cur.createdAt, cur.sourceLabel) {
+                            val subtitle = remember(context, cur.id, cur.createdAt, cur.sourcePackage, cur.sourceLabel) {
                                 listOf(
                                     displaySourceLabel(context, cur),
                                     formatTime(context, cur.createdAt)

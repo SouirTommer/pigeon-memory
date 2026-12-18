@@ -479,4 +479,78 @@
     <string name="capture_qs_tile_already_added">Quick Settings tile already added</string>
     <string name="capture_qs_tile_add_failed">Failed to add Quick Settings tile. Please add it manually from system Quick Settings.</string>
     <string name="capture_qs_tile_unsupported">Automatic adding is not supported on this device. Please add it manually from system Quick Settings.</string>
+
+    <!-- Built-in Source Labels -->
+    <string name="source_label_manual">Manual</string>
+    <string name="source_label_quick_capture">Quick Capture</string>
+    <string name="source_label_share">Shared</string>
+
+    <!-- Cloud AI Test -->
+    <string name="cloud_test_success">Connection successful</string>
+    <string name="cloud_test_failed_server_error">Failed: Server returned an error</string>
+    <string name="cloud_test_failed_detail">Failed: %1$s</string>
+    <string name="cloud_test_failed_invalid_key">Failed: Invalid API key. Please check and try again.</string>
+    <string name="cloud_test_failed_forbidden">Failed: Access denied or region restricted (HTTP 403)</string>
+    <string name="cloud_test_failed_model_not_found">Failed: Model not found. Please check the model name.</string>
+    <string name="cloud_test_failed_rate_limit">Failed: Quota or rate limit reached. Please try again later.</string>
+    <string name="cloud_test_failed_http">Failed: HTTP %1$d</string>
+    <string name="cloud_test_failed_http_detail">Failed: HTTP %1$d: %2$s</string>
+    <string name="cloud_test_failed_timeout">Failed: Connection timed out. Please check your network and try again.</string>
+    <string name="cloud_redacted_key">[redacted]</string>
+
+    <!-- Local Model Download Errors -->
+    <string name="model_download_error_low_storage">Not enough storage space (at least %1$d MB required)</string>
+    <string name="model_download_error_size_mismatch">Model file size mismatch: %1$d / %2$d</string>
+    <string name="model_download_error_generic">Download failed</string>
+
+    <!-- Save to Gallery -->
+    <string name="detail_save_to_gallery_success">Saved to gallery</string>
+    <string name="detail_save_to_gallery_failed">Failed to save to gallery</string>
+
+    <!-- Backup & Restore Messages -->
+    <plurals name="backup_export_success">
+        <item quantity="one">Exported %1$d memory</item>
+        <item quantity="other">Exported %1$d memories</item>
+    </plurals>
+    <string name="backup_export_failed">Export failed</string>
+    <string name="backup_export_failed_retry">Export failed. Please try again later.</string>
+    <string name="backup_import_success">Import complete (%1$d imported, %2$d skipped)</string>
+    <string name="backup_import_invalid_format">Invalid backup file format</string>
+    <string name="backup_import_failed_check_file">Import failed. Please make sure the file is intact.</string>
+    <string name="backup_error_no_write_permission">No permission to write to the selected file</string>
+    <string name="backup_error_write_failed_storage">Failed to write backup file. Please check available storage.</string>
+    <string name="backup_error_no_read_permission">No permission to read the selected file</string>
+    <string name="backup_error_file_not_found">Selected backup file not found</string>
+    <string name="backup_error_cannot_read_file">Unable to read the selected file</string>
+    <string name="backup_error_read_failed">Failed to read backup file. Please make sure the file is intact.</string>
+    <string name="backup_error_insert_failed">Failed to save memory data</string>
+    <string name="backup_error_invalid_json">Invalid backup file: failed to parse JSON</string>
+    <string name="backup_error_invalid_format">Invalid backup file: unsupported format</string>
+    <string name="backup_error_invalid_version">Invalid backup file: missing or invalid version</string>
+    <string name="backup_error_unsupported_version">Unsupported backup version (v%1$d). Please update the app first.</string>
+    <string name="backup_error_missing_items">Invalid backup file: missing memory list</string>
+    <string name="backup_error_too_many_items">Backup file has too many items to import</string>
+    <string name="backup_error_corrupt_item">Corrupted backup data: item #%1$d has an invalid format</string>
+    <string name="backup_error_corrupt_created_at">Corrupted backup data: item #%1$d has an invalid timestamp</string>
+    <string name="backup_error_invalid_screenshot_name">Backup file contains an invalid screenshot filename</string>
+    <string name="backup_error_create_temp_dir">Unable to create temporary directory</string>
+    <string name="backup_error_create_screenshot_temp_dir">Unable to create temporary screenshot directory</string>
+    <string name="backup_error_too_many_entries">Backup file has too many entries; import aborted</string>
+    <string name="backup_error_duplicate_manifest">Backup file contains duplicate memories.json</string>
+    <string name="backup_error_manifest_too_large">Backup manifest is too large to import</string>
+    <string name="backup_error_invalid_screenshot_path">Backup file contains an invalid screenshot path</string>
+    <string name="backup_error_duplicate_screenshot">Backup file contains duplicate screenshot: %1$s</string>
+    <string name="backup_error_screenshot_too_large">Backup screenshot file is too large to import</string>
+    <string name="backup_error_unsafe_path">Backup file contains an unsafe path</string>
+    <string name="backup_error_corrupt_zip">Backup file is corrupted or not a valid ZIP archive</string>
+    <string name="backup_error_incomplete_file">Backup file is incomplete and cannot be imported</string>
+    <string name="backup_error_missing_manifest">Invalid backup file: memories.json not found</string>
+    <string name="backup_error_entry_too_large">Backup file content is too large; import aborted</string>
+    <string name="backup_error_total_size_exceeded">Backup file total size exceeds limit; import aborted</string>
+    <string name="backup_error_target_not_found">Target backup file not found</string>
+    <string name="backup_error_cannot_write_file">Unable to write backup file</string>
+    <string name="backup_error_field_expected_string">Invalid backup format: field \"%1$s\" must be text</string>
+    <string name="backup_error_field_expected_int">Invalid backup format: field \"%1$s\" must be an integer</string>
+    <string name="backup_error_field_missing">Invalid backup format: missing field \"%1$s\"</string>
+    <string name="backup_error_field_expected_boolean">Invalid backup format: field \"%1$s\" must be a boolean</string>
 </resources>

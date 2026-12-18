@@ -10,8 +10,10 @@ import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.SamplerConfig
+import com.tommer.pigeonmemory.R
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
+import com.tommer.pigeonmemory.util.localizedContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -200,7 +202,12 @@ object MediaPipeAnalyzer {
                     var existingBytes = if (tmp.exists() && tmp.length() > 0L) tmp.length() else 0L
                     val requiredBytes = MIN_MODEL_SIZE_BYTES + 512L * 1024L * 1024L
                     if (appCtx.filesDir.usableSpace + existingBytes < requiredBytes) {
-                        throw IOException("儲存空間不足，至少需要 ${requiredBytes / (1024L * 1024L)} MB")
+                        throw IOException(
+                            localizedContext(appCtx).getString(
+                                R.string.model_download_error_low_storage,
+                                requiredBytes / (1024L * 1024L)
+                            )
+                        )
                     }
                     downloadState.value = DownloadState.Downloading(0, 0, 0)
 
@@ -288,7 +295,13 @@ object MediaPipeAnalyzer {
                     currentCoroutineContext().ensureActive()
                     val expected = if (total > 0) total else MIN_MODEL_SIZE_BYTES
                     if (tmp.length() < expected) {
-                        throw PermanentDownloadException("模型檔案大小不符：${tmp.length()} / $expected")
+                        throw PermanentDownloadException(
+                            localizedContext(appCtx).getString(
+                                R.string.model_download_error_size_mismatch,
+                                tmp.length(),
+                                expected
+                            )
+                        )
                     }
                     if (target.exists()) target.delete()
                     if (!tmp.renameTo(target)) {
@@ -311,7 +324,9 @@ object MediaPipeAnalyzer {
                     throw e
                 } catch (e: PermanentDownloadException) {
                     Log.e(TAG, "Model download failed permanently", e)
-                    downloadState.value = DownloadState.Error(e.message ?: "下載失敗")
+                    downloadState.value = DownloadState.Error(
+                        e.message ?: localizedContext(appCtx).getString(R.string.model_download_error_generic)
+                    )
                     runCatching { if (tmp.exists()) tmp.delete() }
                     false
                 } catch (e: IOException) {
@@ -321,7 +336,9 @@ object MediaPipeAnalyzer {
                         currentCoroutineContext().ensureActive()
                     }
                     Log.e(TAG, "Model download failed (transient, keeping partial file)", e)
-                    downloadState.value = DownloadState.Error(e.message ?: "下載失敗")
+                    downloadState.value = DownloadState.Error(
+                        e.message ?: localizedContext(appCtx).getString(R.string.model_download_error_generic)
+                    )
                     false
                 } catch (e: Exception) {
                     if (!currentCoroutineContext().isActive) {
@@ -330,7 +347,9 @@ object MediaPipeAnalyzer {
                         currentCoroutineContext().ensureActive()
                     }
                     Log.e(TAG, "Model download failed", e)
-                    downloadState.value = DownloadState.Error(e.message ?: "下載失敗")
+                    downloadState.value = DownloadState.Error(
+                        e.message ?: localizedContext(appCtx).getString(R.string.model_download_error_generic)
+                    )
                     runCatching { if (tmp.exists()) tmp.delete() }
                     false
                 } finally {

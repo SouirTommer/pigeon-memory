@@ -12,6 +12,7 @@ import android.util.Log
 import androidx.annotation.RequiresApi
 import com.tommer.pigeonmemory.MainActivity
 import com.tommer.pigeonmemory.R
+import com.tommer.pigeonmemory.ui.displaySourceLabel
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
 import com.tommer.pigeonmemory.util.localizedContext
@@ -112,12 +113,13 @@ object LiveUpdateManager {
             context, itemId.toInt() + 8_000_000, dismissIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val displaySource = displaySourceLabel(localizedCtx, sourceLabel)
         val builder = Notification.Builder(context, PENDING_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_dove)
             .setContentTitle(localizedCtx.getString(R.string.notif_pending_title))
             .setContentText(
-                if (sourceLabel.isNotBlank()) {
-                    localizedCtx.getString(R.string.notif_pending_text_with_source, sourceLabel)
+                if (displaySource.isNotBlank()) {
+                    localizedCtx.getString(R.string.notif_pending_text_with_source, displaySource)
                 } else {
                     localizedCtx.getString(R.string.notif_pending_text)
                 }
@@ -281,12 +283,13 @@ object LiveUpdateManager {
             context, itemId.toInt() + 6_000_000, dismissIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val displaySource = displaySourceLabel(localizedCtx, sourceLabel)
         val builder = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_dove)
             .setContentTitle("$kindLabel $code")
             .setContentText(
-                if (sourceLabel.isNotBlank()) {
-                    localizedCtx.getString(R.string.notif_pickup_text_with_source, sourceLabel)
+                if (displaySource.isNotBlank()) {
+                    localizedCtx.getString(R.string.notif_pickup_text_with_source, displaySource)
                 } else {
                     localizedCtx.getString(R.string.notif_pickup_text)
                 }

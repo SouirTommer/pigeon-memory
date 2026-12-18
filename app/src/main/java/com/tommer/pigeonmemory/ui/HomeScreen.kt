@@ -1021,7 +1021,7 @@ internal fun MemoryCard(
     val trimmedSummary = remember(item.summary) {
         item.summary.trimStart().removePrefix("•").trimStart()
     }
-    val source = remember(item.id, item.sourcePackage, item.sourceLabel) {
+    val source = remember(context, item.id, item.sourcePackage, item.sourceLabel) {
         displaySourceLabel(context, item)
     }
 

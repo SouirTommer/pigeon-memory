@@ -5,8 +5,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.ExifInterface
 import android.util.Base64
+import com.tommer.pigeonmemory.R
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
+import com.tommer.pigeonmemory.util.localizedContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -235,8 +237,11 @@ object CloudAnalyzer {
     suspend fun testConnection(
         provider: CloudProvider,
         apiKey: String,
-        model: String
+        model: String,
+        context: Context? = null
     ): String = withContext(Dispatchers.IO) {
+        val localizedCtx = context?.let { localizedContext(it) }
+        val redacted = localizedCtx?.getString(R.string.cloud_redacted_key) ?: "[已隱藏]"
         val key = apiKey.trim()
         val resolvedModel = model.trim().ifBlank { provider.defaultModel }
         try {
@@ -266,29 +271,51 @@ object CloudAnalyzer {
                         false
                     }
                     if (hasJsonError) {
-                        val detail = extractErrorDetail(body, key)
-                        if (detail.isEmpty()) "失敗：伺服器回傳錯誤" else "失敗：$detail"
+                        val detail = extractErrorDetail(body, key, redacted)
+                        if (detail.isEmpty()) {
+                            localizedCtx?.getString(R.string.cloud_test_failed_server_error)
+                                ?: "失敗：伺服器回傳錯誤"
+                        } else {
+                            localizedCtx?.getString(R.string.cloud_test_failed_detail, detail)
+                                ?: "失敗：$detail"
+                        }
                     } else {
-                        "連線成功"
+                        localizedCtx?.getString(R.string.cloud_test_success) ?: "連線成功"
                     }
                 }
-                HttpURLConnection.HTTP_UNAUTHORIZED -> "失敗：API Key 無效，請檢查後重試"
-                HttpURLConnection.HTTP_FORBIDDEN -> "失敗：權限不足或地區限制（HTTP 403）"
-                HttpURLConnection.HTTP_NOT_FOUND -> "失敗：模型名稱不存在，請檢查模型名稱"
-                429 -> "失敗：額度或速率已達上限，請稍後再試"
+                HttpURLConnection.HTTP_UNAUTHORIZED ->
+                    localizedCtx?.getString(R.string.cloud_test_failed_invalid_key)
+                        ?: "失敗：API Key 無效，請檢查後重試"
+                HttpURLConnection.HTTP_FORBIDDEN ->
+                    localizedCtx?.getString(R.string.cloud_test_failed_forbidden)
+                        ?: "失敗：權限不足或地區限制（HTTP 403）"
+                HttpURLConnection.HTTP_NOT_FOUND ->
+                    localizedCtx?.getString(R.string.cloud_test_failed_model_not_found)
+                        ?: "失敗：模型名稱不存在，請檢查模型名稱"
+                429 ->
+                    localizedCtx?.getString(R.string.cloud_test_failed_rate_limit)
+                        ?: "失敗：額度或速率已達上限，請稍後再試"
                 else -> {
-                    val detail = extractErrorDetail(body, key)
-                    if (detail.isEmpty()) "失敗：HTTP $code" else "失敗：HTTP $code：$detail"
+                    val detail = extractErrorDetail(body, key, redacted)
+                    if (detail.isEmpty()) {
+                        localizedCtx?.getString(R.string.cloud_test_failed_http, code)
+                            ?: "失敗：HTTP $code"
+                    } else {
+                        localizedCtx?.getString(R.string.cloud_test_failed_http_detail, code, detail)
+                            ?: "失敗：HTTP $code：$detail"
+                    }
                 }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (_: SocketTimeoutException) {
-            "失敗：連線逾時，請檢查網絡後重試"
+            localizedCtx?.getString(R.string.cloud_test_failed_timeout)
+                ?: "失敗：連線逾時，請檢查網絡後重試"
         } catch (e: Exception) {
             val detail = e.message?.trim()?.takeIf { it.isNotEmpty() }
                 ?: e.javaClass.simpleName
-            "失敗：${maskKey(detail, key)}"
+            val masked = maskKey(detail, key, redacted)
+            localizedCtx?.getString(R.string.cloud_test_failed_detail, masked) ?: "失敗：$masked"
         }
     }
 
@@ -355,10 +382,14 @@ object CloudAnalyzer {
         }
     }
 
-    private fun maskKey(text: String, key: String): String =
-        if (key.isNotEmpty()) text.replace(key, "[已隱藏]") else text
+    private fun maskKey(text: String, key: String, redacted: String = "[已隱藏]"): String =
+        if (key.isNotEmpty()) text.replace(key, redacted) else text
 
-    private fun extractErrorDetail(responseBody: String, apiKey: String): String {
+    private fun extractErrorDetail(
+        responseBody: String,
+        apiKey: String,
+        redacted: String = "[已隱藏]"
+    ): String {
         val extracted = try {
             val errorObj = JSONObject(responseBody).optJSONObject("error")
             if (errorObj != null && !errorObj.isNull("message")) {
@@ -370,9 +401,9 @@ object CloudAnalyzer {
             null
         }
         return if (extracted != null) {
-            maskKey(extracted, apiKey)
+            maskKey(extracted, apiKey, redacted)
         } else {
-            maskKey(responseBody, apiKey).take(200).trim()
+            maskKey(responseBody, apiKey, redacted).take(200).trim()
         }
     }
 

@@ -1,6 +1,7 @@
 package com.tommer.pigeonmemory.ui
 
 import android.os.Build
+import androidx.annotation.StringRes
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -21,6 +22,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tommer.pigeonmemory.R
 
 // Material 3 Expressive（material3 1.5.0 官方庫）：MaterialExpressiveTheme + 彈性動效 MotionScheme.expressive()。
 // API 31+（Android 12+）跟隨使用者桌布動態取色（Material You）；
@@ -121,19 +123,19 @@ private val SeedDark = darkColorScheme(
 
 data class AccentOption(
     val key: String,
-    val name: String,
+    @StringRes val nameRes: Int,
     val swatch: Color
 )
 
 val AccentOptions = listOf(
-    AccentOption("blue", "藍色", Color(0xFF2196F3)),
-    AccentOption("teal", "青色", Color(0xFF009688)),
-    AccentOption("green", "綠色", Color(0xFF4CAF50)),
-    AccentOption("purple", "紫色", Color(0xFF9C27B0)),
-    AccentOption("pink", "粉紅色", Color(0xFFE91E63)),
-    AccentOption("orange", "橙色", Color(0xFFFF9800)),
-    AccentOption("red", "紅色", Color(0xFFF44336)),
-    AccentOption("yellow", "黃色", Color(0xFFFBC02D))
+    AccentOption("blue", R.string.accent_blue, Color(0xFF2196F3)),
+    AccentOption("teal", R.string.accent_teal, Color(0xFF009688)),
+    AccentOption("green", R.string.accent_green, Color(0xFF4CAF50)),
+    AccentOption("purple", R.string.accent_purple, Color(0xFF9C27B0)),
+    AccentOption("pink", R.string.accent_pink, Color(0xFFE91E63)),
+    AccentOption("orange", R.string.accent_orange, Color(0xFFFF9800)),
+    AccentOption("red", R.string.accent_red, Color(0xFFF44336)),
+    AccentOption("yellow", R.string.accent_yellow, Color(0xFFFBC02D))
 )
 
 /**

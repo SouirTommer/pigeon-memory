@@ -108,11 +108,23 @@ internal fun formatTime(ms: Long): String {
     }
 }
 
-/** 來源顯示名：舊資料可能存咗 package 名，顯示時即時 resolve 成 app 名。 */
+private const val SOURCE_LABEL_MANUAL = "手動加入"
+private const val SOURCE_LABEL_QUICK_CAPTURE = "快速擷取"
+private const val SOURCE_LABEL_SHARE = "分享"
+
+/** 來源顯示名：內建來源依介面語言翻譯；舊資料可能存咗 package 名，顯示時即時 resolve 成 app 名。 */
 internal val appLabelCache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
 internal fun displaySourceLabel(context: Context, rawLabel: String): String {
-    if (rawLabel.isBlank() || !rawLabel.contains(".")) return rawLabel
+    if (rawLabel.isBlank()) return rawLabel
+    val builtInRes = when (rawLabel) {
+        SOURCE_LABEL_MANUAL -> R.string.source_label_manual
+        SOURCE_LABEL_QUICK_CAPTURE -> R.string.source_label_quick_capture
+        SOURCE_LABEL_SHARE -> R.string.source_label_share
+        else -> null
+    }
+    if (builtInRes != null) return localizedContext(context).getString(builtInRes)
+    if (!rawLabel.contains(".")) return rawLabel
     appLabelCache[rawLabel]?.let { return it }
     val resolved = try {
         val pm = context.packageManager
@@ -124,14 +136,16 @@ internal fun displaySourceLabel(context: Context, rawLabel: String): String {
 
 internal fun displaySourceLabel(context: Context, item: MemoryItem): String {
     val label = item.sourceLabel
-    if (label.isBlank() || !label.contains(".")) return label
-    return displaySourceLabel(context, item.sourcePackage.ifBlank { label })
+    if (label.isBlank()) return label
+    val target = if (label.contains(".")) item.sourcePackage.ifBlank { label } else label
+    return displaySourceLabel(context, target)
 }
 
 internal fun displaySourceLabel(context: Context, item: MemoryListItem): String {
     val label = item.sourceLabel
-    if (label.isBlank() || !label.contains(".")) return label
-    return displaySourceLabel(context, item.sourcePackage.ifBlank { label })
+    if (label.isBlank()) return label
+    val target = if (label.contains(".")) item.sourcePackage.ifBlank { label } else label
+    return displaySourceLabel(context, target)
 }
 
 /** 複製文字至剪貼簿；Android 13（API 33）起系統會顯示內建複製提示，僅於 API 32 以下顯示 Toast 避免重複。 */

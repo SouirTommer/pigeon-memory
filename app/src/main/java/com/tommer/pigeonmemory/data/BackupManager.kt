@@ -2,8 +2,10 @@ package com.tommer.pigeonmemory.data
 
 import android.content.Context
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.room.withTransaction
 import com.tommer.pigeonmemory.BuildConfig
+import com.tommer.pigeonmemory.R
 import com.tommer.pigeonmemory.util.AnalysisLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -46,7 +48,21 @@ data class ImportResult(
     val restoredScreenshotCount: Int
 )
 
-class BackupException(message: String, cause: Throwable? = null) : IOException(message, cause)
+class BackupException(
+    message: String,
+    cause: Throwable? = null,
+    @StringRes val messageRes: Int? = null,
+    val formatArgs: List<Any> = emptyList()
+) : IOException(message, cause) {
+    fun userMessage(context: Context): String {
+        val resId = messageRes ?: return message.orEmpty()
+        return if (formatArgs.isEmpty()) {
+            context.getString(resId)
+        } else {
+            context.getString(resId, *formatArgs.toTypedArray())
+        }
+    }
+}
 
 internal data class BackupMemoryEntry(
     val id: Long,
@@ -203,9 +219,13 @@ object BackupManager {
             } catch (e: BackupException) {
                 throw e
             } catch (e: SecurityException) {
-                throw BackupException("無權限寫入所選檔案", e)
+                throw BackupException("無權限寫入所選檔案", e, R.string.backup_error_no_write_permission)
             } catch (e: IOException) {
-                throw BackupException("寫入備份檔案失敗，請確認儲存空間是否足夠", e)
+                throw BackupException(
+                    "寫入備份檔案失敗，請確認儲存空間是否足夠",
+                    e,
+                    R.string.backup_error_write_failed_storage
+                )
             }
 
             AnalysisLog.log(
@@ -232,10 +252,10 @@ object BackupManager {
                     val input = try {
                         appContext.contentResolver.openInputStream(sourceUri)
                     } catch (e: SecurityException) {
-                        throw BackupException("無權限讀取所選檔案", e)
+                        throw BackupException("無權限讀取所選檔案", e, R.string.backup_error_no_read_permission)
                     } catch (e: FileNotFoundException) {
-                        throw BackupException("找不到所選備份檔案", e)
-                    } ?: throw BackupException("無法讀取所選檔案")
+                        throw BackupException("找不到所選備份檔案", e, R.string.backup_error_file_not_found)
+                    } ?: throw BackupException("無法讀取所選檔案", messageRes = R.string.backup_error_cannot_read_file)
 
                     input.use { stream ->
                         extractAndValidateZip(
@@ -249,7 +269,11 @@ object BackupManager {
                 } catch (e: BackupException) {
                     throw e
                 } catch (e: IOException) {
-                    throw BackupException("讀取備份檔案失敗，請確認檔案是否完整", e)
+                    throw BackupException(
+                        "讀取備份檔案失敗，請確認檔案是否完整",
+                        e,
+                        R.string.backup_error_read_failed
+                    )
                 }
 
                 val screenshotsDir = File(appContext.filesDir, SCREENSHOTS_DIR_NAME).apply { mkdirs() }
@@ -320,7 +344,7 @@ object BackupManager {
                                 insertedId = dao.insertIgnore(itemToInsert.copy(id = 0L))
                             }
                             if (insertedId <= 0L) {
-                                throw BackupException("寫入記憶資料失敗")
+                                throw BackupException("寫入記憶資料失敗", messageRes = R.string.backup_error_insert_failed)
                             }
                             importedCount++
                         }
@@ -400,12 +424,12 @@ object BackupManager {
         val root = try {
             JSONObject(jsonText)
         } catch (e: JSONException) {
-            throw BackupException("備份檔案格式不正確：JSON 解析失敗", e)
+            throw BackupException("備份檔案格式不正確：JSON 解析失敗", e, R.string.backup_error_invalid_json)
         }
 
         val format = root.optStringStrict("format")
         if (format != FORMAT_ID) {
-            throw BackupException("無效的備份檔案：格式不符")
+            throw BackupException("無效的備份檔案：格式不符", messageRes = R.string.backup_error_invalid_format)
         }
 
         val version = when (val rawVersion = root.opt("version")) {
@@ -414,33 +438,48 @@ object BackupManager {
             else -> -1
         }
         if (version <= 0) {
-            throw BackupException("無效的備份檔案：缺少或無效的版本號")
+            throw BackupException("無效的備份檔案：缺少或無效的版本號", messageRes = R.string.backup_error_invalid_version)
         }
         if (version > CURRENT_VERSION) {
-            throw BackupException("不支援此備份版本（v$version），請先更新應用程式")
+            throw BackupException(
+                "不支援此備份版本（v$version），請先更新應用程式",
+                messageRes = R.string.backup_error_unsupported_version,
+                formatArgs = listOf(version)
+            )
         }
 
         val itemsArray = root.optJSONArray("items")
-            ?: throw BackupException("無效的備份檔案：缺少記憶清單")
+            ?: throw BackupException("無效的備份檔案：缺少記憶清單", messageRes = R.string.backup_error_missing_items)
         if (itemsArray.length() > MAX_ITEM_COUNT) {
-            throw BackupException("備份檔案項目過多，無法匯入")
+            throw BackupException("備份檔案項目過多，無法匯入", messageRes = R.string.backup_error_too_many_items)
         }
 
         val result = ArrayList<BackupMemoryEntry>(itemsArray.length())
         for (i in 0 until itemsArray.length()) {
             val obj = itemsArray.optJSONObject(i)
-                ?: throw BackupException("備份資料損毀：第 ${i + 1} 筆記憶格式錯誤")
+                ?: throw BackupException(
+                    "備份資料損毀：第 ${i + 1} 筆記憶格式錯誤",
+                    messageRes = R.string.backup_error_corrupt_item,
+                    formatArgs = listOf(i + 1)
+                )
 
             val rawId = obj.optLongStrict("id", 0L)
             val id = if (rawId > 0L) rawId else 0L
             val createdAt = obj.requireLongStrict("createdAt")
             if (createdAt < 0L) {
-                throw BackupException("備份資料損毀：第 ${i + 1} 筆建立時間無效")
+                throw BackupException(
+                    "備份資料損毀：第 ${i + 1} 筆建立時間無效",
+                    messageRes = R.string.backup_error_corrupt_created_at,
+                    formatArgs = listOf(i + 1)
+                )
             }
 
             val rawScreenshot = obj.optStringStrict("screenshotFile")?.takeIf { it.isNotBlank() }
             if (rawScreenshot != null && !isSafeSingleFilename(rawScreenshot)) {
-                throw BackupException("備份檔案包含無效的截圖檔名")
+                throw BackupException(
+                    "備份檔案包含無效的截圖檔名",
+                    messageRes = R.string.backup_error_invalid_screenshot_name
+                )
             }
 
             val rawEntities = obj.optStringOrDefault("entitiesJson", "{}")
@@ -490,12 +529,15 @@ object BackupManager {
         onCheckActive: () -> Unit = {}
     ): StagedBackup {
         if (!stageRoot.exists() && !stageRoot.mkdirs()) {
-            throw BackupException("無法建立暫存目錄")
+            throw BackupException("無法建立暫存目錄", messageRes = R.string.backup_error_create_temp_dir)
         }
         val stageRootCanonical = stageRoot.canonicalFile
         val stageScreenshotsDir = File(stageRootCanonical, SCREENSHOTS_DIR_NAME)
         if (!stageScreenshotsDir.exists() && !stageScreenshotsDir.mkdirs()) {
-            throw BackupException("無法建立截圖暫存目錄")
+            throw BackupException(
+                "無法建立截圖暫存目錄",
+                messageRes = R.string.backup_error_create_screenshot_temp_dir
+            )
         }
         val stageScreenshotsCanonical = stageScreenshotsDir.canonicalFile
 
@@ -511,7 +553,10 @@ object BackupManager {
                     val entry = zis.nextEntry ?: break
                     entryCount++
                     if (entryCount > maxEntries) {
-                        throw BackupException("備份檔案項目過多，已中止匯入")
+                        throw BackupException(
+                            "備份檔案項目過多，已中止匯入",
+                            messageRes = R.string.backup_error_too_many_entries
+                        )
                     }
 
                     val name = entry.name
@@ -525,10 +570,16 @@ object BackupManager {
                     when {
                         name == MANIFEST_ENTRY -> {
                             if (manifestBytes != null) {
-                                throw BackupException("備份檔案重複包含 memories.json")
+                                throw BackupException(
+                                    "備份檔案重複包含 memories.json",
+                                    messageRes = R.string.backup_error_duplicate_manifest
+                                )
                             }
                             if (entry.size > maxJsonBytes) {
-                                throw BackupException("備份資料檔過大，無法匯入")
+                                throw BackupException(
+                                    "備份資料檔過大，無法匯入",
+                                    messageRes = R.string.backup_error_manifest_too_large
+                                )
                             }
                             val baos = ByteArrayOutputStream()
                             val readBytes = copyBounded(
@@ -546,17 +597,30 @@ object BackupManager {
                         name.startsWith(SCREENSHOTS_DIR_PREFIX) -> {
                             val filename = name.removePrefix(SCREENSHOTS_DIR_PREFIX)
                             if (!isSafeSingleFilename(filename)) {
-                                throw BackupException("備份檔案包含無效的截圖路徑")
+                                throw BackupException(
+                                    "備份檔案包含無效的截圖路徑",
+                                    messageRes = R.string.backup_error_invalid_screenshot_path
+                                )
                             }
                             if (filename in stagedScreenshots) {
-                                throw BackupException("備份檔案重複包含截圖：$filename")
+                                throw BackupException(
+                                    "備份檔案重複包含截圖：$filename",
+                                    messageRes = R.string.backup_error_duplicate_screenshot,
+                                    formatArgs = listOf(filename)
+                                )
                             }
                             if (entry.size > maxSingleScreenshotBytes) {
-                                throw BackupException("備份截圖檔案過大，無法匯入")
+                                throw BackupException(
+                                    "備份截圖檔案過大，無法匯入",
+                                    messageRes = R.string.backup_error_screenshot_too_large
+                                )
                             }
                             val dest = File(stageScreenshotsCanonical, filename).canonicalFile
                             if (!isInsideDir(stageScreenshotsCanonical, dest)) {
-                                throw BackupException("備份檔案包含不安全路徑")
+                                throw BackupException(
+                                    "備份檔案包含不安全路徑",
+                                    messageRes = R.string.backup_error_unsafe_path
+                                )
                             }
                             val readBytes = FileOutputStream(dest).use { out ->
                                 copyBounded(
@@ -581,13 +645,16 @@ object BackupManager {
         } catch (e: BackupException) {
             throw e
         } catch (e: ZipException) {
-            throw BackupException("備份檔案已損毀或非有效的 ZIP 檔案", e)
+            throw BackupException("備份檔案已損毀或非有效的 ZIP 檔案", e, R.string.backup_error_corrupt_zip)
         } catch (e: EOFException) {
-            throw BackupException("備份檔案不完整，無法匯入", e)
+            throw BackupException("備份檔案不完整，無法匯入", e, R.string.backup_error_incomplete_file)
         }
 
         val rawManifest = manifestBytes
-            ?: throw BackupException("無效的備份檔案：找不到 memories.json")
+            ?: throw BackupException(
+                "無效的備份檔案：找不到 memories.json",
+                messageRes = R.string.backup_error_missing_manifest
+            )
         val jsonText = String(rawManifest, StandardCharsets.UTF_8)
         val parsedEntries = parseManifestJson(jsonText)
         return StagedBackup(entries = parsedEntries, stagedScreenshots = stagedScreenshots)
@@ -720,15 +787,15 @@ object BackupManager {
             entryName.contains('\\') ||
             entryName.contains('\u0000')
         ) {
-            throw BackupException("備份檔案包含不安全路徑")
+            throw BackupException("備份檔案包含不安全路徑", messageRes = R.string.backup_error_unsafe_path)
         }
         val segments = entryName.trimEnd('/').split('/')
         if (segments.any { it == ".." }) {
-            throw BackupException("備份檔案包含不安全路徑")
+            throw BackupException("備份檔案包含不安全路徑", messageRes = R.string.backup_error_unsafe_path)
         }
         val resolved = File(stageRootCanonical, entryName).canonicalFile
         if (!isInsideDir(stageRootCanonical, resolved)) {
-            throw BackupException("備份檔案包含不安全路徑")
+            throw BackupException("備份檔案包含不安全路徑", messageRes = R.string.backup_error_unsafe_path)
         }
     }
 
@@ -748,10 +815,16 @@ object BackupManager {
             if (read < 0) break
             entryBytes += read
             if (entryBytes > maxEntryBytes) {
-                throw BackupException("備份檔案內容過大，已中止匯入")
+                throw BackupException(
+                    "備份檔案內容過大，已中止匯入",
+                    messageRes = R.string.backup_error_entry_too_large
+                )
             }
             if (totalBytesSoFar + entryBytes > maxTotalBytes) {
-                throw BackupException("備份檔案總容量超出上限，已中止匯入")
+                throw BackupException(
+                    "備份檔案總容量超出上限，已中止匯入",
+                    messageRes = R.string.backup_error_total_size_exceeded
+                )
             }
             output.write(buffer, 0, read)
         }
@@ -769,11 +842,11 @@ object BackupManager {
                 null
             } ?: resolver.openOutputStream(uri)
         } catch (e: SecurityException) {
-            throw BackupException("無權限寫入所選檔案", e)
+            throw BackupException("無權限寫入所選檔案", e, R.string.backup_error_no_write_permission)
         } catch (e: FileNotFoundException) {
-            throw BackupException("找不到目標備份檔案", e)
+            throw BackupException("找不到目標備份檔案", e, R.string.backup_error_target_not_found)
         }
-        return stream ?: throw BackupException("無法寫入備份檔案")
+        return stream ?: throw BackupException("無法寫入備份檔案", messageRes = R.string.backup_error_cannot_write_file)
     }
 
     private fun cleanupStaleStageDirs(cacheDir: File) {
@@ -790,7 +863,11 @@ object BackupManager {
         if (!has(key) || isNull(key)) return null
         val v = opt(key)
         return v as? String
-            ?: throw BackupException("備份資料格式錯誤：欄位 $key 應為文字")
+            ?: throw BackupException(
+                "備份資料格式錯誤：欄位 $key 應為文字",
+                messageRes = R.string.backup_error_field_expected_string,
+                formatArgs = listOf(key)
+            )
     }
 
     private fun JSONObject.optStringOrDefault(key: String, default: String): String =
@@ -801,13 +878,21 @@ object BackupManager {
         return when (val v = opt(key)) {
             is Int -> v.toLong()
             is Long -> v
-            else -> throw BackupException("備份資料格式錯誤：欄位 $key 應為整數")
+            else -> throw BackupException(
+                "備份資料格式錯誤：欄位 $key 應為整數",
+                messageRes = R.string.backup_error_field_expected_int,
+                formatArgs = listOf(key)
+            )
         }
     }
 
     private fun JSONObject.requireLongStrict(key: String): Long {
         if (!has(key) || isNull(key)) {
-            throw BackupException("備份資料格式錯誤：缺少欄位 $key")
+            throw BackupException(
+                "備份資料格式錯誤：缺少欄位 $key",
+                messageRes = R.string.backup_error_field_missing,
+                formatArgs = listOf(key)
+            )
         }
         return optLongStrict(key, 0L)
     }
@@ -816,7 +901,11 @@ object BackupManager {
         if (!has(key) || isNull(key)) return default
         return when (val v = opt(key)) {
             is Boolean -> v
-            else -> throw BackupException("備份資料格式錯誤：欄位 $key 應為布林值")
+            else -> throw BackupException(
+                "備份資料格式錯誤：欄位 $key 應為布林值",
+                messageRes = R.string.backup_error_field_expected_boolean,
+                formatArgs = listOf(key)
+            )
         }
     }
 }

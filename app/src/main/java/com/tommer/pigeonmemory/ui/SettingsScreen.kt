@@ -679,7 +679,8 @@ fun SettingsScreen(
                                             val result = CloudAnalyzer.testConnection(
                                                 targetProvider,
                                                 targetKey,
-                                                targetModel
+                                                targetModel,
+                                                context
                                             )
                                             if (gen == cloudTestGeneration &&
                                                 cloudProvider == targetProvider &&
@@ -1334,17 +1335,7 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun accentOptionLabel(option: AccentOption): String = when (option.key) {
-    "blue" -> stringResource(R.string.accent_blue)
-    "teal" -> stringResource(R.string.accent_teal)
-    "green" -> stringResource(R.string.accent_green)
-    "purple" -> stringResource(R.string.accent_purple)
-    "pink" -> stringResource(R.string.accent_pink)
-    "orange" -> stringResource(R.string.accent_orange)
-    "red" -> stringResource(R.string.accent_red)
-    "yellow" -> stringResource(R.string.accent_yellow)
-    else -> option.name
-}
+private fun accentOptionLabel(option: AccentOption): String = stringResource(option.nameRes)
 
 /** 「分析日誌」對話框：顯示 AnalysisLog 最近內容，可複製或清除。 */
 @Composable

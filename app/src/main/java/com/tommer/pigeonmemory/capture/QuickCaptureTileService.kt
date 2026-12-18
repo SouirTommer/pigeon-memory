@@ -5,6 +5,8 @@ import android.content.Intent
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import com.tommer.pigeonmemory.R
+import com.tommer.pigeonmemory.util.localizedContext
 
 class QuickCaptureTileService : TileService() {
     override fun onClick() {
@@ -32,6 +34,8 @@ class QuickCaptureTileService : TileService() {
         super.onStartListening()
         qsTile?.apply {
             // 動作型磁貼（點擊即擷取），非開關：保持未選中狀態，避免永遠呈選中色。
+            label = localizedContext(this@QuickCaptureTileService)
+                .getString(R.string.capture_quick_capture_label)
             state = Tile.STATE_INACTIVE
             updateTile()
         }

@@ -462,4 +462,77 @@
     <string name="capture_qs_tile_already_added">快速設定磚已存在</string>
     <string name="capture_qs_tile_add_failed">加入快速設定磚失敗，請從系統快速設定手動加入</string>
     <string name="capture_qs_tile_unsupported">此裝置不支援自動加入，請從系統快速設定手動加入</string>
+
+    <!-- Built-in Source Labels -->
+    <string name="source_label_manual">手動加入</string>
+    <string name="source_label_quick_capture">快速擷取</string>
+    <string name="source_label_share">分享</string>
+
+    <!-- Cloud AI Test -->
+    <string name="cloud_test_success">連線成功</string>
+    <string name="cloud_test_failed_server_error">失敗：伺服器回傳錯誤</string>
+    <string name="cloud_test_failed_detail">失敗：%1$s</string>
+    <string name="cloud_test_failed_invalid_key">失敗：API Key 無效，請檢查後重試</string>
+    <string name="cloud_test_failed_forbidden">失敗：權限不足或地區限制（HTTP 403）</string>
+    <string name="cloud_test_failed_model_not_found">失敗：模型名稱不存在，請檢查模型名稱</string>
+    <string name="cloud_test_failed_rate_limit">失敗：額度或速率已達上限，請稍後再試</string>
+    <string name="cloud_test_failed_http">失敗：HTTP %1$d</string>
+    <string name="cloud_test_failed_http_detail">失敗：HTTP %1$d：%2$s</string>
+    <string name="cloud_test_failed_timeout">失敗：連線逾時，請檢查網絡後重試</string>
+    <string name="cloud_redacted_key">[已隱藏]</string>
+
+    <!-- Local Model Download Errors -->
+    <string name="model_download_error_low_storage">儲存空間不足，至少需要 %1$d MB</string>
+    <string name="model_download_error_size_mismatch">模型檔案大小不符：%1$d / %2$d</string>
+    <string name="model_download_error_generic">下載失敗</string>
+
+    <!-- Save to Gallery -->
+    <string name="detail_save_to_gallery_success">已存回圖庫</string>
+    <string name="detail_save_to_gallery_failed">存回失敗</string>
+
+    <!-- Backup & Restore Messages -->
+    <plurals name="backup_export_success">
+        <item quantity="other">已匯出 %1$d 則記憶</item>
+    </plurals>
+    <string name="backup_export_failed">匯出失敗</string>
+    <string name="backup_export_failed_retry">匯出失敗，請稍後再試</string>
+    <string name="backup_import_success">匯入完成（匯入 %1$d 則，略過 %2$d 則）</string>
+    <string name="backup_import_invalid_format">備份檔案格式不正確</string>
+    <string name="backup_import_failed_check_file">匯入失敗，請確認檔案是否完整</string>
+    <string name="backup_error_no_write_permission">無權限寫入所選檔案</string>
+    <string name="backup_error_write_failed_storage">寫入備份檔案失敗，請確認儲存空間是否足夠</string>
+    <string name="backup_error_no_read_permission">無權限讀取所選檔案</string>
+    <string name="backup_error_file_not_found">找不到所選備份檔案</string>
+    <string name="backup_error_cannot_read_file">無法讀取所選檔案</string>
+    <string name="backup_error_read_failed">讀取備份檔案失敗，請確認檔案是否完整</string>
+    <string name="backup_error_insert_failed">寫入記憶資料失敗</string>
+    <string name="backup_error_invalid_json">備份檔案格式不正確：JSON 解析失敗</string>
+    <string name="backup_error_invalid_format">無效的備份檔案：格式不符</string>
+    <string name="backup_error_invalid_version">無效的備份檔案：缺少或無效的版本號</string>
+    <string name="backup_error_unsupported_version">不支援此備份版本（v%1$d），請先更新應用程式</string>
+    <string name="backup_error_missing_items">無效的備份檔案：缺少記憶清單</string>
+    <string name="backup_error_too_many_items">備份檔案項目過多，無法匯入</string>
+    <string name="backup_error_corrupt_item">備份資料損毀：第 %1$d 筆記憶格式錯誤</string>
+    <string name="backup_error_corrupt_created_at">備份資料損毀：第 %1$d 筆建立時間無效</string>
+    <string name="backup_error_invalid_screenshot_name">備份檔案包含無效的截圖檔名</string>
+    <string name="backup_error_create_temp_dir">無法建立暫存目錄</string>
+    <string name="backup_error_create_screenshot_temp_dir">無法建立截圖暫存目錄</string>
+    <string name="backup_error_too_many_entries">備份檔案項目過多，已中止匯入</string>
+    <string name="backup_error_duplicate_manifest">備份檔案重複包含 memories.json</string>
+    <string name="backup_error_manifest_too_large">備份資料檔過大，無法匯入</string>
+    <string name="backup_error_invalid_screenshot_path">備份檔案包含無效的截圖路徑</string>
+    <string name="backup_error_duplicate_screenshot">備份檔案重複包含截圖：%1$s</string>
+    <string name="backup_error_screenshot_too_large">備份截圖檔案過大，無法匯入</string>
+    <string name="backup_error_unsafe_path">備份檔案包含不安全路徑</string>
+    <string name="backup_error_corrupt_zip">備份檔案已損毀或非有效的 ZIP 檔案</string>
+    <string name="backup_error_incomplete_file">備份檔案不完整，無法匯入</string>
+    <string name="backup_error_missing_manifest">無效的備份檔案：找不到 memories.json</string>
+    <string name="backup_error_entry_too_large">備份檔案內容過大，已中止匯入</string>
+    <string name="backup_error_total_size_exceeded">備份檔案總容量超出上限，已中止匯入</string>
+    <string name="backup_error_target_not_found">找不到目標備份檔案</string>
+    <string name="backup_error_cannot_write_file">無法寫入備份檔案</string>
+    <string name="backup_error_field_expected_string">備份資料格式錯誤：欄位 %1$s 應為文字</string>
+    <string name="backup_error_field_expected_int">備份資料格式錯誤：欄位 %1$s 應為整數</string>
+    <string name="backup_error_field_missing">備份資料格式錯誤：缺少欄位 %1$s</string>
+    <string name="backup_error_field_expected_boolean">備份資料格式錯誤：欄位 %1$s 應為布林值</string>
 </resources>

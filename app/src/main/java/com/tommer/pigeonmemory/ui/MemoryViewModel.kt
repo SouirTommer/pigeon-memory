@@ -10,6 +10,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
 import com.tommer.pigeonmemory.PigeonApp
+import com.tommer.pigeonmemory.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -31,6 +32,7 @@ import com.tommer.pigeonmemory.data.MemorySourceUri
 import com.tommer.pigeonmemory.data.TagCodec
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
+import com.tommer.pigeonmemory.util.localizedContext
 import com.tommer.pigeonmemory.widget.MemoryWidgetProvider
 import java.io.File
 import java.io.IOException
@@ -607,10 +609,15 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val result = BackupManager.exportToUri(appContext, database, uri)
+                val localizedCtx = localizedContext(appContext)
                 withContext(Dispatchers.Main.immediate) {
                     Toast.makeText(
                         appContext,
-                        "已匯出 ${result.itemCount} 則記憶",
+                        localizedCtx.resources.getQuantityString(
+                            R.plurals.backup_export_success,
+                            result.itemCount,
+                            result.itemCount
+                        ),
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -618,19 +625,23 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: BackupException) {
                 AnalysisLog.log(appContext, "Backup", "匯出失敗：${e.message}")
+                val localizedCtx = localizedContext(appContext)
+                val toastMessage = e.userMessage(localizedCtx)
+                    .ifBlank { localizedCtx.getString(R.string.backup_export_failed) }
                 withContext(Dispatchers.Main.immediate) {
                     Toast.makeText(
                         appContext,
-                        e.message ?: "匯出失敗",
+                        toastMessage,
                         Toast.LENGTH_LONG
                     ).show()
                 }
             } catch (e: Exception) {
                 AnalysisLog.log(appContext, "Backup", "匯出失敗：${e.message ?: e.javaClass.simpleName}")
+                val localizedCtx = localizedContext(appContext)
                 withContext(Dispatchers.Main.immediate) {
                     Toast.makeText(
                         appContext,
-                        "匯出失敗，請稍後再試",
+                        localizedCtx.getString(R.string.backup_export_failed_retry),
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -648,10 +659,15 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val result = BackupManager.importFromUri(appContext, database, uri)
                 runCatching { MemoryWidgetProvider.updateAll(appContext) }
+                val localizedCtx = localizedContext(appContext)
                 withContext(Dispatchers.Main.immediate) {
                     Toast.makeText(
                         appContext,
-                        "匯入完成（匯入 ${result.importedCount} 則，略過 ${result.skippedCount} 則）",
+                        localizedCtx.getString(
+                            R.string.backup_import_success,
+                            result.importedCount,
+                            result.skippedCount
+                        ),
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -659,19 +675,23 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: BackupException) {
                 AnalysisLog.log(appContext, "Backup", "匯入失敗：${e.message}")
+                val localizedCtx = localizedContext(appContext)
+                val toastMessage = e.userMessage(localizedCtx)
+                    .ifBlank { localizedCtx.getString(R.string.backup_import_invalid_format) }
                 withContext(Dispatchers.Main.immediate) {
                     Toast.makeText(
                         appContext,
-                        e.message ?: "備份檔案格式不正確",
+                        toastMessage,
                         Toast.LENGTH_LONG
                     ).show()
                 }
             } catch (e: Exception) {
                 AnalysisLog.log(appContext, "Backup", "匯入失敗：${e.message ?: e.javaClass.simpleName}")
+                val localizedCtx = localizedContext(appContext)
                 withContext(Dispatchers.Main.immediate) {
                     Toast.makeText(
                         appContext,
-                        "匯入失敗，請確認檔案是否完整",
+                        localizedCtx.getString(R.string.backup_import_failed_check_file),
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -745,10 +765,14 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
                         false
                     }
                 }
+                val localizedCtx = localizedContext(appContext)
                 withContext(Dispatchers.Main.immediate) {
                     Toast.makeText(
                         appContext,
-                        if (success) "已存回圖庫" else "存回失敗",
+                        localizedCtx.getString(
+                            if (success) R.string.detail_save_to_gallery_success
+                            else R.string.detail_save_to_gallery_failed
+                        ),
                         Toast.LENGTH_SHORT
                     ).show()
                 }
