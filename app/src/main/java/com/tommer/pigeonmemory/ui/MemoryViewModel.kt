@@ -25,6 +25,7 @@ import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.data.MemoryListItem
 import com.tommer.pigeonmemory.data.MemorySourceUri
 import com.tommer.pigeonmemory.util.Prefs
+import com.tommer.pigeonmemory.widget.MemoryWidgetProvider
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -436,6 +437,7 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
             LiveUpdateManager.finish(context, id)
         }
         repo.deleteByIds(ids)
+        runCatching { MemoryWidgetProvider.updateAll(context) }
         if (paths.isNotEmpty()) {
             withContext(Dispatchers.IO) {
                 val stillReferenced = repo.existingScreenshotPaths(paths)
@@ -455,10 +457,14 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setArchived(id: Long, archived: Boolean) = viewModelScope.launch {
         repo.setArchived(id, archived)
+        runCatching { MemoryWidgetProvider.updateAll(getApplication()) }
     }
 
     fun setArchivedAll(ids: List<Long>, archived: Boolean) = viewModelScope.launch {
-        if (ids.isNotEmpty()) repo.setArchivedByIds(ids, archived)
+        if (ids.isNotEmpty()) {
+            repo.setArchivedByIds(ids, archived)
+            runCatching { MemoryWidgetProvider.updateAll(getApplication()) }
+        }
     }
 
     fun togglePin(item: MemoryItem) = viewModelScope.launch {
@@ -468,6 +474,7 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
     fun updateCategory(itemId: Long, newCategory: String, newSubcategory: String) =
         viewModelScope.launch {
             repo.updateCategory(itemId, newCategory, newSubcategory)
+            runCatching { MemoryWidgetProvider.updateAll(getApplication()) }
         }
 
     fun analyzePending(ids: List<Long>) {

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import com.tommer.pigeonmemory.PigeonApp
 import com.tommer.pigeonmemory.util.Prefs
+import com.tommer.pigeonmemory.widget.MemoryWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -43,6 +44,7 @@ class CaptureActionReceiver : BroadcastReceiver() {
                     CoroutineScope(Dispatchers.IO).launch {
                         try {
                             deleteItemWithScreenshot(context, itemId)
+                            runCatching { MemoryWidgetProvider.updateAll(context) }
                         } catch (e: Exception) {
                             /* 刪唔到都唔好 crash，通知照樣收起 */
                         } finally {

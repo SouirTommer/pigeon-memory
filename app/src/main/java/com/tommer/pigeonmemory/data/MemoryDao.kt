@@ -207,8 +207,25 @@ interface MemoryDao {
     @Query("UPDATE memory_items SET sourceUri = NULL WHERE id IN (:ids)")
     suspend fun clearSourceUris(ids: List<Long>)
 
+    @Query(
+        """
+        SELECT id, title, category, createdAt
+        FROM memory_items
+        WHERE status = 'done' AND archived = 0
+        ORDER BY createdAt DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun getRecentDone(limit: Int = 3): List<WidgetMemoryItem>
+
 }
 
 data class CategoryPair(val category: String, val subcategory: String)
 data class CategoryCount(val category: String, val cnt: Int)
 data class MemorySourceUri(val id: Long, val sourceUri: String)
+data class WidgetMemoryItem(
+    val id: Long,
+    val title: String,
+    val category: String,
+    val createdAt: Long
+)

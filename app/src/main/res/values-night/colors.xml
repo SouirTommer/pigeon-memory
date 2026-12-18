@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_background">#18212C</color>
+    <color name="widget_text_primary">#E6EDF3</color>
+    <color name="widget_text_secondary">#B9C7D4</color>
+    <color name="widget_button_bg">#1D4E79</color>
+    <color name="widget_button_text">#D8E9F8</color>
+    <color name="widget_accent">#8FC3F2</color>
+    <color name="widget_divider">#2A3644</color>
+    <color name="widget_ripple">#24E6EDF3</color>
+</resources>

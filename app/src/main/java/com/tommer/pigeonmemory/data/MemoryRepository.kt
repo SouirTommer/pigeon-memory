@@ -122,6 +122,9 @@ class MemoryRepository(private val dao: MemoryDao) {
         ids.chunked(IN_QUERY_CHUNK_SIZE).forEach { chunk -> dao.clearSourceUris(chunk) }
     }
 
+    suspend fun recentDoneForWidget(limit: Int = 3): List<WidgetMemoryItem> =
+        dao.getRecentDone(limit)
+
     companion object {
         private const val IN_QUERY_CHUNK_SIZE = 500
     }

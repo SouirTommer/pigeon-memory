@@ -3,5 +3,13 @@
     <string name="app_name">鴿子記憶倉</string>
     <string name="shortcut_quick_capture">快速擷取</string>
     <string name="shortcut_open_app">開啟記憶倉</string>
-
+    <string name="widget_capture">擷取</string>
+    <string name="widget_empty">尚無記憶</string>
+    <string name="widget_memory_description">顯示最近 3 則記憶，並提供快速擷取入口</string>
+    <string name="widget_preview_title_1">高鐵電子車票 台北－左營</string>
+    <string name="widget_preview_meta_1">交通 · 10 分鐘前</string>
+    <string name="widget_preview_title_2">咖啡店手沖豆沖煮比例筆記</string>
+    <string name="widget_preview_meta_2">生活 · 2 小時前</string>
+    <string name="widget_preview_title_3">專案會議重點與下週待辦</string>
+    <string name="widget_preview_meta_3">工作 · 昨日</string>
 </resources>

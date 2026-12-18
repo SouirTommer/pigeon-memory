@@ -15,6 +15,7 @@ import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.OcrUtil
 import com.tommer.pigeonmemory.util.Prefs
 import com.tommer.pigeonmemory.util.codesOf
+import com.tommer.pigeonmemory.widget.MemoryWidgetProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -677,6 +678,7 @@ object CaptureCoordinator {
         } else {
             LiveUpdateManager.dismissAnalyzing(context, itemId)
         }
+        runCatching { MemoryWidgetProvider.updateAll(context) }
     }
 
     /** 回傳 true = 已實際顯示取餐／取件碼通知。 */
