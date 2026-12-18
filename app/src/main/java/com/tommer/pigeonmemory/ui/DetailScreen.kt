@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.FlowRow
@@ -45,6 +46,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -52,11 +54,11 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Archive
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -92,9 +94,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -212,6 +216,8 @@ fun DetailScreen(
     }
     var showCategorySheet by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showNoteDialog by rememberSaveable(itemId) { mutableStateOf(false) }
+    var noteDraft by rememberSaveable(itemId) { mutableStateOf("") }
     var deleting by remember(itemId) { mutableStateOf(false) }
     var showFullImage by remember(itemId) { mutableStateOf(false) }
     val activeAnalysisIds by CaptureCoordinator.activeAnalysisIds.collectAsStateWithLifecycle()
@@ -309,7 +315,7 @@ fun DetailScreen(
         }
     }
     val detailActions = remember(current?.id, current?.actionItemsCsv) {
-        current?.actionItems() ?: emptyList()
+        current?.parsedActionItems() ?: emptyList()
     }
     val detailTags = remember(current?.id, current?.tagsCsv, current?.category, current?.subcategory) {
         current?.let { it.tags().filter { t -> t != it.category && t != it.subcategory } } ?: emptyList()
@@ -541,6 +547,51 @@ fun DetailScreen(
                 },
                 dismissButton = {
                     TextButton(onClick = { showDeleteDialog = false }) {
+                        Text("取消")
+                    }
+                }
+            )
+        }
+
+        if (showNoteDialog) {
+            AlertDialog(
+                onDismissRequest = { showNoteDialog = false },
+                title = { Text("備註") },
+                text = {
+                    OutlinedTextField(
+                        value = noteDraft,
+                        onValueChange = { noteDraft = it },
+                        placeholder = { Text("新增備註") },
+                        minLines = 3,
+                        maxLines = 8,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val prevNote = current.note
+                        val cleaned = noteDraft.trim()
+                        showNoteDialog = false
+                        if (cleaned != prevNote) {
+                            vm.updateNote(current.id, cleaned)
+                            scope.launch {
+                                snackbarHostState.currentSnackbarData?.dismiss()
+                                val result = snackbarHostState.showSnackbar(
+                                    message = if (cleaned.isEmpty()) "已清除備註" else "已儲存備註",
+                                    actionLabel = if (cleaned.isEmpty() && prevNote.isNotEmpty()) "復原" else null,
+                                    duration = SnackbarDuration.Short
+                                )
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    vm.updateNote(current.id, prevNote)
+                                }
+                            }
+                        }
+                    }) {
+                        Text("儲存")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showNoteDialog = false }) {
                         Text("取消")
                     }
                 }
@@ -874,19 +925,43 @@ fun DetailScreen(
                                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                                 )
                             }
-                            SelectionContainer {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    detailActions.forEach { action ->
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                Icons.Outlined.CheckCircle,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(18.dp)
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                detailActions.forEachIndexed { index, action ->
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .toggleable(
+                                                value = action.done,
+                                                role = Role.Checkbox,
+                                                onValueChange = {
+                                                    vm.toggleActionItem(current.id, index)
+                                                }
                                             )
-                                            Spacer(Modifier.width(8.dp))
-                                            Text(action, style = MaterialTheme.typography.bodyMedium)
-                                        }
+                                            .padding(horizontal = 4.dp, vertical = 8.dp)
+                                    ) {
+                                        Checkbox(
+                                            checked = action.done,
+                                            onCheckedChange = null
+                                        )
+                                        Spacer(Modifier.width(12.dp))
+                                        Text(
+                                            text = action.text,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = if (action.done) {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            },
+                                            textDecoration = if (action.done) {
+                                                TextDecoration.LineThrough
+                                            } else {
+                                                TextDecoration.None
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        )
                                     }
                                 }
                             }
@@ -922,7 +997,58 @@ fun DetailScreen(
                 }
             }
 
-            // 4. Category dropdown/switching (+ archived status)
+            // 4. 「備註」card (tap to edit in dialog; empty shows placeholder 「新增備註」)
+            Surface(
+                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.extraLarge)
+                    .clickable(
+                        onClickLabel = if (current.note.isBlank()) "新增備註" else "編輯備註"
+                    ) {
+                        noteDraft = current.note
+                        showNoteDialog = true
+                    }
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            "備註",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            Icons.Filled.Edit,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    if (current.note.isNotBlank()) {
+                        Text(
+                            current.note,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    } else {
+                        Text(
+                            "新增備註",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                        )
+                    }
+                }
+            }
+
+            // 5. Category dropdown/switching (+ archived status)
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -975,7 +1101,7 @@ fun DetailScreen(
                 }
             }
 
-            // 5. Tags (borderless tonal chips)
+            // 6. Tags (borderless tonal chips)
             if (detailTags.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -1003,7 +1129,7 @@ fun DetailScreen(
                 }
             }
 
-            // 6. Bottom AI hint text
+            // 7. Bottom AI hint text
             Text(
                 "由 AI 產生，內容僅供參考 · 分析：${analyzerLabel(current.analyzer)}",
                 style = MaterialTheme.typography.labelSmall,

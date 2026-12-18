@@ -10,6 +10,7 @@ import com.tommer.pigeonmemory.analysis.AnalysisResult
 import com.tommer.pigeonmemory.analysis.CloudAnalyzer
 import com.tommer.pigeonmemory.analysis.bareFallbackResult
 import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
+import com.tommer.pigeonmemory.data.ActionItemCodec
 import com.tommer.pigeonmemory.data.MemoryItem
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.OcrUtil
@@ -563,7 +564,7 @@ object CaptureCoordinator {
                                     subcategory = result.subcategory,
                                     tagsCsv = result.tags.joinToString(","),
                                     entitiesJson = JSONObject(result.entities).toString(),
-                                    actionItemsCsv = result.actionItems.joinToString("\n"),
+                                    actionItemsCsv = ActionItemCodec.encodeFresh(result.actionItems),
                                     ocrText = item.ocrText,
                                     analyzer = "none",
                                     status = "done"
@@ -587,7 +588,7 @@ object CaptureCoordinator {
                             subcategory = result.subcategory,
                             tagsCsv = result.tags.joinToString(","),
                             entitiesJson = JSONObject(result.entities).toString(),
-                            actionItemsCsv = result.actionItems.joinToString("\n"),
+                            actionItemsCsv = ActionItemCodec.encodeFresh(result.actionItems),
                             ocrText = item.ocrText,
                             analyzer = "none"
                         )
@@ -739,7 +740,7 @@ object CaptureCoordinator {
             subcategory = result.subcategory,
             tagsCsv = result.tags.joinToString(","),
             entitiesJson = JSONObject(result.entities).toString(),
-            actionItemsCsv = result.actionItems.joinToString("\n"),
+            actionItemsCsv = ActionItemCodec.encodeFresh(result.actionItems),
             ocrText = ocrText,
             analyzer = analyzer,
             status = "done"

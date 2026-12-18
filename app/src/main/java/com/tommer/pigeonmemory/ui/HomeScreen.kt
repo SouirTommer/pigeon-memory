@@ -950,7 +950,9 @@ internal fun MemoryCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val actions = remember(item.id, item.actionItemsCsv) { item.actionItems() }
+    val remainingActionCount = remember(item.id, item.actionItemsCsv) {
+        item.remainingActionItemCount()
+    }
     val trimmedSummary = remember(item.summary) {
         item.summary.trimStart().removePrefix("•").trimStart()
     }
@@ -1099,7 +1101,7 @@ internal fun MemoryCard(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
-                        if (actions.isNotEmpty()) {
+                        if (remainingActionCount > 0) {
                             Spacer(Modifier.width(8.dp))
                             Surface(
                                 shape = MaterialTheme.shapes.extraLarge,
@@ -1117,7 +1119,7 @@ internal fun MemoryCard(
                                     )
                                     Spacer(Modifier.width(3.dp))
                                     Text(
-                                        "${actions.size} 事項",
+                                        "$remainingActionCount 事項",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSecondaryContainer

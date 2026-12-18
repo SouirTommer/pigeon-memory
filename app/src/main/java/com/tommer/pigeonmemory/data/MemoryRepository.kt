@@ -38,6 +38,9 @@ class MemoryRepository(private val dao: MemoryDao) {
     suspend fun updatePinned(id: Long, pinned: Boolean) = dao.updatePinned(id, pinned)
     suspend fun updateCategory(itemId: Long, category: String, subcategory: String) =
         dao.updateCategory(itemId, category, subcategory)
+    suspend fun updateNote(id: Long, note: String) = dao.updateNote(id, note)
+    suspend fun updateActionItems(id: Long, actionItemsCsv: String) =
+        dao.updateActionItems(id, actionItemsCsv)
     suspend fun updateStatus(id: Long, status: String) = dao.updateStatus(id, status)
     suspend fun updateAnalysisResult(
         id: Long,

@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.Flow
 interface MemoryDao {
     @Query(
         """
-        SELECT id, createdAt, sourcePackage, sourceLabel, screenshotPath, title, summary, category, subcategory, tagsCsv, entitiesJson, actionItemsCsv, status, analyzer, pinned, sourceUri, archived
+        SELECT id, createdAt, sourcePackage, sourceLabel, screenshotPath, title, summary, category, subcategory, tagsCsv, entitiesJson, actionItemsCsv, status, analyzer, pinned, sourceUri, archived, note
         FROM memory_items
         WHERE status IN ('done', 'analyzing')
         AND archived = 0
@@ -28,7 +28,8 @@ interface MemoryDao {
              OR sourceLabel LIKE '%' || :query || '%'
              OR category LIKE '%' || :query || '%'
              OR subcategory LIKE '%' || :query || '%'
-             OR actionItemsCsv LIKE '%' || :query || '%')
+             OR actionItemsCsv LIKE '%' || :query || '%'
+             OR note LIKE '%' || :query || '%')
         ORDER BY createdAt DESC
         """
     )
@@ -60,6 +61,12 @@ interface MemoryDao {
 
     @Query("UPDATE memory_items SET category = :category, subcategory = :subcategory WHERE id = :itemId")
     suspend fun updateCategory(itemId: Long, category: String, subcategory: String)
+
+    @Query("UPDATE memory_items SET note = :note WHERE id = :id")
+    suspend fun updateNote(id: Long, note: String)
+
+    @Query("UPDATE memory_items SET actionItemsCsv = :actionItemsCsv WHERE id = :id")
+    suspend fun updateActionItems(id: Long, actionItemsCsv: String)
 
     @Query("UPDATE memory_items SET status = :status WHERE id = :id")
     suspend fun updateStatus(id: Long, status: String)
@@ -197,7 +204,7 @@ interface MemoryDao {
 
     @Query(
         """
-        SELECT id, createdAt, sourcePackage, sourceLabel, screenshotPath, title, summary, category, subcategory, tagsCsv, entitiesJson, actionItemsCsv, status, analyzer, pinned, sourceUri, archived
+        SELECT id, createdAt, sourcePackage, sourceLabel, screenshotPath, title, summary, category, subcategory, tagsCsv, entitiesJson, actionItemsCsv, status, analyzer, pinned, sourceUri, archived, note
         FROM memory_items
         WHERE archived = 1 AND status IN ('done', 'analyzing')
         ORDER BY createdAt DESC

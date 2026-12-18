@@ -8,6 +8,7 @@ import android.provider.MediaStore
 import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
 import com.tommer.pigeonmemory.PigeonApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +22,7 @@ import com.tommer.pigeonmemory.analysis.MediaPipeAnalyzer
 import com.tommer.pigeonmemory.capture.AnalysisService
 import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import com.tommer.pigeonmemory.capture.LiveUpdateManager
+import com.tommer.pigeonmemory.data.ActionItemCodec
 import com.tommer.pigeonmemory.data.BackupException
 import com.tommer.pigeonmemory.data.BackupManager
 import com.tommer.pigeonmemory.data.MemoryItem
@@ -47,6 +49,8 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 enum class BackupOperation {
     EXPORTING,
@@ -485,6 +489,25 @@ class MemoryViewModel(app: Application) : AndroidViewModel(app) {
             repo.updateCategory(itemId, newCategory, newSubcategory)
             runCatching { MemoryWidgetProvider.updateAll(getApplication()) }
         }
+
+    fun updateNote(itemId: Long, note: String) = viewModelScope.launch {
+        repo.updateNote(itemId, note.trim())
+    }
+
+    private val actionItemToggleMutex = Mutex()
+
+    fun toggleActionItem(itemId: Long, index: Int) = viewModelScope.launch {
+        actionItemToggleMutex.withLock {
+            database.withTransaction {
+                val dao = database.dao()
+                val current = dao.getById(itemId) ?: return@withTransaction
+                val updatedCsv = ActionItemCodec.toggleAt(current.actionItemsCsv, index)
+                if (updatedCsv != current.actionItemsCsv) {
+                    dao.updateActionItems(itemId, updatedCsv)
+                }
+            }
+        }
+    }
 
     fun analyzePending(ids: List<Long>) {
         if (ids.isEmpty()) return
