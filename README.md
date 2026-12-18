@@ -48,7 +48,7 @@ First run walks through the permissions: photo access for screenshot watch, noti
 
 Kotlin + Jetpack Compose (Material 3), Room for storage. Open in Android Studio or run `./gradlew assembleRelease`. Release builds are signed with a keystore supplied through GitHub Secrets in CI; a local build without one falls back to the debug key.
 
-There is also a `foss` build flavor (`./gradlew assembleFossRelease`) without ML Kit OCR for F-Droid.
+There is also a `foss` build flavor (`./gradlew assembleFossRelease`) without ML Kit OCR for F-Droid. You can add my F-Droid repo: https://souirtommer.github.io/pigeon-memory/fdroid/repo
 
 ## License
 
