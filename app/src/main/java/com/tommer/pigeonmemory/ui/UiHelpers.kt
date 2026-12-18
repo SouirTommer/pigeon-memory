@@ -28,13 +28,58 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-private fun formatDateTime(itemZoned: ZonedDateTime, currentYear: Int): String {
+private fun formatDateTime(
+    itemZoned: ZonedDateTime,
+    currentYear: Int,
+    locale: Locale = Locale.getDefault(),
+    sameYearPattern: String = "MM/dd HH:mm",
+    otherYearPattern: String = "yyyy/MM/dd HH:mm"
+): String {
     val pattern = if (itemZoned.year != currentYear) {
-        "yyyy/MM/dd HH:mm"
+        otherYearPattern
     } else {
-        "MM/dd HH:mm"
+        sameYearPattern
     }
-    return itemZoned.format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
+    return itemZoned.format(DateTimeFormatter.ofPattern(pattern, locale))
+}
+
+internal fun formatTime(context: Context, ms: Long): String {
+    val now = System.currentTimeMillis()
+    val diffMs = now - ms
+    if (diffMs >= -60_000L && diffMs < 24 * 60 * 60_000L) {
+        val diffMin = diffMs / 60_000L
+        return when {
+            diffMin < 1 -> context.getString(R.string.time_just_now)
+            diffMin < 60 -> {
+                val mins = diffMin.toInt()
+                context.resources.getQuantityString(R.plurals.time_minutes_ago, mins, mins)
+            }
+            else -> {
+                val hours = (diffMin / 60).toInt()
+                context.resources.getQuantityString(R.plurals.time_hours_ago, hours, hours)
+            }
+        }
+    }
+    val zone = ZoneId.systemDefault()
+    val nowDate = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    val itemZoned = Instant.ofEpochMilli(ms).atZone(zone)
+    val locale = context.resources.configuration.locales.let { locales ->
+        if (!locales.isEmpty) locales[0] else Locale.getDefault()
+    }
+    val sameYearPattern = context.getString(R.string.time_pattern_same_year)
+    val otherYearPattern = context.getString(R.string.time_pattern_other_year)
+    if (diffMs < -60_000L) {
+        return formatDateTime(itemZoned, nowDate.year, locale, sameYearPattern, otherYearPattern)
+    }
+    val dayDiff = ChronoUnit.DAYS.between(itemZoned.toLocalDate(), nowDate)
+    return when {
+        dayDiff == 1L -> context.getString(R.string.time_yesterday)
+        dayDiff in 2L..6L -> {
+            val days = dayDiff.toInt()
+            context.resources.getQuantityString(R.plurals.time_days_ago, days, days)
+        }
+        else -> formatDateTime(itemZoned, nowDate.year, locale, sameYearPattern, otherYearPattern)
+    }
 }
 
 internal fun formatTime(ms: Long): String {

@@ -7,6 +7,40 @@
     <string name="common_copy">Copy</string>
     <string name="common_clear">Clear</string>
     <string name="common_close">Close</string>
+    <string name="common_done">Done</string>
+    <string name="common_undo">Undo</string>
+    <string name="common_delete_irreversible">This cannot be undone.</string>
+    <plurals name="common_delete_memories_title">
+        <item quantity="one">Delete %1$d memory?</item>
+        <item quantity="other">Delete %1$d memories?</item>
+    </plurals>
+    <plurals name="common_deleted_items">
+        <item quantity="one">Deleted %1$d item</item>
+        <item quantity="other">Deleted %1$d items</item>
+    </plurals>
+    <string name="common_selected_count">%1$d selected</string>
+    <string name="common_cancel_selection">Cancel selection</string>
+    <string name="common_select_all">Select all</string>
+    <string name="common_deselect_all">Deselect all</string>
+    <string name="common_delete_selected">Delete selected</string>
+
+    <!-- Common: Relative Time -->
+    <string name="time_just_now">Just now</string>
+    <plurals name="time_minutes_ago">
+        <item quantity="one">%1$d minute ago</item>
+        <item quantity="other">%1$d minutes ago</item>
+    </plurals>
+    <plurals name="time_hours_ago">
+        <item quantity="one">%1$d hour ago</item>
+        <item quantity="other">%1$d hours ago</item>
+    </plurals>
+    <string name="time_yesterday">Yesterday</string>
+    <plurals name="time_days_ago">
+        <item quantity="one">%1$d day ago</item>
+        <item quantity="other">%1$d days ago</item>
+    </plurals>
+    <string name="time_pattern_same_year">MMM d, HH:mm</string>
+    <string name="time_pattern_other_year">MMM d, yyyy HH:mm</string>
     <string name="language_name_zh_tw">繁體中文</string>
     <string name="language_name_en">English</string>
     <string name="accent_blue">Blue</string>
@@ -154,4 +188,88 @@
     <string name="settings_analysis_log_loading">Loading…</string>
     <string name="settings_analysis_log_empty">No analysis logs yet.</string>
     <string name="settings_analysis_log_copied">Analysis log copied</string>
+
+    <!-- Home -->
+    <string name="home_title">Pigeon Memory</string>
+    <string name="home_multiselect_hint">Long press a memory to select multiple</string>
+    <string name="home_filters_cleared">Filters cleared</string>
+    <string name="home_category_all">All</string>
+    <string name="home_category_favorites">Favorites</string>
+    <string name="home_category_uncategorized">Uncategorized</string>
+    <string name="home_category_more">More</string>
+    <string name="home_filter_title">Filter</string>
+    <string name="home_filter_applied">Filter (applied)</string>
+    <string name="home_filter_category">Category</string>
+    <string name="home_filter_subcategory">Subcategory</string>
+    <string name="home_filter_no_subcategories">No subcategories in this category yet.</string>
+    <string name="home_filter_all_subcategories">All subcategories</string>
+    <string name="home_filter_source">Source</string>
+    <string name="home_filter_no_sources">No source apps yet.</string>
+    <string name="home_filter_all_sources">All sources</string>
+    <string name="home_clear_filters">Clear filters</string>
+    <string name="home_active_filter_subcategory">Subcategory: %1$s</string>
+    <string name="home_clear_subcategory_filter">Clear subcategory filter</string>
+    <string name="home_active_filter_source">Source: %1$s</string>
+    <string name="home_clear_source_filter">Clear source filter</string>
+    <string name="home_add_image">Add image</string>
+    <string name="home_search_label">Search memories</string>
+    <string name="home_search_placeholder">Enter keywords</string>
+    <string name="home_search_clear">Clear search</string>
+    <string name="home_action_favorite">Add to favorites</string>
+    <string name="home_action_unfavorite">Remove from favorites</string>
+    <plurals name="home_added_favorites">
+        <item quantity="one">Added %1$d item to favorites</item>
+        <item quantity="other">Added %1$d items to favorites</item>
+    </plurals>
+    <plurals name="home_removed_favorites">
+        <item quantity="one">Removed %1$d item from favorites</item>
+        <item quantity="other">Removed %1$d items from favorites</item>
+    </plurals>
+    <string name="home_action_archive_selected">Archive selected</string>
+    <plurals name="home_archived_memories">
+        <item quantity="one">Archived %1$d memory</item>
+        <item quantity="other">Archived %1$d memories</item>
+    </plurals>
+    <string name="home_empty_filtered_title">No matching memories</string>
+    <string name="home_empty_title">No memories yet</string>
+    <string name="home_empty_filtered_body">Try a different search term or clear your filters.</string>
+    <string name="home_empty_body">Turn on screenshot monitoring to save new screenshots automatically, or tap \"+\" below to add an image from your gallery.</string>
+    <string name="home_go_to_settings">Go to Settings</string>
+    <string name="home_card_open">Open memory</string>
+    <string name="home_card_select">Select</string>
+    <string name="home_card_deselect">Deselect</string>
+    <string name="home_card_selected">Selected</string>
+    <string name="home_card_not_selected">Not selected</string>
+    <string name="home_card_analyzing">Analyzing with AI…</string>
+    <string name="home_card_pending_ai">Waiting for AI analysis</string>
+    <plurals name="home_card_action_items">
+        <item quantity="one">%1$d task</item>
+        <item quantity="other">%1$d tasks</item>
+    </plurals>
+    <plurals name="home_originals_cleaned">
+        <item quantity="one">Cleaned up %1$d original photo</item>
+        <item quantity="other">Cleaned up %1$d original photos</item>
+    </plurals>
+    <string name="home_originals_cleanup_failed">Unable to start original cleanup. Please try again.</string>
+    <plurals name="home_pending_captures_prompt">
+        <item quantity="one">%1$d screenshot waiting for analysis</item>
+        <item quantity="other">%1$d screenshots waiting for analysis</item>
+    </plurals>
+    <string name="home_pending_dismiss">Dismiss</string>
+    <string name="home_pending_analyze_all">Analyze all now</string>
+    <plurals name="home_original_cleanup_prompt">
+        <item quantity="one">%1$d saved original is still in your gallery</item>
+        <item quantity="other">%1$d saved originals are still in your gallery</item>
+    </plurals>
+    <string name="home_cleanup_action">Clean up</string>
+
+    <!-- Archive -->
+    <string name="archive_title">Archived</string>
+    <string name="archive_action_unarchive_selected">Unarchive selected</string>
+    <plurals name="archive_unarchived_memories">
+        <item quantity="one">Unarchived %1$d memory</item>
+        <item quantity="other">Unarchived %1$d memories</item>
+    </plurals>
+    <string name="archive_empty_title">No archived memories</string>
+    <string name="archive_empty_body">Archived memories appear here instead of on Home.</string>
 </resources>

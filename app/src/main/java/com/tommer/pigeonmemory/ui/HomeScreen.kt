@@ -113,6 +113,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -130,9 +132,22 @@ import kotlinx.coroutines.launch
 import coil.compose.AsyncImage
 import coil.memory.MemoryCache
 import coil.request.ImageRequest
+import com.tommer.pigeonmemory.R
 import com.tommer.pigeonmemory.capture.CaptureCoordinator
 import com.tommer.pigeonmemory.data.MemoryListItem
 import com.tommer.pigeonmemory.util.Prefs
+
+private const val FILTER_ALL = "全部"
+private const val FILTER_FAVORITES = "最愛"
+private const val CATEGORY_UNCATEGORIZED = "待分類"
+
+@Composable
+private fun displayCategoryLabel(category: String): String = when (category) {
+    FILTER_ALL -> stringResource(R.string.home_category_all)
+    FILTER_FAVORITES -> stringResource(R.string.home_category_favorites)
+    CATEGORY_UNCATEGORIZED -> stringResource(R.string.home_category_uncategorized)
+    else -> category
+}
 
 @OptIn(
     ExperimentalMaterial3Api::class,
@@ -158,9 +173,9 @@ fun HomeScreen(
     LaunchedEffect(initialQuery) {
         if (!initialQuery.isNullOrBlank()) {
             vm.query.value = initialQuery
-            vm.category.value = "全部"
-            vm.subcategory.value = "全部"
-            vm.appFilter.value = "全部"
+            vm.category.value = FILTER_ALL
+            vm.subcategory.value = FILTER_ALL
+            vm.appFilter.value = FILTER_ALL
             onQueryConsumed()
         }
     }
@@ -220,7 +235,7 @@ fun HomeScreen(
         val prefs = Prefs(context)
         if (items.isNotEmpty() && !prefs.multiSelectHintShown) {
             prefs.multiSelectHintShown = true
-            snackbarHostState.showSnackbar("長按記憶可多選")
+            snackbarHostState.showSnackbar(context.getString(R.string.home_multiselect_hint))
         }
     }
     val photoPicker = rememberLauncherForActivityResult(
@@ -234,17 +249,17 @@ fun HomeScreen(
     // 分類數量：一律由未篩選清單計算，選擇分類不會令其他數字歸零
     val topCategories = remember(filterCategories, counts) {
         filterCategories
-            .filter { it != "全部" && it != "最愛" }
+            .filter { it != FILTER_ALL && it != FILTER_FAVORITES }
             .sortedByDescending { counts[it] ?: 0 }
             .take(4)
     }
     val homeCategories = remember(topCategories, category, counts) {
         buildList {
             addAll(topCategories)
-            if ((counts["待分類"] ?: 0) > 0 && "待分類" !in this) {
-                add("待分類")
+            if ((counts[CATEGORY_UNCATEGORIZED] ?: 0) > 0 && CATEGORY_UNCATEGORIZED !in this) {
+                add(CATEGORY_UNCATEGORIZED)
             }
-            if (category != "全部" && category != "最愛" && category !in this) {
+            if (category != FILTER_ALL && category != FILTER_FAVORITES && category !in this) {
                 add(category)
             }
         }
@@ -253,7 +268,7 @@ fun HomeScreen(
     // 套用篩選後，主畫面分類列自動滾到選中分類（「最愛」固定喺第一位，其餘分類順延一位）。
     LaunchedEffect(category, homeCategories) {
         val index = when (category) {
-            "全部", "最愛" -> 0
+            FILTER_ALL, FILTER_FAVORITES -> 0
             else -> homeCategories.indexOf(category).let { if (it >= 0) it + 1 else -1 }
         }
         if (index >= 0) categoryRowState.animateScrollToItem(index)
@@ -283,8 +298,8 @@ fun HomeScreen(
 
     // 返回鍵：只在需要攔截時啟用，讓系統於其他情況正常顯示預測返回手勢動畫。
     // 攔截時維持：退出多選 → 清除篩選 → 系統直接退出。
-    val filtersActive = query.isNotBlank() || category != "全部" ||
-        subcategory != "全部" || appFilter != "全部"
+    val filtersActive = query.isNotBlank() || category != FILTER_ALL ||
+        subcategory != FILTER_ALL || appFilter != FILTER_ALL
     BackHandler(
         enabled = selectionMode || filtersActive
     ) {
@@ -292,10 +307,10 @@ fun HomeScreen(
             selectionMode -> exitSelection()
             filtersActive -> {
                 vm.query.value = ""
-                vm.category.value = "全部"
-                vm.subcategory.value = "全部"
-                vm.appFilter.value = "全部"
-                scope.launch { snackbarHostState.showSnackbar("已清除篩選") }
+                vm.category.value = FILTER_ALL
+                vm.subcategory.value = FILTER_ALL
+                vm.appFilter.value = FILTER_ALL
+                scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.home_filters_cleared)) }
             }
         }
     }
@@ -303,8 +318,8 @@ fun HomeScreen(
     if (showDeleteSelectedDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteSelectedDialog = false },
-            title = { Text("刪除 ${selectedIds.size} 則記憶？") },
-            text = { Text("刪除後無法復原。") },
+            title = { Text(pluralStringResource(R.plurals.common_delete_memories_title, selectedIds.size, selectedIds.size)) },
+            text = { Text(stringResource(R.string.common_delete_irreversible)) },
             confirmButton = {
                 TextButton(onClick = {
                     showDeleteSelectedDialog = false
@@ -315,15 +330,19 @@ fun HomeScreen(
                         scope.launch {
                             snackbarHostState.currentSnackbarData?.dismiss()
                             snackbarHostState.showSnackbar(
-                                message = "已刪除 ${ids.size} 項",
+                                message = context.resources.getQuantityString(
+                                    R.plurals.common_deleted_items,
+                                    ids.size,
+                                    ids.size
+                                ),
                                 duration = SnackbarDuration.Short
                             )
                         }
                     }
-                }) { Text("刪除") }
+                }) { Text(stringResource(R.string.common_delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteSelectedDialog = false }) { Text("取消") }
+                TextButton(onClick = { showDeleteSelectedDialog = false }) { Text(stringResource(R.string.common_cancel)) }
             }
         )
     }
@@ -337,17 +356,17 @@ fun HomeScreen(
         val subcategoriesByCategory by vm.subcategoriesByCategory.collectAsStateWithLifecycle()
         val stagedSubcategories = subcategoriesByCategory[stagedCategory].orEmpty()
         val sheetCategoryOptions = remember(filterCategories) {
-            (listOf("全部", "最愛") + filterCategories).distinct()
+            (listOf(FILTER_ALL, FILTER_FAVORITES) + filterCategories).distinct()
         }
         val sheetSubcategoryOptions = remember(stagedCategory, stagedSubcategories) {
-            if (stagedCategory != "全部" && stagedCategory != "最愛") {
-                listOf("全部") + stagedSubcategories
+            if (stagedCategory != FILTER_ALL && stagedCategory != FILTER_FAVORITES) {
+                listOf(FILTER_ALL) + stagedSubcategories
             } else {
-                listOf("全部")
+                listOf(FILTER_ALL)
             }
         }
         val sheetSourceOptions = remember(sourceApps) {
-            listOf("全部") + sourceApps
+            listOf(FILTER_ALL) + sourceApps
         }
 
         val filterSheetState = androidx.compose.material3.rememberModalBottomSheetState(
@@ -366,10 +385,10 @@ fun HomeScreen(
                     .padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("篩選", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.home_filter_title), style = MaterialTheme.typography.titleMedium)
 
                 Text(
-                    "大分類",
+                    stringResource(R.string.home_filter_category),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -379,12 +398,17 @@ fun HomeScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     sheetCategoryOptions.forEach { c ->
+                        val displayLabel = displayCategoryLabel(c)
                         SheetFilterChip(
                             selected = stagedCategory == c,
-                            label = if (c == "全部" || c == "最愛") c else "$c ${counts[c] ?: 0}",
+                            label = if (c == FILTER_ALL || c == FILTER_FAVORITES) {
+                                displayLabel
+                            } else {
+                                "$displayLabel ${counts[c] ?: 0}"
+                            },
                             onClick = {
                                 stagedCategory = c
-                                stagedSubcategory = "全部"
+                                stagedSubcategory = FILTER_ALL
                             }
                         )
                     }
@@ -392,7 +416,7 @@ fun HomeScreen(
 
                 // 小分類區塊固定顯示；選定大分類後才加入該分類的小分類晶片。
                 Text(
-                    "小分類",
+                    stringResource(R.string.home_filter_subcategory),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -401,11 +425,11 @@ fun HomeScreen(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    if (stagedCategory != "全部" && stagedCategory != "最愛" &&
+                    if (stagedCategory != FILTER_ALL && stagedCategory != FILTER_FAVORITES &&
                         subcategoriesByCategory.isNotEmpty() && stagedSubcategories.isEmpty()
                     ) {
                         Text(
-                            "此大分類暫無小分類資料。",
+                            stringResource(R.string.home_filter_no_subcategories),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -418,7 +442,7 @@ fun HomeScreen(
                         sheetSubcategoryOptions.forEach { s ->
                             SheetFilterChip(
                                 selected = stagedSubcategory == s,
-                                label = if (s == "全部") "全部小分類" else s,
+                                label = if (s == FILTER_ALL) stringResource(R.string.home_filter_all_subcategories) else s,
                                 onClick = { stagedSubcategory = s }
                             )
                         }
@@ -426,13 +450,13 @@ fun HomeScreen(
                 }
 
                 Text(
-                    "來源",
+                    stringResource(R.string.home_filter_source),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (sourceApps.isEmpty()) {
                     Text(
-                        "暫無來源 App 資料。",
+                        stringResource(R.string.home_filter_no_sources),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -445,7 +469,11 @@ fun HomeScreen(
                         sheetSourceOptions.forEach { app ->
                             SheetFilterChip(
                                 selected = stagedAppFilter == app,
-                                label = if (app == "全部") "全部來源" else displaySourceLabel(context, app),
+                                label = if (app == FILTER_ALL) {
+                                    stringResource(R.string.home_filter_all_sources)
+                                } else {
+                                    displaySourceLabel(context, app)
+                                },
                                 onClick = { stagedAppFilter = app }
                             )
                         }
@@ -458,16 +486,16 @@ fun HomeScreen(
                 ) {
                     FilledTonalButton(
                         onClick = {
-                            stagedCategory = "全部"
-                            stagedSubcategory = "全部"
-                            stagedAppFilter = "全部"
-                            vm.category.value = "全部"
-                            vm.subcategory.value = "全部"
-                            vm.appFilter.value = "全部"
+                            stagedCategory = FILTER_ALL
+                            stagedSubcategory = FILTER_ALL
+                            stagedAppFilter = FILTER_ALL
+                            vm.category.value = FILTER_ALL
+                            vm.subcategory.value = FILTER_ALL
+                            vm.appFilter.value = FILTER_ALL
                             showFilterSheet = false
                         },
                         modifier = Modifier.weight(1f)
-                    ) { Text("清除篩選") }
+                    ) { Text(stringResource(R.string.home_clear_filters)) }
                     Button(
                         onClick = {
                             vm.category.value = stagedCategory
@@ -476,7 +504,7 @@ fun HomeScreen(
                             showFilterSheet = false
                         },
                         modifier = Modifier.weight(1f)
-                    ) { Text("完成") }
+                    ) { Text(stringResource(R.string.common_done)) }
                 }
             }
         }
@@ -491,7 +519,7 @@ fun HomeScreen(
                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                     )
                 }) {
-                    Icon(Icons.Filled.Add, contentDescription = "手動加圖")
+                    Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.home_add_image))
                 }
             }
         },
@@ -522,10 +550,10 @@ fun HomeScreen(
             ) { selecting ->
                 if (selecting) {
                     TopAppBar(
-                        title = { Text("已選 ${selectedIds.size} 項") },
+                        title = { Text(stringResource(R.string.common_selected_count, selectedIds.size)) },
                         navigationIcon = {
                             IconButton(onClick = { exitSelection() }) {
-                                Icon(Icons.Filled.Close, contentDescription = "取消選取")
+                                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.common_cancel_selection))
                             }
                         },
                         actions = {
@@ -535,7 +563,17 @@ fun HomeScreen(
                                 selectedIds = if (selectedIds.size == items.size) emptySet()
                                 else items.map { it.id }.toSet()
                                 if (selectedIds.isEmpty()) selectionMode = false
-                            }) { Text(if (selectedIds.size == items.size && items.isNotEmpty()) "取消全選" else "全選") }
+                            }) {
+                                Text(
+                                    stringResource(
+                                        if (selectedIds.size == items.size && items.isNotEmpty()) {
+                                            R.string.common_deselect_all
+                                        } else {
+                                            R.string.common_select_all
+                                        }
+                                    )
+                                )
+                            }
                             IconButton(
                                 onClick = {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -550,12 +588,16 @@ fun HomeScreen(
                                     scope.launch {
                                         snackbarHostState.currentSnackbarData?.dismiss()
                                         val result = snackbarHostState.showSnackbar(
-                                            message = if (targetPinned) {
-                                                "已加入最愛（${ids.size} 項）"
-                                            } else {
-                                                "已取消最愛（${ids.size} 項）"
-                                            },
-                                            actionLabel = "復原",
+                                            message = context.resources.getQuantityString(
+                                                if (targetPinned) {
+                                                    R.plurals.home_added_favorites
+                                                } else {
+                                                    R.plurals.home_removed_favorites
+                                                },
+                                                ids.size,
+                                                ids.size
+                                            ),
+                                            actionLabel = context.getString(R.string.common_undo),
                                             duration = SnackbarDuration.Short
                                         )
                                         if (result == SnackbarResult.ActionPerformed) {
@@ -569,7 +611,9 @@ fun HomeScreen(
                             ) {
                                 Icon(
                                     if (allPinned) Icons.Outlined.StarBorder else Icons.Filled.Star,
-                                    contentDescription = if (allPinned) "取消最愛" else "加入最愛"
+                                    contentDescription = stringResource(
+                                        if (allPinned) R.string.home_action_unfavorite else R.string.home_action_favorite
+                                    )
                                 )
                             }
                             IconButton(
@@ -581,8 +625,12 @@ fun HomeScreen(
                                     scope.launch {
                                         snackbarHostState.currentSnackbarData?.dismiss()
                                         val result = snackbarHostState.showSnackbar(
-                                            message = "已封存 ${ids.size} 則記憶",
-                                            actionLabel = "復原",
+                                            message = context.resources.getQuantityString(
+                                                R.plurals.home_archived_memories,
+                                                ids.size,
+                                                ids.size
+                                            ),
+                                            actionLabel = context.getString(R.string.common_undo),
                                             duration = SnackbarDuration.Short
                                         )
                                         if (result == SnackbarResult.ActionPerformed) {
@@ -596,7 +644,7 @@ fun HomeScreen(
                             ) {
                                 Icon(
                                     Icons.Outlined.Archive,
-                                    contentDescription = "封存所選"
+                                    contentDescription = stringResource(R.string.home_action_archive_selected)
                                 )
                             }
                             IconButton(
@@ -605,7 +653,7 @@ fun HomeScreen(
                             ) {
                                 Icon(
                                     Icons.Filled.Delete,
-                                    contentDescription = "刪除所選",
+                                    contentDescription = stringResource(R.string.common_delete_selected),
                                     tint = MaterialTheme.colorScheme.error
                                 )
                             }
@@ -613,13 +661,13 @@ fun HomeScreen(
                     )
                 } else {
                     TopAppBar(
-                        title = { Text("鴿子記憶倉") },
+                        title = { Text(stringResource(R.string.home_title)) },
                         actions = {
                             IconButton(onClick = onOpenArchive) {
-                                Icon(Icons.Outlined.Archive, contentDescription = "已封存")
+                                Icon(Icons.Outlined.Archive, contentDescription = stringResource(R.string.archive_title))
                             }
                             IconButton(onClick = onOpenSettings) {
-                                Icon(Icons.Filled.Settings, contentDescription = "設定")
+                                Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings_title))
                             }
                         }
                     )
@@ -637,13 +685,13 @@ fun HomeScreen(
                 TextField(
                     value = query,
                     onValueChange = { vm.query.value = it },
-                    label = { Text("搜尋記憶") },
-                    placeholder = { Text("輸入關鍵字") },
+                    label = { Text(stringResource(R.string.home_search_label)) },
+                    placeholder = { Text(stringResource(R.string.home_search_placeholder)) },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     trailingIcon = if (query.isNotEmpty()) {
                         {
                             IconButton(onClick = { vm.query.value = "" }) {
-                                Icon(Icons.Filled.Close, contentDescription = "清除搜尋")
+                                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.home_search_clear))
                             }
                         }
                     } else null,
@@ -660,15 +708,17 @@ fun HomeScreen(
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(Modifier.width(8.dp))
-                val filterApplied = category != "全部" ||
-                    subcategory != "全部" || appFilter != "全部"
+                val filterApplied = category != FILTER_ALL ||
+                    subcategory != FILTER_ALL || appFilter != FILTER_ALL
                 FilledTonalIconButton(onClick = { showFilterSheet = true }) {
                     BadgedBox(
                         badge = { if (filterApplied) { Badge() } }
                     ) {
                         Icon(
                             Icons.Filled.FilterList,
-                            contentDescription = if (filterApplied) "篩選（已套用）" else "篩選"
+                            contentDescription = stringResource(
+                                if (filterApplied) R.string.home_filter_applied else R.string.home_filter_title
+                            )
                         )
                     }
                 }
@@ -684,7 +734,7 @@ fun HomeScreen(
                     .padding(vertical = 4.dp)
             ) {
                 item(key = "category_favorites") {
-                    val selected = category == "最愛"
+                    val selected = category == FILTER_FAVORITES
                     val cornerRadius by animateDpAsState(
                         targetValue = if (selected) 12.dp else 24.dp,
                         label = "favoriteChipRadius"
@@ -692,10 +742,10 @@ fun HomeScreen(
                     FilterChip(
                         selected = selected,
                         onClick = {
-                            vm.category.value = if (category == "最愛") "全部" else "最愛"
-                            vm.subcategory.value = "全部"
+                            vm.category.value = if (category == FILTER_FAVORITES) FILTER_ALL else FILTER_FAVORITES
+                            vm.subcategory.value = FILTER_ALL
                         },
-                        label = { Text("最愛") },
+                        label = { Text(stringResource(R.string.home_category_favorites)) },
                         leadingIcon = {
                             Icon(
                                 if (selected) Icons.Filled.Star else Icons.Outlined.StarBorder,
@@ -717,6 +767,7 @@ fun HomeScreen(
                 }
                 items(homeCategories, key = { "home_category_$it" }) { c ->
                     val selected = category == c
+                    val displayLabel = displayCategoryLabel(c)
                     val cornerRadius by animateDpAsState(
                         targetValue = if (selected) 12.dp else 24.dp,
                         label = "categoryChipRadius"
@@ -724,10 +775,10 @@ fun HomeScreen(
                     FilterChip(
                         selected = selected,
                         onClick = {
-                            vm.category.value = if (category == c) "全部" else c
-                            vm.subcategory.value = "全部"
+                            vm.category.value = if (category == c) FILTER_ALL else c
+                            vm.subcategory.value = FILTER_ALL
                         },
-                        label = { Text("$c ${counts[c] ?: 0}") },
+                        label = { Text("$displayLabel ${counts[c] ?: 0}") },
                         leadingIcon = if (selected) {
                             {
                                 Icon(
@@ -753,7 +804,7 @@ fun HomeScreen(
                     FilterChip(
                         selected = false,
                         onClick = { showFilterSheet = true },
-                        label = { Text("更多") },
+                        label = { Text(stringResource(R.string.home_category_more)) },
                         trailingIcon = {
                             Icon(
                                 Icons.Filled.ExpandMore,
@@ -773,7 +824,7 @@ fun HomeScreen(
             }
 
             // 大分類已由上方列顯示；這裡只保留可個別移除的小分類與來源篩選。
-            if (subcategory != "全部" || appFilter != "全部") {
+            if (subcategory != FILTER_ALL || appFilter != FILTER_ALL) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -781,19 +832,22 @@ fun HomeScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp)
                 ) {
-                    if (subcategory != "全部") {
+                    if (subcategory != FILTER_ALL) {
                         ActiveFilterChip(
-                            label = "小分類：$subcategory",
-                            clearDescription = "清除小分類篩選",
-                            onClear = { vm.subcategory.value = "全部" }
+                            label = stringResource(R.string.home_active_filter_subcategory, subcategory),
+                            clearDescription = stringResource(R.string.home_clear_subcategory_filter),
+                            onClear = { vm.subcategory.value = FILTER_ALL }
                         )
                     }
 
-                    if (appFilter != "全部") {
+                    if (appFilter != FILTER_ALL) {
                         ActiveFilterChip(
-                            label = "來源：${displaySourceLabel(context, appFilter)}",
-                            clearDescription = "清除來源篩選",
-                            onClear = { vm.appFilter.value = "全部" }
+                            label = stringResource(
+                                R.string.home_active_filter_source,
+                                displaySourceLabel(context, appFilter)
+                            ),
+                            clearDescription = stringResource(R.string.home_clear_source_filter),
+                            onClear = { vm.appFilter.value = FILTER_ALL }
                         )
                     }
                 }
@@ -859,13 +913,16 @@ fun HomeScreen(
                         }
                         Spacer(Modifier.height(16.dp))
                         Text(
-                            if (filtersActive) "找不到符合的記憶" else "尚無記憶",
+                            stringResource(
+                                if (filtersActive) R.string.home_empty_filtered_title else R.string.home_empty_title
+                            ),
                             style = MaterialTheme.typography.titleMedium
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            if (filtersActive) "請嘗試更改搜尋字詞，或清除篩選條件。"
-                            else "開啟截圖監聽可自動存入新截圖，也可點按右下角「＋」從圖庫加入圖片。",
+                            stringResource(
+                                if (filtersActive) R.string.home_empty_filtered_body else R.string.home_empty_body
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -874,12 +931,12 @@ fun HomeScreen(
                         if (filtersActive) {
                             Button(onClick = {
                                 vm.query.value = ""
-                                vm.category.value = "全部"
-                                vm.subcategory.value = "全部"
-                                vm.appFilter.value = "全部"
-                            }) { Text("清除篩選") }
+                                vm.category.value = FILTER_ALL
+                                vm.subcategory.value = FILTER_ALL
+                                vm.appFilter.value = FILTER_ALL
+                            }) { Text(stringResource(R.string.home_clear_filters)) }
                         } else {
-                            OutlinedButton(onClick = onOpenSettings) { Text("前往設定") }
+                            OutlinedButton(onClick = onOpenSettings) { Text(stringResource(R.string.home_go_to_settings)) }
                         }
                     }
                 }
@@ -945,11 +1002,19 @@ internal fun MemoryCard(
     selected: Boolean = false,
     onClick: () -> Unit,
     onLongClick: () -> Unit = {},
-    onLongClickLabel: String = "選取",
+    onLongClickLabel: String? = null,
     showArchivedBadge: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val resolvedLongClickLabel = onLongClickLabel ?: stringResource(R.string.home_card_select)
+    val cardClickLabel = stringResource(
+        when {
+            !selectionMode -> R.string.home_card_open
+            selected -> R.string.home_card_deselect
+            else -> R.string.home_card_select
+        }
+    )
     val remainingActionCount = remember(item.id, item.actionItemsCsv) {
         item.remainingActionItemCount()
     }
@@ -970,12 +1035,8 @@ internal fun MemoryCard(
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.extraLarge)
             .combinedClickable(
-                onClickLabel = when {
-                    !selectionMode -> "開啟記憶"
-                    selected -> "取消選取"
-                    else -> "選取"
-                },
-                onLongClickLabel = if (selectionMode) null else onLongClickLabel,
+                onClickLabel = cardClickLabel,
+                onLongClickLabel = if (selectionMode) null else resolvedLongClickLabel,
                 onClick = onClick,
                 onLongClick = if (selectionMode) null else onLongClick
             )
@@ -1003,7 +1064,7 @@ internal fun MemoryCard(
                         if (item.pinned) {
                             Spacer(Modifier.size(4.dp))
                             Icon(
-                                Icons.Filled.Star, contentDescription = "最愛",
+                                Icons.Filled.Star, contentDescription = stringResource(R.string.home_category_favorites),
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -1015,7 +1076,7 @@ internal fun MemoryCard(
                         LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "AI 分析中…",
+                            stringResource(R.string.home_card_analyzing),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1034,7 +1095,7 @@ internal fun MemoryCard(
                     if (item.status != "analyzing" && item.analyzer == "none") {
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "待 AI 補充分析",
+                            stringResource(R.string.home_card_pending_ai),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.tertiary
                         )
@@ -1044,8 +1105,9 @@ internal fun MemoryCard(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                     ) {
+                        val displayCategory = displayCategoryLabel(item.category)
                         Text(
-                            if (item.subcategory.isNotBlank()) "${item.category} · ${item.subcategory}" else item.category,
+                            if (item.subcategory.isNotBlank()) "$displayCategory · ${item.subcategory}" else displayCategory,
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1056,7 +1118,7 @@ internal fun MemoryCard(
                         if (item.archived && showArchivedBadge) {
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                "已封存",
+                                stringResource(R.string.archive_title),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
@@ -1077,7 +1139,7 @@ internal fun MemoryCard(
                     ) {
                         val secondaryInfoColor =
                             MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                        val timeText = formatTime(item.createdAt)
+                        val timeText = formatTime(context, item.createdAt)
                         val metaText = when {
                             source.isNotBlank() && timeText.isNotBlank() -> "$source · $timeText"
                             source.isNotBlank() -> source
@@ -1119,7 +1181,11 @@ internal fun MemoryCard(
                                     )
                                     Spacer(Modifier.width(3.dp))
                                     Text(
-                                        "$remainingActionCount 事項",
+                                        pluralStringResource(
+                                            R.plurals.home_card_action_items,
+                                            remainingActionCount,
+                                            remainingActionCount
+                                        ),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -1161,6 +1227,9 @@ internal fun MemoryCard(
             }
             }
             if (selectionMode) {
+                val selectionStateDesc = stringResource(
+                    if (selected) R.string.home_card_selected else R.string.home_card_not_selected
+                )
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -1172,7 +1241,7 @@ internal fun MemoryCard(
                             else MaterialTheme.colorScheme.surfaceContainerHighest
                         )
                         .semantics {
-                            stateDescription = if (selected) "已選取" else "未選取"
+                            stateDescription = selectionStateDesc
                         },
                     contentAlignment = Alignment.Center
                 ) {
@@ -1261,7 +1330,11 @@ internal fun rememberOriginalsCleanupLauncher(
         pendingCount = 0
         if (result.resultCode == Activity.RESULT_OK && ids.isNotEmpty()) {
             vm.onOriginalsDeleted(ids)
-            Toast.makeText(context, "已清理 $count 張原圖", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                context,
+                context.resources.getQuantityString(R.plurals.home_originals_cleaned, count, count),
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
     return { originals ->
@@ -1280,7 +1353,11 @@ internal fun rememberOriginalsCleanupLauncher(
                 pendingIds = longArrayOf()
                 pendingCount = 0
                 vm.refreshIngestedOriginals()
-                Toast.makeText(context, "無法啟動原圖清理，請重試", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.home_originals_cleanup_failed),
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         }
     }
@@ -1318,7 +1395,7 @@ private fun PendingCapturesPromptCard(
                     modifier = Modifier.size(20.dp)
                 )
                 Text(
-                    text = "有 $count 張待分析截圖",
+                    text = pluralStringResource(R.plurals.home_pending_captures_prompt, count, count),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.weight(1f)
@@ -1335,10 +1412,10 @@ private fun PendingCapturesPromptCard(
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                     )
                 ) {
-                    Text("略過")
+                    Text(stringResource(R.string.home_pending_dismiss))
                 }
                 Button(onClick = onAnalyzeAll) {
-                    Text("全部立即分析")
+                    Text(stringResource(R.string.home_pending_analyze_all))
                 }
             }
         }
@@ -1372,13 +1449,13 @@ private fun OriginalCleanupPromptCard(
                 modifier = Modifier.size(20.dp)
             )
             Text(
-                text = "有 $count 張已入庫原圖仍在圖庫",
+                text = pluralStringResource(R.plurals.home_original_cleanup_prompt, count, count),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier.weight(1f)
             )
             Button(onClick = onCleanup) {
-                Text("清理")
+                Text(stringResource(R.string.home_cleanup_action))
             }
         }
     }

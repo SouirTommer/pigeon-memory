@@ -20,6 +20,35 @@
     <string name="common_copy">複製</string>
     <string name="common_clear">清除</string>
     <string name="common_close">關閉</string>
+    <string name="common_done">完成</string>
+    <string name="common_undo">復原</string>
+    <string name="common_delete_irreversible">刪除後無法復原。</string>
+    <plurals name="common_delete_memories_title">
+        <item quantity="other">刪除 %1$d 則記憶？</item>
+    </plurals>
+    <plurals name="common_deleted_items">
+        <item quantity="other">已刪除 %1$d 項</item>
+    </plurals>
+    <string name="common_selected_count">已選 %1$d 項</string>
+    <string name="common_cancel_selection">取消選取</string>
+    <string name="common_select_all">全選</string>
+    <string name="common_deselect_all">取消全選</string>
+    <string name="common_delete_selected">刪除所選</string>
+
+    <!-- Common: Relative Time -->
+    <string name="time_just_now">剛剛</string>
+    <plurals name="time_minutes_ago">
+        <item quantity="other">%1$d 分鐘前</item>
+    </plurals>
+    <plurals name="time_hours_ago">
+        <item quantity="other">%1$d 小時前</item>
+    </plurals>
+    <string name="time_yesterday">昨日</string>
+    <plurals name="time_days_ago">
+        <item quantity="other">%1$d 日前</item>
+    </plurals>
+    <string name="time_pattern_same_year">MM/dd HH:mm</string>
+    <string name="time_pattern_other_year">yyyy/MM/dd HH:mm</string>
     <string name="language_name_zh_tw">繁體中文</string>
     <string name="language_name_en">English</string>
     <string name="accent_blue">藍色</string>
@@ -164,4 +193,80 @@
     <string name="settings_analysis_log_loading">載入中…</string>
     <string name="settings_analysis_log_empty">暫無分析日誌。</string>
     <string name="settings_analysis_log_copied">已複製分析日誌</string>
+
+    <!-- Home -->
+    <string name="home_title">鴿子記憶倉</string>
+    <string name="home_multiselect_hint">長按記憶可多選</string>
+    <string name="home_filters_cleared">已清除篩選</string>
+    <string name="home_category_all">全部</string>
+    <string name="home_category_favorites">最愛</string>
+    <string name="home_category_uncategorized">待分類</string>
+    <string name="home_category_more">更多</string>
+    <string name="home_filter_title">篩選</string>
+    <string name="home_filter_applied">篩選（已套用）</string>
+    <string name="home_filter_category">大分類</string>
+    <string name="home_filter_subcategory">小分類</string>
+    <string name="home_filter_no_subcategories">此大分類暫無小分類資料。</string>
+    <string name="home_filter_all_subcategories">全部小分類</string>
+    <string name="home_filter_source">來源</string>
+    <string name="home_filter_no_sources">暫無來源 App 資料。</string>
+    <string name="home_filter_all_sources">全部來源</string>
+    <string name="home_clear_filters">清除篩選</string>
+    <string name="home_active_filter_subcategory">小分類：%1$s</string>
+    <string name="home_clear_subcategory_filter">清除小分類篩選</string>
+    <string name="home_active_filter_source">來源：%1$s</string>
+    <string name="home_clear_source_filter">清除來源篩選</string>
+    <string name="home_add_image">手動加圖</string>
+    <string name="home_search_label">搜尋記憶</string>
+    <string name="home_search_placeholder">輸入關鍵字</string>
+    <string name="home_search_clear">清除搜尋</string>
+    <string name="home_action_favorite">加入最愛</string>
+    <string name="home_action_unfavorite">取消最愛</string>
+    <plurals name="home_added_favorites">
+        <item quantity="other">已加入最愛（%1$d 項）</item>
+    </plurals>
+    <plurals name="home_removed_favorites">
+        <item quantity="other">已取消最愛（%1$d 項）</item>
+    </plurals>
+    <string name="home_action_archive_selected">封存所選</string>
+    <plurals name="home_archived_memories">
+        <item quantity="other">已封存 %1$d 則記憶</item>
+    </plurals>
+    <string name="home_empty_filtered_title">找不到符合的記憶</string>
+    <string name="home_empty_title">尚無記憶</string>
+    <string name="home_empty_filtered_body">請嘗試更改搜尋字詞，或清除篩選條件。</string>
+    <string name="home_empty_body">開啟截圖監聽可自動存入新截圖，也可點按右下角「＋」從圖庫加入圖片。</string>
+    <string name="home_go_to_settings">前往設定</string>
+    <string name="home_card_open">開啟記憶</string>
+    <string name="home_card_select">選取</string>
+    <string name="home_card_deselect">取消選取</string>
+    <string name="home_card_selected">已選取</string>
+    <string name="home_card_not_selected">未選取</string>
+    <string name="home_card_analyzing">AI 分析中…</string>
+    <string name="home_card_pending_ai">待 AI 補充分析</string>
+    <plurals name="home_card_action_items">
+        <item quantity="other">%1$d 事項</item>
+    </plurals>
+    <plurals name="home_originals_cleaned">
+        <item quantity="other">已清理 %1$d 張原圖</item>
+    </plurals>
+    <string name="home_originals_cleanup_failed">無法啟動原圖清理，請重試</string>
+    <plurals name="home_pending_captures_prompt">
+        <item quantity="other">有 %1$d 張待分析截圖</item>
+    </plurals>
+    <string name="home_pending_dismiss">略過</string>
+    <string name="home_pending_analyze_all">全部立即分析</string>
+    <plurals name="home_original_cleanup_prompt">
+        <item quantity="other">有 %1$d 張已入庫原圖仍在圖庫</item>
+    </plurals>
+    <string name="home_cleanup_action">清理</string>
+
+    <!-- Archive -->
+    <string name="archive_title">已封存</string>
+    <string name="archive_action_unarchive_selected">取消封存所選</string>
+    <plurals name="archive_unarchived_memories">
+        <item quantity="other">已取消封存 %1$d 則記憶</item>
+    </plurals>
+    <string name="archive_empty_title">尚無已封存的記憶</string>
+    <string name="archive_empty_body">封存的記憶會顯示在這裡，不會出現在首頁</string>
 </resources>

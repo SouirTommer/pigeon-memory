@@ -55,10 +55,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tommer.pigeonmemory.R
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -70,6 +74,7 @@ fun ArchiveScreen(
 ) {
     val archivedItems by vm.archivedItems.collectAsStateWithLifecycle()
     val isArchiveLoading by vm.isArchiveLoading.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -110,8 +115,8 @@ fun ArchiveScreen(
     if (showDeleteSelectedDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteSelectedDialog = false },
-            title = { Text("刪除 ${selectedIds.size} 則記憶？") },
-            text = { Text("刪除後無法復原。") },
+            title = { Text(pluralStringResource(R.plurals.common_delete_memories_title, selectedIds.size, selectedIds.size)) },
+            text = { Text(stringResource(R.string.common_delete_irreversible)) },
             confirmButton = {
                 TextButton(onClick = {
                     showDeleteSelectedDialog = false
@@ -122,18 +127,22 @@ fun ArchiveScreen(
                         scope.launch {
                             snackbarHostState.currentSnackbarData?.dismiss()
                             snackbarHostState.showSnackbar(
-                                message = "已刪除 ${ids.size} 項",
+                                message = context.resources.getQuantityString(
+                                    R.plurals.common_deleted_items,
+                                    ids.size,
+                                    ids.size
+                                ),
                                 duration = SnackbarDuration.Short
                             )
                         }
                     }
                 }) {
-                    Text("刪除")
+                    Text(stringResource(R.string.common_delete))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteSelectedDialog = false }) {
-                    Text("取消")
+                    Text(stringResource(R.string.common_cancel))
                 }
             }
         )
@@ -166,10 +175,10 @@ fun ArchiveScreen(
             ) { selecting ->
                 if (selecting) {
                     TopAppBar(
-                        title = { Text("已選 ${selectedIds.size} 項") },
+                        title = { Text(stringResource(R.string.common_selected_count, selectedIds.size)) },
                         navigationIcon = {
                             IconButton(onClick = { exitSelection() }) {
-                                Icon(Icons.Filled.Close, contentDescription = "取消選取")
+                                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.common_cancel_selection))
                             }
                         },
                         actions = {
@@ -179,11 +188,13 @@ fun ArchiveScreen(
                                 if (selectedIds.isEmpty()) selectionMode = false
                             }) {
                                 Text(
-                                    if (selectedIds.size == archivedItems.size && archivedItems.isNotEmpty()) {
-                                        "取消全選"
-                                    } else {
-                                        "全選"
-                                    }
+                                    stringResource(
+                                        if (selectedIds.size == archivedItems.size && archivedItems.isNotEmpty()) {
+                                            R.string.common_deselect_all
+                                        } else {
+                                            R.string.common_select_all
+                                        }
+                                    )
                                 )
                             }
                             IconButton(
@@ -194,8 +205,12 @@ fun ArchiveScreen(
                                     scope.launch {
                                         snackbarHostState.currentSnackbarData?.dismiss()
                                         val result = snackbarHostState.showSnackbar(
-                                            message = "已取消封存 ${ids.size} 則記憶",
-                                            actionLabel = "復原",
+                                            message = context.resources.getQuantityString(
+                                                R.plurals.archive_unarchived_memories,
+                                                ids.size,
+                                                ids.size
+                                            ),
+                                            actionLabel = context.getString(R.string.common_undo),
                                             duration = SnackbarDuration.Short
                                         )
                                         if (result == SnackbarResult.ActionPerformed) {
@@ -207,7 +222,7 @@ fun ArchiveScreen(
                             ) {
                                 Icon(
                                     Icons.Outlined.Unarchive,
-                                    contentDescription = "取消封存所選"
+                                    contentDescription = stringResource(R.string.archive_action_unarchive_selected)
                                 )
                             }
                             IconButton(
@@ -216,7 +231,7 @@ fun ArchiveScreen(
                             ) {
                                 Icon(
                                     Icons.Filled.Delete,
-                                    contentDescription = "刪除所選",
+                                    contentDescription = stringResource(R.string.common_delete_selected),
                                     tint = MaterialTheme.colorScheme.error
                                 )
                             }
@@ -224,10 +239,10 @@ fun ArchiveScreen(
                     )
                 } else {
                     TopAppBar(
-                        title = { Text("已封存") },
+                        title = { Text(stringResource(R.string.archive_title)) },
                         navigationIcon = {
                             IconButton(onClick = onBack) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
                             }
                         }
                     )
@@ -269,12 +284,12 @@ fun ArchiveScreen(
                     }
                     Spacer(Modifier.height(16.dp))
                     Text(
-                        "尚無已封存的記憶",
+                        stringResource(R.string.archive_empty_title),
                         style = MaterialTheme.typography.titleMedium
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "封存的記憶會顯示在這裡，不會出現在首頁",
+                        stringResource(R.string.archive_empty_body),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
