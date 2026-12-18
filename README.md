@@ -1,3 +1,5 @@
+<img src="fastlane/metadata/android/en-US/images/icon.png" width="96" />
+
 # Pigeon Memory（鴿子記憶倉）
 
 I take a lot of screenshots and then forget why. This app watches for new screenshots, runs them through AI, and turns each one into a memory with a title, a short summary, tags and a category, so I can search for it later instead of scrolling through my gallery.
