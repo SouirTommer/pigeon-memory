@@ -1,6 +1,7 @@
 package com.tommer.pigeonmemory
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -44,6 +45,7 @@ import kotlinx.coroutines.launch
 import com.tommer.pigeonmemory.capture.ScreenshotJobService
 import com.tommer.pigeonmemory.capture.ScreenshotWatcher
 import com.tommer.pigeonmemory.util.Prefs
+import com.tommer.pigeonmemory.util.localizedContext
 import com.tommer.pigeonmemory.ui.ArchiveScreen
 import com.tommer.pigeonmemory.ui.DetailScreen
 import com.tommer.pigeonmemory.ui.HomeScreen
@@ -68,6 +70,10 @@ class MainActivity : ComponentActivity() {
     /** 一次性權限請求；fire-and-forget，唔阻 UI。 */
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(localizedContext(newBase))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

@@ -99,6 +99,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.contentDescription
@@ -114,6 +116,7 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tommer.pigeonmemory.BuildConfig
+import com.tommer.pigeonmemory.R
 import com.tommer.pigeonmemory.analysis.AnalysisLanguage
 import com.tommer.pigeonmemory.analysis.CloudAnalyzer
 import com.tommer.pigeonmemory.analysis.CloudProvider
@@ -123,8 +126,11 @@ import com.tommer.pigeonmemory.capture.ForegroundAppResolver
 import com.tommer.pigeonmemory.capture.LiveUpdateManager
 import com.tommer.pigeonmemory.capture.ScreenshotJobService
 import com.tommer.pigeonmemory.data.BackupManager
+import com.tommer.pigeonmemory.util.APP_LANGUAGE_EN
+import com.tommer.pigeonmemory.util.APP_LANGUAGE_ZH
 import com.tommer.pigeonmemory.util.AnalysisLog
 import com.tommer.pigeonmemory.util.Prefs
+import com.tommer.pigeonmemory.util.localizedContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
@@ -152,6 +158,7 @@ fun SettingsScreen(
     val prefs = remember { Prefs(context) }
     var watch by remember { mutableStateOf(prefs.screenshotWatch) }
     var analysisLanguage by remember { mutableStateOf(prefs.analysisLanguage) }
+    var appLanguage by remember { mutableStateOf(prefs.appLanguage) }
     var localModelUseGpu by remember { mutableStateOf(prefs.localModelUseGpu) }
     var cloudEnabled by remember { mutableStateOf(prefs.cloudEnabled) }
     var cloudProvider by remember { mutableStateOf(prefs.cloudProvider) }
@@ -173,12 +180,12 @@ fun SettingsScreen(
     val currentAccent = AccentOptions.firstOrNull { it.key == accentColor }
         ?: AccentOptions.first()
     val themeModeOptions = listOf(
-        "system" to "跟隨系統",
-        "light" to "淺色",
-        "dark" to "深色"
+        "system" to stringResource(R.string.settings_theme_mode_system),
+        "light" to stringResource(R.string.settings_theme_mode_light),
+        "dark" to stringResource(R.string.settings_theme_mode_dark)
     )
     val currentThemeModeLabel = themeModeOptions.firstOrNull { it.first == themeMode }?.second
-        ?: "跟隨系統"
+        ?: themeModeOptions.first().second
     val settingsScope = rememberCoroutineScope()
     val guideRotation by animateFloatAsState(
         targetValue = if (showGuide) 180f else 0f,
@@ -220,7 +227,11 @@ fun SettingsScreen(
             try {
                 exportBackupLauncher.launch(BackupManager.suggestedBackupFilename())
             } catch (_: ActivityNotFoundException) {
-                Toast.makeText(context, "找不到可用的檔案管理工具", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.settings_error_no_file_manager),
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         }
     }
@@ -235,7 +246,11 @@ fun SettingsScreen(
                     )
                 )
             } catch (_: ActivityNotFoundException) {
-                Toast.makeText(context, "找不到可用的檔案管理工具", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.settings_error_no_file_manager),
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         }
     }
@@ -320,7 +335,7 @@ fun SettingsScreen(
     if (showAccentDialog) {
         AlertDialog(
             onDismissRequest = { showAccentDialog = false },
-            title = { Text("強調色") },
+            title = { Text(stringResource(R.string.settings_accent_color)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     AccentOptions.chunked(4).forEach { rowOptions ->
@@ -330,6 +345,7 @@ fun SettingsScreen(
                         ) {
                             rowOptions.forEach { option ->
                                 val selected = option.key == currentAccent.key
+                                val optionName = accentOptionLabel(option)
                                 Box(
                                     modifier = Modifier
                                         .size(52.dp)
@@ -340,7 +356,7 @@ fun SettingsScreen(
                                             showAccentDialog = false
                                         }
                                         .semantics(mergeDescendants = true) {
-                                            contentDescription = option.name
+                                            contentDescription = optionName
                                             this.selected = option.key == currentAccent.key
                                             role = Role.Button
                                         },
@@ -368,7 +384,7 @@ fun SettingsScreen(
                                         if (selected) {
                                             Icon(
                                                 Icons.Filled.Check,
-                                                contentDescription = option.name,
+                                                contentDescription = optionName,
                                                 tint = if (option.key == "yellow" || option.key == "orange") {
                                                     Color(0xFF3B2F00)
                                                 } else {
@@ -386,7 +402,7 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showAccentDialog = false }) {
-                    Text("取消")
+                    Text(stringResource(R.string.common_cancel))
                 }
             }
         )
@@ -395,10 +411,13 @@ fun SettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("設定", style = MaterialTheme.typography.titleLarge) },
+                title = { Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.common_back)
+                        )
                     }
                 }
             )
@@ -412,15 +431,18 @@ fun SettingsScreen(
 
             // 擷取
             item {
-                SettingsSection("擷取") {
+                SettingsSection(stringResource(R.string.settings_section_capture)) {
                     ListItem(
                         headlineContent = {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("快速擷取延遲", modifier = Modifier.weight(1f))
-                                Text("$captureDelayMs ms")
+                                Text(
+                                    stringResource(R.string.settings_quick_capture_delay),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(stringResource(R.string.settings_capture_delay_ms_value, captureDelayMs))
                             }
                         },
                         supportingContent = {
@@ -439,9 +461,9 @@ fun SettingsScreen(
                     )
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         ListItem(
-                            headlineContent = { Text("加入快速設定磚") },
+                            headlineContent = { Text(stringResource(R.string.settings_add_qs_tile)) },
                             supportingContent = {
-                                Text("將「鴿子擷取」加入系統快速設定，隨時點按擷取並自動分析")
+                                Text(stringResource(R.string.settings_add_qs_tile_desc))
                             },
                             trailingContent = {
                                 Icon(
@@ -454,8 +476,8 @@ fun SettingsScreen(
                         )
                     }
                     SettingsSwitchRow(
-                        title = "截圖監聽",
-                        supporting = "有新截圖即擷取入倉並通知你是否分析（背景觸發，無需常駐通知）",
+                        title = stringResource(R.string.settings_screenshot_watch),
+                        supporting = stringResource(R.string.settings_screenshot_watch_desc),
                         checked = watch,
                         onCheckedChange = { v ->
                             val wasWatching = watch
@@ -467,14 +489,33 @@ fun SettingsScreen(
                                 val hasNotif = isNotificationPermissionGranted(context)
                                 val missing = buildList {
                                     if (!hasPhoto) {
-                                        add(if (hasPartialPhotoPermission(context)) "讀取全部相片" else "讀取相片")
+                                        add(
+                                            context.getString(
+                                                if (hasPartialPhotoPermission(context)) {
+                                                    R.string.settings_perm_name_all_photos
+                                                } else {
+                                                    R.string.settings_perm_name_photos
+                                                }
+                                            )
+                                        )
                                     }
-                                    if (!hasNotif) add("通知")
+                                    if (!hasNotif) {
+                                        add(context.getString(R.string.settings_perm_name_notifications))
+                                    }
                                 }
                                 if (missing.isNotEmpty()) {
+                                    val missingText = if (missing.size == 2) {
+                                        context.getString(R.string.settings_list_pair, missing[0], missing[1])
+                                    } else {
+                                        missing.first()
+                                    }
                                     Toast.makeText(
                                         context,
-                                        "已開啟，但尚未授予${missing.joinToString("與")}權限，監聽暫不會生效",
+                                        context.resources.getQuantityString(
+                                            R.plurals.settings_screenshot_watch_missing_perms,
+                                            missing.size,
+                                            missingText
+                                        ),
                                         Toast.LENGTH_LONG
                                     ).show()
                                 }
@@ -484,8 +525,8 @@ fun SettingsScreen(
                         }
                     )
                     SettingsSwitchRow(
-                        title = "擷取後自動分析",
-                        supporting = "新截圖無需點按分析，可直接在背景分析並存入記憶倉",
+                        title = stringResource(R.string.settings_auto_analyze),
+                        supporting = stringResource(R.string.settings_auto_analyze_desc),
                         checked = autoAnalyze,
                         onCheckedChange = { v ->
                             autoAnalyze = v
@@ -496,7 +537,11 @@ fun SettingsScreen(
                     ListItem(
                         headlineContent = {
                             Text(
-                                "清理已入庫原圖（$originalCount 張）",
+                                pluralStringResource(
+                                    R.plurals.settings_clean_originals_title,
+                                    originalCount,
+                                    originalCount
+                                ),
                                 color = if (canCleanOriginals) {
                                     MaterialTheme.colorScheme.onSurface
                                 } else {
@@ -506,7 +551,7 @@ fun SettingsScreen(
                         },
                         supportingContent = {
                             Text(
-                                "刪除圖庫中已入庫記憶的原截圖，App 內副本會保留",
+                                stringResource(R.string.settings_clean_originals_desc),
                                 color = if (canCleanOriginals) {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 } else {
@@ -519,7 +564,7 @@ fun SettingsScreen(
                                 onClick = { launchOriginalsCleanup(ingestedOriginals) },
                                 enabled = canCleanOriginals
                             ) {
-                                Text("清理")
+                                Text(stringResource(R.string.settings_clean_action))
                             }
                         },
                         modifier = if (canCleanOriginals) {
@@ -529,8 +574,8 @@ fun SettingsScreen(
                         }
                     )
                     SettingsSwitchRow(
-                        title = "首頁顯示原圖清理提示",
-                        supporting = "首頁會提示清理仍在圖庫的已入庫原圖",
+                        title = stringResource(R.string.settings_show_cleanup_prompt),
+                        supporting = stringResource(R.string.settings_show_cleanup_prompt_desc),
                         checked = showOriginalCleanupPrompt,
                         onCheckedChange = { v ->
                             vm.setShowOriginalCleanupPrompt(v)
@@ -541,10 +586,10 @@ fun SettingsScreen(
 
             // 分析
             item {
-                SettingsSection("分析") {
+                SettingsSection(stringResource(R.string.settings_section_analysis)) {
                     SettingsSwitchRow(
                         icon = Icons.Filled.AutoAwesome,
-                        title = "雲端 AI 分析（${cloudProvider.displayName}）",
+                        title = stringResource(R.string.settings_cloud_ai_title, cloudProvider.displayName),
                         checked = cloudEnabled,
                         onCheckedChange = { v ->
                             cloudEnabled = v
@@ -589,7 +634,7 @@ fun SettingsScreen(
                                 cloudTestGeneration++
                                 cloudTesting = false
                             },
-                            label = { Text("${cloudProvider.displayName} API Key") },
+                            label = { Text(stringResource(R.string.settings_cloud_api_key_label, cloudProvider.displayName)) },
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             modifier = Modifier
@@ -607,7 +652,7 @@ fun SettingsScreen(
                                 cloudTestGeneration++
                                 cloudTesting = false
                             },
-                            label = { Text("模型名稱") },
+                            label = { Text(stringResource(R.string.settings_cloud_model_name)) },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -649,7 +694,12 @@ fun SettingsScreen(
                                 },
                                 enabled = !cloudTesting && cloudKey.isNotBlank()
                             ) {
-                                Text(if (cloudTesting) "測試中…" else "測試連線")
+                                Text(
+                                    stringResource(
+                                        if (cloudTesting) R.string.settings_cloud_testing
+                                        else R.string.settings_cloud_test_connection
+                                    )
+                                )
                             }
                         }
                         cloudTestResult?.let { result ->
@@ -661,7 +711,7 @@ fun SettingsScreen(
                             )
                         }
                         Text(
-                            "截圖會上傳至 ${cloudProvider.displayName} 分析；Key 只儲存於本機",
+                            stringResource(R.string.settings_cloud_privacy_note, cloudProvider.displayName),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(
@@ -687,14 +737,21 @@ fun SettingsScreen(
                     if (showDeleteModelDialog) {
                         AlertDialog(
                             onDismissRequest = { showDeleteModelDialog = false },
-                            title = { Text(if (mpReady) "刪除本地模型" else "刪除下載暫存") },
+                            title = {
+                                Text(
+                                    stringResource(
+                                        if (mpReady) R.string.settings_delete_local_model_title
+                                        else R.string.settings_delete_temp_download_title
+                                    )
+                                )
+                            },
                             text = {
                                 Text(
-                                    if (mpReady) {
-                                        "確定刪除本地模型（約 $modelSizeMb MB）？刪除後需重新下載才能離線分析。"
-                                    } else {
-                                        "確定刪除未完成的下載暫存（約 $modelSizeMb MB）？刪除後下次需重新下載。"
-                                    }
+                                    stringResource(
+                                        if (mpReady) R.string.settings_delete_local_model_confirm
+                                        else R.string.settings_delete_temp_download_confirm,
+                                        modelSizeMb
+                                    )
                                 )
                             },
                             confirmButton = {
@@ -719,7 +776,7 @@ fun SettingsScreen(
                                         if (!deleted) {
                                             Toast.makeText(
                                                 appContext,
-                                                "模型使用中，無法刪除，請稍後再試",
+                                                localizedContext(appContext).getString(R.string.settings_delete_model_busy),
                                                 Toast.LENGTH_SHORT
                                             ).show()
                                         }
@@ -727,24 +784,32 @@ fun SettingsScreen(
                                         modelSizeMb = sizeMb
                                         deletingModel = false
                                     }
-                                }) { Text("刪除") }
+                                }) { Text(stringResource(R.string.common_delete)) }
                             },
                             dismissButton = {
-                                TextButton(onClick = { showDeleteModelDialog = false }) { Text("取消") }
+                                TextButton(onClick = { showDeleteModelDialog = false }) {
+                                    Text(stringResource(R.string.common_cancel))
+                                }
                             }
                         )
                     }
                     val mpStatus = when (val st = mpState) {
                         is MediaPipeAnalyzer.DownloadState.Downloading ->
-                            "下載中 ${st.percent}%（${st.downloadedMb}/${st.totalMb} MB）"
-                        is MediaPipeAnalyzer.DownloadState.Error -> "下載失敗：${st.message}"
-                        else -> if (mpReady) "已就緒（Gemma 4 E2B，可直接讀取截圖）"
-                                else if (modelSizeMb > 0) "下載未完成（已下載 ${modelSizeMb} MB），可繼續下載或刪除暫存"
-                                else "未下載（約 2.6GB，下載後背景分析無需等待開啟 App）"
+                            stringResource(
+                                R.string.settings_local_model_downloading,
+                                st.percent,
+                                st.downloadedMb,
+                                st.totalMb
+                            )
+                        is MediaPipeAnalyzer.DownloadState.Error ->
+                            stringResource(R.string.settings_local_model_download_failed, st.message)
+                        else -> if (mpReady) stringResource(R.string.settings_local_model_ready)
+                                else if (modelSizeMb > 0) stringResource(R.string.settings_local_model_incomplete, modelSizeMb)
+                                else stringResource(R.string.settings_local_model_not_downloaded)
                     }
                     ListItem(
                         leadingContent = { TonalIcon(Icons.Filled.AutoAwesome) },
-                        headlineContent = { Text("本地模型") },
+                        headlineContent = { Text(stringResource(R.string.settings_local_model_title)) },
                         supportingContent = { Text(mpStatus) }
                     )
                     val downloading = mpState as? MediaPipeAnalyzer.DownloadState.Downloading
@@ -761,30 +826,44 @@ fun SettingsScreen(
                         if (downloading != null) {
                             OutlinedButton(
                                 onClick = { MediaPipeAnalyzer.cancelDownload() }
-                            ) { Text("取消下載") }
+                            ) { Text(stringResource(R.string.settings_cancel_download)) }
                         } else if (mpReady) {
                             OutlinedButton(
                                 onClick = { showDeleteModelDialog = true },
                                 enabled = !deletingModel
-                            ) { Text(if (deletingModel) "刪除中…" else "刪除模型") }
+                            ) {
+                                Text(
+                                    stringResource(
+                                        if (deletingModel) R.string.settings_deleting
+                                        else R.string.settings_delete_model
+                                    )
+                                )
+                            }
                         } else if (modelSizeMb > 0) {
                             OutlinedButton(
                                 onClick = { showDeleteModelDialog = true },
                                 enabled = !deletingModel
-                            ) { Text(if (deletingModel) "刪除中…" else "刪除暫存") }
+                            ) {
+                                Text(
+                                    stringResource(
+                                        if (deletingModel) R.string.settings_deleting
+                                        else R.string.settings_delete_temp_download
+                                    )
+                                )
+                            }
                             FilledTonalButton(
                                 onClick = { MediaPipeAnalyzer.startDownload(context) },
                                 enabled = !deletingModel
-                            ) { Text("繼續下載") }
+                            ) { Text(stringResource(R.string.settings_resume_download)) }
                         } else {
                             FilledTonalButton(
                                 onClick = { MediaPipeAnalyzer.startDownload(context) }
-                            ) { Text("下載本地模型") }
+                            ) { Text(stringResource(R.string.settings_download_local_model)) }
                         }
                     }
                     SettingsSwitchRow(
-                        title = "本地模型 GPU 加速",
-                        supporting = "開：分析速度較快，但期間手機可能出現延遲；關（預設）：使用 CPU，速度較慢但不影響操作",
+                        title = stringResource(R.string.settings_local_model_gpu),
+                        supporting = stringResource(R.string.settings_local_model_gpu_desc),
                         checked = localModelUseGpu,
                         onCheckedChange = { v ->
                             localModelUseGpu = v
@@ -794,9 +873,9 @@ fun SettingsScreen(
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     ListItem(
                         leadingContent = { TonalIcon(Icons.Filled.Language) },
-                        headlineContent = { Text("分析語言") },
+                        headlineContent = { Text(stringResource(R.string.settings_analysis_language)) },
                         supportingContent = {
-                            Text("設定 AI 產生標題、摘要、標籤與分類的語言；既有分類不會自動轉換")
+                            Text(stringResource(R.string.settings_analysis_language_desc))
                         }
                     )
                     SingleChoiceSegmentedButtonRow(
@@ -819,15 +898,50 @@ fun SettingsScreen(
                             )
                         }
                     }
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    val appLanguageOptions = listOf(
+                        APP_LANGUAGE_ZH to stringResource(R.string.language_name_zh_tw),
+                        APP_LANGUAGE_EN to stringResource(R.string.language_name_en)
+                    )
+                    ListItem(
+                        leadingContent = { TonalIcon(Icons.Filled.Language) },
+                        headlineContent = { Text(stringResource(R.string.settings_app_language)) },
+                        supportingContent = {
+                            Text(stringResource(R.string.settings_app_language_desc))
+                        }
+                    )
+                    SingleChoiceSegmentedButtonRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
+                    ) {
+                        appLanguageOptions.forEachIndexed { index, (langCode, label) ->
+                            SegmentedButton(
+                                selected = appLanguage == langCode,
+                                onClick = {
+                                    if (appLanguage != langCode) {
+                                        appLanguage = langCode
+                                        prefs.appLanguage = langCode
+                                        activity?.recreate()
+                                    }
+                                },
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index,
+                                    count = appLanguageOptions.size
+                                ),
+                                label = { Text(label) }
+                            )
+                        }
+                    }
                 }
             }
 
             // 通知
             item {
-                SettingsSection("通知") {
+                SettingsSection(stringResource(R.string.settings_section_notifications)) {
                     SettingsSwitchRow(
-                        title = "取餐號常駐通知",
-                        supporting = "偵測到取餐號／取件碼時，以常駐通知顯示號碼",
+                        title = stringResource(R.string.settings_pickup_notification),
+                        supporting = stringResource(R.string.settings_pickup_notification_desc),
                         checked = pickupNotification,
                         onCheckedChange = { v ->
                             pickupNotification = v
@@ -838,8 +952,8 @@ fun SettingsScreen(
                         }
                     )
                     SettingsSwitchRow(
-                        title = "完成後自動刪除",
-                        supporting = "點按「已完成」後自動刪除該則記憶",
+                        title = stringResource(R.string.settings_auto_delete_pickup),
+                        supporting = stringResource(R.string.settings_auto_delete_pickup_desc),
                         checked = autoDeleteOnPickup,
                         enabled = pickupNotification,
                         onCheckedChange = { v ->
@@ -852,11 +966,11 @@ fun SettingsScreen(
 
             // 主題
             item {
-                SettingsSection("主題") {
+                SettingsSection(stringResource(R.string.settings_section_theme)) {
                     SettingsRow(
                         icon = Icons.Filled.Palette,
-                        title = "強調色",
-                        supporting = "選擇一個顏色主題",
+                        title = stringResource(R.string.settings_accent_color),
+                        supporting = stringResource(R.string.settings_accent_color_desc),
                         onClick = { showAccentDialog = true },
                         trailing = {
                             Box(
@@ -884,14 +998,17 @@ fun SettingsScreen(
                     SettingsSwitchRow(
                         icon = Icons.Filled.Brush,
                         title = "Material You",
-                        supporting = if (dynamicColorSupported) "依系統桌布自動配色" else "此裝置的 Android 版本不支援動態配色",
+                        supporting = stringResource(
+                            if (dynamicColorSupported) R.string.settings_material_you_desc
+                            else R.string.settings_material_you_unsupported
+                        ),
                         checked = dynamicColorSupported && useDynamicColor,
                         enabled = dynamicColorSupported,
                         onCheckedChange = onUseDynamicColorChange
                     )
                     SettingsRow(
                         icon = Icons.Filled.DarkMode,
-                        title = "主題模式",
+                        title = stringResource(R.string.settings_theme_mode),
                         onClick = { themeMenuExpanded = true },
                         trailing = {
                             Box {
@@ -917,7 +1034,7 @@ fun SettingsScreen(
                                         Spacer(Modifier.width(4.dp))
                                         Icon(
                                             Icons.Filled.ArrowDropDown,
-                                            contentDescription = "選擇主題模式",
+                                            contentDescription = stringResource(R.string.settings_select_theme_mode),
                                             tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                             modifier = Modifier.size(18.dp)
                                         )
@@ -945,14 +1062,14 @@ fun SettingsScreen(
 
             // 權限
             item {
-                SettingsSection("權限") {
+                SettingsSection(stringResource(R.string.settings_section_permissions)) {
                     SettingsRow(
                         icon = Icons.Filled.PhotoLibrary,
-                        title = "允許讀取相片",
+                        title = stringResource(R.string.settings_perm_photos),
                         supporting = when {
-                            photoGranted -> "已授權"
-                            partialPhotoGranted -> "僅部分授權（請改選「一律全部允許」才能監聽新截圖）"
-                            else -> "未授權（監聽新截圖所需）"
+                            photoGranted -> stringResource(R.string.settings_perm_granted)
+                            partialPhotoGranted -> stringResource(R.string.settings_perm_photos_partial)
+                            else -> stringResource(R.string.settings_perm_photos_denied)
                         },
                         onClick = {
                             val perm = photoPermissionName()
@@ -968,8 +1085,11 @@ fun SettingsScreen(
                     )
                     SettingsRow(
                         icon = Icons.Filled.Notifications,
-                        title = "允許通知",
-                        supporting = if (notifGranted) "已授權" else "未授權（監聽服務所需）",
+                        title = stringResource(R.string.settings_perm_notifications),
+                        supporting = stringResource(
+                            if (notifGranted) R.string.settings_perm_granted
+                            else R.string.settings_perm_notifications_denied
+                        ),
                         onClick = {
                             val perm = Manifest.permission.POST_NOTIFICATIONS
                             val needsRuntimeRequest = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -986,13 +1106,20 @@ fun SettingsScreen(
                     )
                     SettingsRow(
                         icon = Icons.Filled.BatteryChargingFull,
-                        title = "將電池設為不受限制",
-                        supporting = if (batteryUnrestricted) "已不受限制" else "尚未設定（避免監聽服務被系統終止）",
+                        title = stringResource(R.string.settings_perm_battery),
+                        supporting = stringResource(
+                            if (batteryUnrestricted) R.string.settings_perm_battery_unrestricted
+                            else R.string.settings_perm_battery_restricted
+                        ),
                         onClick = {
                             val unrestricted = isIgnoringBatteryOptimizations(context)
                             batteryUnrestricted = unrestricted
                             if (unrestricted) {
-                                Toast.makeText(context, "已設定為不受限制", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.settings_perm_battery_already_unrestricted),
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             } else {
                                 val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
                                     data = Uri.parse("package:${context.packageName}")
@@ -1005,15 +1132,22 @@ fun SettingsScreen(
                     )
                     SettingsRow(
                         icon = Icons.Filled.Language,
-                        title = "使用情況存取權（記錄來源 App）",
-                        supporting = if (usageAccess) "已授權" else "未授權",
+                        title = stringResource(R.string.settings_perm_usage_access),
+                        supporting = stringResource(
+                            if (usageAccess) R.string.settings_perm_granted
+                            else R.string.settings_perm_not_granted
+                        ),
                         onClick = {
                             openUsageAccessSettings(context)
                         }
                     )
                     if (delaySec >= 0) {
                         Text(
-                            "上次截圖觸發延遲：$delaySec 秒",
+                            pluralStringResource(
+                                R.plurals.settings_last_trigger_delay,
+                                delaySec.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                                delaySec
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
@@ -1024,12 +1158,12 @@ fun SettingsScreen(
 
             // 備份與還原
             item {
-                SettingsSection("備份與還原") {
+                SettingsSection(stringResource(R.string.settings_section_backup)) {
                     ListItem(
                         leadingContent = { TonalIcon(Icons.Filled.Backup) },
                         headlineContent = {
                             Text(
-                                "匯出備份",
+                                stringResource(R.string.settings_export_backup),
                                 color = if (!backupBusy) {
                                     MaterialTheme.colorScheme.onSurface
                                 } else {
@@ -1039,7 +1173,7 @@ fun SettingsScreen(
                         },
                         supportingContent = {
                             Text(
-                                "將所有已建立的記憶與截圖打包為 ZIP 檔（不含 API Key、設定與本地模型）",
+                                stringResource(R.string.settings_export_backup_desc),
                                 color = if (!backupBusy) {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 } else {
@@ -1052,7 +1186,12 @@ fun SettingsScreen(
                                 onClick = launchExportBackup,
                                 enabled = !backupBusy
                             ) {
-                                Text(if (backupOperation == BackupOperation.EXPORTING) "匯出中…" else "匯出")
+                                Text(
+                                    stringResource(
+                                        if (backupOperation == BackupOperation.EXPORTING) R.string.settings_exporting
+                                        else R.string.settings_export
+                                    )
+                                )
                             }
                         },
                         modifier = if (!backupBusy) {
@@ -1065,7 +1204,7 @@ fun SettingsScreen(
                         leadingContent = { TonalIcon(Icons.Filled.Restore) },
                         headlineContent = {
                             Text(
-                                "匯入備份",
+                                stringResource(R.string.settings_import_backup),
                                 color = if (!backupBusy) {
                                     MaterialTheme.colorScheme.onSurface
                                 } else {
@@ -1075,7 +1214,7 @@ fun SettingsScreen(
                         },
                         supportingContent = {
                             Text(
-                                "從 ZIP 備份檔合併還原記憶；已存在的項目會自動略過，不會覆蓋現有資料",
+                                stringResource(R.string.settings_import_backup_desc),
                                 color = if (!backupBusy) {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 } else {
@@ -1088,7 +1227,12 @@ fun SettingsScreen(
                                 onClick = launchImportBackup,
                                 enabled = !backupBusy
                             ) {
-                                Text(if (backupOperation == BackupOperation.IMPORTING) "匯入中…" else "匯入")
+                                Text(
+                                    stringResource(
+                                        if (backupOperation == BackupOperation.IMPORTING) R.string.settings_importing
+                                        else R.string.settings_import
+                                    )
+                                )
                             }
                         },
                         modifier = if (!backupBusy) {
@@ -1109,15 +1253,18 @@ fun SettingsScreen(
 
             // 其他
             item {
-                SettingsSection("其他") {
+                SettingsSection(stringResource(R.string.settings_section_other)) {
                     ListItem(
                         leadingContent = { TonalIcon(Icons.Outlined.Info) },
-                        headlineContent = { Text("使用說明") },
-                        supportingContent = { Text("完成權限與模型設定") },
+                        headlineContent = { Text(stringResource(R.string.settings_guide_title)) },
+                        supportingContent = { Text(stringResource(R.string.settings_guide_subtitle)) },
                         trailingContent = {
                             Icon(
                                 Icons.Filled.ExpandMore,
-                                contentDescription = if (showGuide) "收起" else "展開",
+                                contentDescription = stringResource(
+                                    if (showGuide) R.string.settings_collapse
+                                    else R.string.settings_expand
+                                ),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.rotate(guideRotation)
                             )
@@ -1131,15 +1278,15 @@ fun SettingsScreen(
                             ),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            GuideStep(1, "如裝置設有實體截圖鍵，請將其設為「截圖」；截圖便會自動存入記憶倉。")
-                            GuideStep(2, "允許讀取相片（監聽新截圖所需）。")
-                            GuideStep(3, "透過桌面「鴿子擷取」圖示或快速設定磚擷取時，系統會即時彈出授權提示，確認後擷取單張畫面並自動分析，擷取完成即結束。")
+                            GuideStep(1, stringResource(R.string.settings_guide_step_1))
+                            GuideStep(2, stringResource(R.string.settings_guide_step_2))
+                            GuideStep(3, stringResource(R.string.settings_guide_step_3))
                         }
                     }
                     SettingsSwitchRow(
                         icon = Icons.Outlined.Info,
-                        title = "記錄分析日誌",
-                        supporting = "開啟後記錄背景分析的時間、進度與結果；關閉後不寫入日誌檔",
+                        title = stringResource(R.string.settings_analysis_log_enabled),
+                        supporting = stringResource(R.string.settings_analysis_log_enabled_desc),
                         checked = analysisLogEnabled,
                         onCheckedChange = { v ->
                             analysisLogEnabled = v
@@ -1148,34 +1295,33 @@ fun SettingsScreen(
                     )
                     SettingsRow(
                         icon = Icons.Outlined.Info,
-                        title = "分析日誌",
-                        supporting = if (analysisLogEnabled) {
-                            "查看背景分析的時間、進度與結果（最近 200 行）"
-                        } else {
-                            "日誌記錄已關閉（點按可查看或清除既有日誌）"
-                        },
+                        title = stringResource(R.string.settings_analysis_log),
+                        supporting = stringResource(
+                            if (analysisLogEnabled) R.string.settings_analysis_log_desc_on
+                            else R.string.settings_analysis_log_desc_off
+                        ),
                         onClick = { showAnalysisLog = true }
                     )
                     SettingsRow(
                         icon = Icons.Outlined.Info,
-                        title = "重新執行設定引導",
-                        supporting = "再次顯示權限與本地模型的設定步驟",
+                        title = stringResource(R.string.settings_rerun_onboarding),
+                        supporting = stringResource(R.string.settings_rerun_onboarding_desc),
                         onClick = onOpenOnboarding
                     )
                     ListItem(
                         leadingContent = { TonalIcon(Icons.Filled.Lock) },
-                        headlineContent = { Text("資料儲存與分析") },
+                        headlineContent = { Text(stringResource(R.string.settings_data_storage_title)) },
                         supportingContent = {
-                            Text(
-                                "所有截圖儲存於你的裝置。分析會先用已啟用的雲端 AI，否則用本機模型，兩者都不可用時只存基本記錄；" +
-                                    "未開啟雲端 AI 時圖片不會離開裝置，開啟後截圖會上傳至所選雲端供應商分析。" +
-                                    "如系統設有內置記憶功能，可於應用程式管理停用，避免重複擷取。"
-                            )
+                            Text(stringResource(R.string.settings_data_storage_desc))
                         }
                     )
                     SettingsRow(
                         icon = Icons.Outlined.Info,
-                        title = "版本 ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+                        title = stringResource(
+                            R.string.settings_version,
+                            BuildConfig.VERSION_NAME,
+                            BuildConfig.VERSION_CODE
+                        )
                     )
                 }
             }
@@ -1183,6 +1329,19 @@ fun SettingsScreen(
             item { Spacer(Modifier.height(24.dp)) }
         }
     }
+}
+
+@Composable
+private fun accentOptionLabel(option: AccentOption): String = when (option.key) {
+    "blue" -> stringResource(R.string.accent_blue)
+    "teal" -> stringResource(R.string.accent_teal)
+    "green" -> stringResource(R.string.accent_green)
+    "purple" -> stringResource(R.string.accent_purple)
+    "pink" -> stringResource(R.string.accent_pink)
+    "orange" -> stringResource(R.string.accent_orange)
+    "red" -> stringResource(R.string.accent_red)
+    "yellow" -> stringResource(R.string.accent_yellow)
+    else -> option.name
 }
 
 /** 「分析日誌」對話框：顯示 AnalysisLog 最近內容，可複製或清除。 */
@@ -1214,15 +1373,14 @@ private fun AnalysisLogDialog(
     val hasLogContent = !isLoading && logText.isNotBlank()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("分析日誌") },
+        title = { Text(stringResource(R.string.settings_analysis_log)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    if (loggingEnabled) {
-                        "時間格式為本機時間（月-日 時:分:秒），最新一行在最下方。"
-                    } else {
-                        "日誌記錄已關閉，目前僅顯示既有內容。時間格式為本機時間（月-日 時:分:秒），最新一行在最下方。"
-                    },
+                    stringResource(
+                        if (loggingEnabled) R.string.settings_analysis_log_hint_on
+                        else R.string.settings_analysis_log_hint_off
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1241,8 +1399,8 @@ private fun AnalysisLogDialog(
                         SelectionContainer {
                             Text(
                                 when {
-                                    isLoading -> "載入中…"
-                                    logText.isBlank() -> "暫無分析日誌。"
+                                    isLoading -> stringResource(R.string.settings_analysis_log_loading)
+                                    logText.isBlank() -> stringResource(R.string.settings_analysis_log_empty)
                                     else -> logText
                                 },
                                 style = MaterialTheme.typography.bodySmall,
@@ -1259,10 +1417,15 @@ private fun AnalysisLogDialog(
                 enabled = hasLogContent,
                 onClick = {
                     if (hasLogContent) {
-                        copyToClipboard(context, clipboard, logText, "已複製分析日誌")
+                        copyToClipboard(
+                            context,
+                            clipboard,
+                            logText,
+                            context.getString(R.string.settings_analysis_log_copied)
+                        )
                     }
                 }
-            ) { Text("複製") }
+            ) { Text(stringResource(R.string.common_copy)) }
         },
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1279,8 +1442,8 @@ private fun AnalysisLogDialog(
                             }
                         }
                     }
-                ) { Text("清除") }
-                TextButton(onClick = onDismiss) { Text("關閉") }
+                ) { Text(stringResource(R.string.common_clear)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_close)) }
             }
         }
     )

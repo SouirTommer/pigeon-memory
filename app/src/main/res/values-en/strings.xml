@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Common -->
+    <string name="common_back">Back</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_delete">Delete</string>
+    <string name="common_copy">Copy</string>
+    <string name="common_clear">Clear</string>
+    <string name="common_close">Close</string>
+    <string name="language_name_zh_tw">繁體中文</string>
+    <string name="language_name_en">English</string>
+    <string name="accent_blue">Blue</string>
+    <string name="accent_teal">Teal</string>
+    <string name="accent_green">Green</string>
+    <string name="accent_purple">Purple</string>
+    <string name="accent_pink">Pink</string>
+    <string name="accent_orange">Orange</string>
+    <string name="accent_red">Red</string>
+    <string name="accent_yellow">Yellow</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_error_no_file_manager">No file manager app found</string>
+    <string name="settings_list_pair">%1$s and %2$s</string>
+
+    <!-- Settings: Capture -->
+    <string name="settings_section_capture">Capture</string>
+    <string name="settings_quick_capture_delay">Quick capture delay</string>
+    <string name="settings_capture_delay_ms_value">%1$d ms</string>
+    <string name="settings_add_qs_tile">Add Quick Settings tile</string>
+    <string name="settings_add_qs_tile_desc">Add \"Pigeon Capture\" to system Quick Settings to capture and auto-analyze anytime</string>
+    <string name="settings_screenshot_watch">Screenshot monitoring</string>
+    <string name="settings_screenshot_watch_desc">Capture new screenshots into your vault and notify you to analyze (runs in background, no persistent notification)</string>
+    <string name="settings_perm_name_all_photos">all photos access</string>
+    <string name="settings_perm_name_photos">photos access</string>
+    <string name="settings_perm_name_notifications">notifications</string>
+    <plurals name="settings_screenshot_watch_missing_perms">
+        <item quantity="one">Enabled, but %1$s permission has not been granted yet. Monitoring will not take effect.</item>
+        <item quantity="other">Enabled, but %1$s permissions have not been granted yet. Monitoring will not take effect.</item>
+    </plurals>
+    <string name="settings_auto_analyze">Auto-analyze after capture</string>
+    <string name="settings_auto_analyze_desc">Automatically analyze new screenshots in the background and save to your vault without tapping</string>
+    <plurals name="settings_clean_originals_title">
+        <item quantity="one">Clean up saved originals (%1$d photo)</item>
+        <item quantity="other">Clean up saved originals (%1$d photos)</item>
+    </plurals>
+    <string name="settings_clean_originals_desc">Delete original screenshots of saved memories from your gallery; in-app copies are kept</string>
+    <string name="settings_clean_action">Clean up</string>
+    <string name="settings_show_cleanup_prompt">Show original cleanup prompt on Home</string>
+    <string name="settings_show_cleanup_prompt_desc">Prompt on Home to clean up saved originals still in your gallery</string>
+
+    <!-- Settings: Analysis -->
+    <string name="settings_section_analysis">Analysis</string>
+    <string name="settings_cloud_ai_title">Cloud AI analysis (%1$s)</string>
+    <string name="settings_cloud_api_key_label">%1$s API Key</string>
+    <string name="settings_cloud_model_name">Model name</string>
+    <string name="settings_cloud_testing">Testing…</string>
+    <string name="settings_cloud_test_connection">Test connection</string>
+    <string name="settings_cloud_privacy_note">Screenshots will be uploaded to %1$s for analysis; your API key is stored locally only</string>
+    <string name="settings_delete_local_model_title">Delete local model</string>
+    <string name="settings_delete_temp_download_title">Delete download cache</string>
+    <string name="settings_delete_local_model_confirm">Delete the local model (about %1$d MB)? You will need to download it again for offline analysis.</string>
+    <string name="settings_delete_temp_download_confirm">Delete the incomplete download cache (about %1$d MB)? Next time you will need to download from scratch.</string>
+    <string name="settings_delete_model_busy">Model is currently in use and cannot be deleted. Please try again later.</string>
+    <string name="settings_local_model_title">Local model</string>
+    <string name="settings_local_model_downloading">Downloading %1$d%% (%2$d/%3$d MB)</string>
+    <string name="settings_local_model_download_failed">Download failed: %1$s</string>
+    <string name="settings_local_model_ready">Ready (Gemma 4 E2B, can read screenshots directly)</string>
+    <string name="settings_local_model_incomplete">Download incomplete (%1$d MB downloaded). You can resume or delete the cache.</string>
+    <string name="settings_local_model_not_downloaded">Not downloaded (about 2.6GB; once downloaded, background analysis runs without opening the app)</string>
+    <string name="settings_cancel_download">Cancel download</string>
+    <string name="settings_deleting">Deleting…</string>
+    <string name="settings_delete_model">Delete model</string>
+    <string name="settings_delete_temp_download">Delete cache</string>
+    <string name="settings_resume_download">Resume download</string>
+    <string name="settings_download_local_model">Download local model</string>
+    <string name="settings_local_model_gpu">Local model GPU acceleration</string>
+    <string name="settings_local_model_gpu_desc">On: faster analysis, but the phone may lag while running. Off (default): uses CPU, slower without affecting responsiveness.</string>
+    <string name="settings_analysis_language">Analysis language</string>
+    <string name="settings_analysis_language_desc">Language used by AI for titles, summaries, tags, and categories; existing categories are not converted automatically</string>
+    <string name="settings_app_language">Interface language</string>
+    <string name="settings_app_language_desc">Set the app display language, independent of analysis language</string>
+
+    <!-- Settings: Notifications -->
+    <string name="settings_section_notifications">Notifications</string>
+    <string name="settings_pickup_notification">Persistent pickup code notification</string>
+    <string name="settings_pickup_notification_desc">Show a persistent notification when an order or pickup code is detected</string>
+    <string name="settings_auto_delete_pickup">Auto-delete when done</string>
+    <string name="settings_auto_delete_pickup_desc">Automatically delete the memory after tapping \"Done\"</string>
+
+    <!-- Settings: Theme -->
+    <string name="settings_section_theme">Theme</string>
+    <string name="settings_accent_color">Accent color</string>
+    <string name="settings_accent_color_desc">Choose a color theme</string>
+    <string name="settings_material_you_desc">Match colors automatically from your system wallpaper</string>
+    <string name="settings_material_you_unsupported">Dynamic color is not supported on this Android version</string>
+    <string name="settings_theme_mode">Theme mode</string>
+    <string name="settings_theme_mode_system">Follow system</string>
+    <string name="settings_theme_mode_light">Light</string>
+    <string name="settings_theme_mode_dark">Dark</string>
+    <string name="settings_select_theme_mode">Select theme mode</string>
+
+    <!-- Settings: Permissions -->
+    <string name="settings_section_permissions">Permissions</string>
+    <string name="settings_perm_photos">Allow photo access</string>
+    <string name="settings_perm_granted">Granted</string>
+    <string name="settings_perm_not_granted">Not granted</string>
+    <string name="settings_perm_photos_partial">Limited access only (choose \"Always allow all\" to monitor new screenshots)</string>
+    <string name="settings_perm_photos_denied">Not granted (required to monitor new screenshots)</string>
+    <string name="settings_perm_notifications">Allow notifications</string>
+    <string name="settings_perm_notifications_denied">Not granted (required for monitoring service)</string>
+    <string name="settings_perm_battery">Set battery to unrestricted</string>
+    <string name="settings_perm_battery_unrestricted">Unrestricted</string>
+    <string name="settings_perm_battery_restricted">Not set (prevents the system from stopping the monitoring service)</string>
+    <string name="settings_perm_battery_already_unrestricted">Already set to unrestricted</string>
+    <string name="settings_perm_usage_access">Usage access (record source app)</string>
+    <plurals name="settings_last_trigger_delay">
+        <item quantity="one">Last screenshot trigger delay: %1$d second</item>
+        <item quantity="other">Last screenshot trigger delay: %1$d seconds</item>
+    </plurals>
+
+    <!-- Settings: Backup & Restore -->
+    <string name="settings_section_backup">Backup &amp; restore</string>
+    <string name="settings_export_backup">Export backup</string>
+    <string name="settings_export_backup_desc">Package all saved memories and screenshots into a ZIP file (excludes API keys, settings, and local model)</string>
+    <string name="settings_exporting">Exporting…</string>
+    <string name="settings_export">Export</string>
+    <string name="settings_import_backup">Import backup</string>
+    <string name="settings_import_backup_desc">Merge and restore memories from a ZIP backup; existing items are skipped without overwriting</string>
+    <string name="settings_importing">Importing…</string>
+    <string name="settings_import">Import</string>
+
+    <!-- Settings: Other -->
+    <string name="settings_section_other">Other</string>
+    <string name="settings_guide_title">User guide</string>
+    <string name="settings_guide_subtitle">Complete permission and model setup</string>
+    <string name="settings_collapse">Collapse</string>
+    <string name="settings_expand">Expand</string>
+    <string name="settings_guide_step_1">If your device has a dedicated capture button, assign it to \"Screenshot\" so screenshots are automatically saved to your vault.</string>
+    <string name="settings_guide_step_2">Allow photo access (required to monitor new screenshots).</string>
+    <string name="settings_guide_step_3">When capturing via the \"Pigeon Capture\" home icon or Quick Settings tile, the system prompts for permission, captures a single screen, analyzes it automatically, and exits when done.</string>
+    <string name="settings_analysis_log_enabled">Record analysis log</string>
+    <string name="settings_analysis_log_enabled_desc">Log background analysis timing, progress, and results when on; stops writing log files when off</string>
+    <string name="settings_analysis_log">Analysis log</string>
+    <string name="settings_analysis_log_desc_on">View background analysis timing, progress, and results (last 200 lines)</string>
+    <string name="settings_analysis_log_desc_off">Logging is off (tap to view or clear existing logs)</string>
+    <string name="settings_rerun_onboarding">Re-run setup guide</string>
+    <string name="settings_rerun_onboarding_desc">Show the permission and local model setup steps again</string>
+    <string name="settings_data_storage_title">Data storage &amp; analysis</string>
+    <string name="settings_data_storage_desc">All screenshots are stored on your device. Analysis uses enabled cloud AI first, then the local model, or saves a basic record if neither is available. Images never leave your device unless cloud AI is enabled, in which case screenshots are uploaded to your chosen provider. If your system has a built-in memory feature, you can disable it in App Settings to avoid duplicate captures.</string>
+    <string name="settings_version">Version %1$s (%2$d)</string>
+    <string name="settings_analysis_log_hint_on">Timestamps use local time (MM-DD HH:MM:SS), with the newest line at the bottom.</string>
+    <string name="settings_analysis_log_hint_off">Logging is off; showing existing entries only. Timestamps use local time (MM-DD HH:MM:SS), with the newest line at the bottom.</string>
+    <string name="settings_analysis_log_loading">Loading…</string>
+    <string name="settings_analysis_log_empty">No analysis logs yet.</string>
+    <string name="settings_analysis_log_copied">Analysis log copied</string>
+</resources>

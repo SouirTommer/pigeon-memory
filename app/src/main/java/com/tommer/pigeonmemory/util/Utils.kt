@@ -276,6 +276,11 @@ class Prefs(context: Context) {
         get() = sp.getString("accent_color", "blue") ?: "blue"
         set(v) = sp.edit().putString("accent_color", v).apply()
 
+    /** App 介面語言：zh（繁體中文，預設）或 en（English）；不跟隨系統語言。 */
+    var appLanguage: String
+        get() = normalizeAppLanguage(sp.getString("app_language", APP_LANGUAGE_ZH))
+        set(v) = sp.edit().putString("app_language", normalizeAppLanguage(v)).apply()
+
     /** AI 分析輸出語言：zh-TW（繁體中文，預設）或 en（English）。 */
     var analysisLanguage: AnalysisLanguage
         get() = AnalysisLanguage.fromId(sp.getString("analysis_language", AnalysisLanguage.ZH_TW.id))

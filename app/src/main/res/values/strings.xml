@@ -12,4 +12,156 @@
     <string name="widget_preview_meta_2">生活 · 2 小時前</string>
     <string name="widget_preview_title_3">專案會議重點與下週待辦</string>
     <string name="widget_preview_meta_3">工作 · 昨日</string>
+
+    <!-- Common -->
+    <string name="common_back">返回</string>
+    <string name="common_cancel">取消</string>
+    <string name="common_delete">刪除</string>
+    <string name="common_copy">複製</string>
+    <string name="common_clear">清除</string>
+    <string name="common_close">關閉</string>
+    <string name="language_name_zh_tw">繁體中文</string>
+    <string name="language_name_en">English</string>
+    <string name="accent_blue">藍色</string>
+    <string name="accent_teal">青色</string>
+    <string name="accent_green">綠色</string>
+    <string name="accent_purple">紫色</string>
+    <string name="accent_pink">粉紅色</string>
+    <string name="accent_orange">橙色</string>
+    <string name="accent_red">紅色</string>
+    <string name="accent_yellow">黃色</string>
+
+    <!-- Settings -->
+    <string name="settings_title">設定</string>
+    <string name="settings_error_no_file_manager">找不到可用的檔案管理工具</string>
+    <string name="settings_list_pair">%1$s與%2$s</string>
+
+    <!-- Settings: Capture -->
+    <string name="settings_section_capture">擷取</string>
+    <string name="settings_quick_capture_delay">快速擷取延遲</string>
+    <string name="settings_capture_delay_ms_value">%1$d ms</string>
+    <string name="settings_add_qs_tile">加入快速設定磚</string>
+    <string name="settings_add_qs_tile_desc">將「鴿子擷取」加入系統快速設定，隨時點按擷取並自動分析</string>
+    <string name="settings_screenshot_watch">截圖監聽</string>
+    <string name="settings_screenshot_watch_desc">有新截圖即擷取入倉並通知你是否分析（背景觸發，無需常駐通知）</string>
+    <string name="settings_perm_name_all_photos">讀取全部相片</string>
+    <string name="settings_perm_name_photos">讀取相片</string>
+    <string name="settings_perm_name_notifications">通知</string>
+    <plurals name="settings_screenshot_watch_missing_perms">
+        <item quantity="other">已開啟，但尚未授予%1$s權限，監聽暫不會生效</item>
+    </plurals>
+    <string name="settings_auto_analyze">擷取後自動分析</string>
+    <string name="settings_auto_analyze_desc">新截圖無需點按分析，可直接在背景分析並存入記憶倉</string>
+    <plurals name="settings_clean_originals_title">
+        <item quantity="other">清理已入庫原圖（%1$d 張）</item>
+    </plurals>
+    <string name="settings_clean_originals_desc">刪除圖庫中已入庫記憶的原截圖，App 內副本會保留</string>
+    <string name="settings_clean_action">清理</string>
+    <string name="settings_show_cleanup_prompt">首頁顯示原圖清理提示</string>
+    <string name="settings_show_cleanup_prompt_desc">首頁會提示清理仍在圖庫的已入庫原圖</string>
+
+    <!-- Settings: Analysis -->
+    <string name="settings_section_analysis">分析</string>
+    <string name="settings_cloud_ai_title">雲端 AI 分析（%1$s）</string>
+    <string name="settings_cloud_api_key_label">%1$s API Key</string>
+    <string name="settings_cloud_model_name">模型名稱</string>
+    <string name="settings_cloud_testing">測試中…</string>
+    <string name="settings_cloud_test_connection">測試連線</string>
+    <string name="settings_cloud_privacy_note">截圖會上傳至 %1$s 分析；Key 只儲存於本機</string>
+    <string name="settings_delete_local_model_title">刪除本地模型</string>
+    <string name="settings_delete_temp_download_title">刪除下載暫存</string>
+    <string name="settings_delete_local_model_confirm">確定刪除本地模型（約 %1$d MB）？刪除後需重新下載才能離線分析。</string>
+    <string name="settings_delete_temp_download_confirm">確定刪除未完成的下載暫存（約 %1$d MB）？刪除後下次需重新下載。</string>
+    <string name="settings_delete_model_busy">模型使用中，無法刪除，請稍後再試</string>
+    <string name="settings_local_model_title">本地模型</string>
+    <string name="settings_local_model_downloading">下載中 %1$d%%（%2$d/%3$d MB）</string>
+    <string name="settings_local_model_download_failed">下載失敗：%1$s</string>
+    <string name="settings_local_model_ready">已就緒（Gemma 4 E2B，可直接讀取截圖）</string>
+    <string name="settings_local_model_incomplete">下載未完成（已下載 %1$d MB），可繼續下載或刪除暫存</string>
+    <string name="settings_local_model_not_downloaded">未下載（約 2.6GB，下載後背景分析無需等待開啟 App）</string>
+    <string name="settings_cancel_download">取消下載</string>
+    <string name="settings_deleting">刪除中…</string>
+    <string name="settings_delete_model">刪除模型</string>
+    <string name="settings_delete_temp_download">刪除暫存</string>
+    <string name="settings_resume_download">繼續下載</string>
+    <string name="settings_download_local_model">下載本地模型</string>
+    <string name="settings_local_model_gpu">本地模型 GPU 加速</string>
+    <string name="settings_local_model_gpu_desc">開：分析速度較快，但期間手機可能出現延遲；關（預設）：使用 CPU，速度較慢但不影響操作</string>
+    <string name="settings_analysis_language">分析語言</string>
+    <string name="settings_analysis_language_desc">設定 AI 產生標題、摘要、標籤與分類的語言；既有分類不會自動轉換</string>
+    <string name="settings_app_language">介面語言</string>
+    <string name="settings_app_language_desc">設定 App 顯示語言，獨立於分析語言</string>
+
+    <!-- Settings: Notifications -->
+    <string name="settings_section_notifications">通知</string>
+    <string name="settings_pickup_notification">取餐號常駐通知</string>
+    <string name="settings_pickup_notification_desc">偵測到取餐號／取件碼時，以常駐通知顯示號碼</string>
+    <string name="settings_auto_delete_pickup">完成後自動刪除</string>
+    <string name="settings_auto_delete_pickup_desc">點按「已完成」後自動刪除該則記憶</string>
+
+    <!-- Settings: Theme -->
+    <string name="settings_section_theme">主題</string>
+    <string name="settings_accent_color">強調色</string>
+    <string name="settings_accent_color_desc">選擇一個顏色主題</string>
+    <string name="settings_material_you_desc">依系統桌布自動配色</string>
+    <string name="settings_material_you_unsupported">此裝置的 Android 版本不支援動態配色</string>
+    <string name="settings_theme_mode">主題模式</string>
+    <string name="settings_theme_mode_system">跟隨系統</string>
+    <string name="settings_theme_mode_light">淺色</string>
+    <string name="settings_theme_mode_dark">深色</string>
+    <string name="settings_select_theme_mode">選擇主題模式</string>
+
+    <!-- Settings: Permissions -->
+    <string name="settings_section_permissions">權限</string>
+    <string name="settings_perm_photos">允許讀取相片</string>
+    <string name="settings_perm_granted">已授權</string>
+    <string name="settings_perm_not_granted">未授權</string>
+    <string name="settings_perm_photos_partial">僅部分授權（請改選「一律全部允許」才能監聽新截圖）</string>
+    <string name="settings_perm_photos_denied">未授權（監聽新截圖所需）</string>
+    <string name="settings_perm_notifications">允許通知</string>
+    <string name="settings_perm_notifications_denied">未授權（監聽服務所需）</string>
+    <string name="settings_perm_battery">將電池設為不受限制</string>
+    <string name="settings_perm_battery_unrestricted">已不受限制</string>
+    <string name="settings_perm_battery_restricted">尚未設定（避免監聽服務被系統終止）</string>
+    <string name="settings_perm_battery_already_unrestricted">已設定為不受限制</string>
+    <string name="settings_perm_usage_access">使用情況存取權（記錄來源 App）</string>
+    <plurals name="settings_last_trigger_delay">
+        <item quantity="other">上次截圖觸發延遲：%1$d 秒</item>
+    </plurals>
+
+    <!-- Settings: Backup & Restore -->
+    <string name="settings_section_backup">備份與還原</string>
+    <string name="settings_export_backup">匯出備份</string>
+    <string name="settings_export_backup_desc">將所有已建立的記憶與截圖打包為 ZIP 檔（不含 API Key、設定與本地模型）</string>
+    <string name="settings_exporting">匯出中…</string>
+    <string name="settings_export">匯出</string>
+    <string name="settings_import_backup">匯入備份</string>
+    <string name="settings_import_backup_desc">從 ZIP 備份檔合併還原記憶；已存在的項目會自動略過，不會覆蓋現有資料</string>
+    <string name="settings_importing">匯入中…</string>
+    <string name="settings_import">匯入</string>
+
+    <!-- Settings: Other -->
+    <string name="settings_section_other">其他</string>
+    <string name="settings_guide_title">使用說明</string>
+    <string name="settings_guide_subtitle">完成權限與模型設定</string>
+    <string name="settings_collapse">收起</string>
+    <string name="settings_expand">展開</string>
+    <string name="settings_guide_step_1">如裝置設有實體截圖鍵，請將其設為「截圖」；截圖便會自動存入記憶倉。</string>
+    <string name="settings_guide_step_2">允許讀取相片（監聽新截圖所需）。</string>
+    <string name="settings_guide_step_3">透過桌面「鴿子擷取」圖示或快速設定磚擷取時，系統會即時彈出授權提示，確認後擷取單張畫面並自動分析，擷取完成即結束。</string>
+    <string name="settings_analysis_log_enabled">記錄分析日誌</string>
+    <string name="settings_analysis_log_enabled_desc">開啟後記錄背景分析的時間、進度與結果；關閉後不寫入日誌檔</string>
+    <string name="settings_analysis_log">分析日誌</string>
+    <string name="settings_analysis_log_desc_on">查看背景分析的時間、進度與結果（最近 200 行）</string>
+    <string name="settings_analysis_log_desc_off">日誌記錄已關閉（點按可查看或清除既有日誌）</string>
+    <string name="settings_rerun_onboarding">重新執行設定引導</string>
+    <string name="settings_rerun_onboarding_desc">再次顯示權限與本地模型的設定步驟</string>
+    <string name="settings_data_storage_title">資料儲存與分析</string>
+    <string name="settings_data_storage_desc">所有截圖儲存於你的裝置。分析會先用已啟用的雲端 AI，否則用本機模型，兩者都不可用時只存基本記錄；未開啟雲端 AI 時圖片不會離開裝置，開啟後截圖會上傳至所選雲端供應商分析。如系統設有內置記憶功能，可於應用程式管理停用，避免重複擷取。</string>
+    <string name="settings_version">版本 %1$s (%2$d)</string>
+    <string name="settings_analysis_log_hint_on">時間格式為本機時間（月-日 時:分:秒），最新一行在最下方。</string>
+    <string name="settings_analysis_log_hint_off">日誌記錄已關閉，目前僅顯示既有內容。時間格式為本機時間（月-日 時:分:秒），最新一行在最下方。</string>
+    <string name="settings_analysis_log_loading">載入中…</string>
+    <string name="settings_analysis_log_empty">暫無分析日誌。</string>
+    <string name="settings_analysis_log_copied">已複製分析日誌</string>
 </resources>
