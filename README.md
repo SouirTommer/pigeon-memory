@@ -14,6 +14,9 @@ It replaces the AI Mind Space on my OPPO phone, which I didn't want to rely on.
 - Search across titles, summaries, OCR text, tags and categories; favorites, archive, multi-select
 - Pickup codes get a persistent notification until you tap 已完成
 - Home screen widget with the three most recent memories and a capture button
+- Notes, checkable action items and your own tags on each memory
+- Local backup export/import (a zip you keep yourself; API keys are not included)
+- Interface and analysis language can each be switched between Traditional Chinese and English
 - Original screenshots stay in your gallery unless you turn on cleanup
 
 ## Analysis
@@ -21,7 +24,7 @@ It replaces the AI Mind Space on my OPPO phone, which I didn't want to rely on.
 Three engines, tried in this order:
 
 1. **Cloud AI (optional, off by default)** — bring your own API key: OpenCode Go, Gemini, OpenAI or OpenRouter. OpenRouter works with a free key and `:free` models. This is the only path where a screenshot leaves the phone, and only if you enable it.
-2. **Local model** — Gemma 4 E2B via LiteRT-LM, about 2.6 GB, downloaded on demand in Settings. Runs fully offline, CPU by default.
+2. **Local model** — Gemma 4 E2B via LiteRT-LM, about 2.6 GB, downloaded on demand in Settings. Runs fully offline. GPU acceleration can be turned on in Settings; it falls back to CPU if that fails.
 3. **Bare fallback** — no AI available: first OCR line as the title, category 待分類. You can re-analyse it later once an engine is set up.
 
 OCR is ML Kit Chinese text recognition. It anchors proper nouns and numbers for the AI and powers search.
