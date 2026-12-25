@@ -41,13 +41,13 @@ First run walks through the permissions: photo access for screenshot watch, noti
 
 ## Screenshots
 
-| Home | Detail | Capture prompt |
+| Capture prompt | Analysing (local AI) | Detail |
 |---|---|---|
-| <img src="docs/screenshots/home.jpg" width="220" /> | <img src="docs/screenshots/detail.jpg" width="220" /> | <img src="docs/screenshots/pending.jpg" width="220" /> |
+| <img src="docs/screenshots/capture-prompt-en.jpg" width="220" /> | <img src="docs/screenshots/analyzing-en.jpg" width="220" /> | <img src="docs/screenshots/detail-en.jpg" width="220" /> |
 
-| Home (English) | Settings (English) |  |
+| Home | Settings | Language / GPU |
 |---|---|---|
-| <img src="docs/screenshots/home-en.jpg" width="220" /> | <img src="docs/screenshots/settings-en.jpg" width="220" /> |  |
+| <img src="docs/screenshots/home-en.jpg" width="220" /> | <img src="docs/screenshots/settings-en.jpg" width="220" /> | <img src="docs/screenshots/settings-language-en.jpg" width="220" /> |
 
 ## Building
 
