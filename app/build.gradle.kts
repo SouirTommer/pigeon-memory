@@ -16,8 +16,8 @@ android {
         applicationId = "com.tommer.pigeonmemory"
         minSdk = 30
         targetSdk = 35
-        versionCode = 10424
-        versionName = "1.4.24"
+        versionCode = 10425
+        versionName = "1.4.25"
 
         ndk {
             abiFilters += "arm64-v8a"
@@ -121,7 +121,7 @@ dependencies {
     ksp("androidx.room:room-compiler:$roomVersion")
 
     "fullImplementation"("com.google.android.gms:play-services-mlkit-text-recognition-chinese:16.0.1")
-    implementation("com.google.ai.edge.litertlm:litertlm-android:0.17.1")
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
