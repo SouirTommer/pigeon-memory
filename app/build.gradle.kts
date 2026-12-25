@@ -16,8 +16,8 @@ android {
         applicationId = "com.tommer.pigeonmemory"
         minSdk = 30
         targetSdk = 35
-        versionCode = 10425
-        versionName = "1.4.25"
+        versionCode = 10426
+        versionName = "1.4.26"
 
         ndk {
             abiFilters += "arm64-v8a"
