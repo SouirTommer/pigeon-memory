@@ -146,6 +146,8 @@ private fun displayCategoryLabel(category: String): String = when (category) {
     FILTER_ALL -> stringResource(R.string.home_category_all)
     FILTER_FAVORITES -> stringResource(R.string.home_category_favorites)
     CATEGORY_UNCATEGORIZED -> stringResource(R.string.home_category_uncategorized)
+    "其他" -> stringResource(R.string.home_category_other)
+    "Other" -> stringResource(R.string.home_category_other)
     else -> category
 }
 
@@ -1060,7 +1062,11 @@ internal fun MemoryCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            item.title,
+                            if (item.title == "待分析") {
+                                stringResource(R.string.home_title_pending_analysis)
+                            } else {
+                                item.title
+                            },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,

@@ -553,4 +553,6 @@
     <string name="backup_error_field_expected_int">Invalid backup format: field \"%1$s\" must be an integer</string>
     <string name="backup_error_field_missing">Invalid backup format: missing field \"%1$s\"</string>
     <string name="backup_error_field_expected_boolean">Invalid backup format: field \"%1$s\" must be a boolean</string>
+    <string name="home_category_other">Other</string>
+    <string name="home_title_pending_analysis">Pending analysis</string>
 </resources>

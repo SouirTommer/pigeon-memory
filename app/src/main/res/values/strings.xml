@@ -535,4 +535,6 @@
     <string name="backup_error_field_expected_int">備份資料格式錯誤：欄位 %1$s 應為整數</string>
     <string name="backup_error_field_missing">備份資料格式錯誤：缺少欄位 %1$s</string>
     <string name="backup_error_field_expected_boolean">備份資料格式錯誤：欄位 %1$s 應為布林值</string>
+    <string name="home_category_other">其他</string>
+    <string name="home_title_pending_analysis">待分析</string>
 </resources>
