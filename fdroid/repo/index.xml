@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?><fdroid><repo icon="icon.png" name="Pigeon Memory" pubkey="308203353082021da0030201020214447a5ffe7683a4aa24e4758805e984d7f93d4c0b300d06092a864886f70d01010b050030293116301406035504030c0d506967656f6e204d656d6f7279310f300d060355040a0c06546f6d6d65723020170d3236313133303038343631385a180f32303534303431373038343631385a30293116301406035504030c0d506967656f6e204d656d6f7279310f300d060355040a0c06546f6d6d657230820122300d06092a864886f70d01010105000382010f003082010a0282010100b847b8963c3ad166402bc0537e5f4ce89238fcb4d610a64518b27b84652fd3c68230b30ae635962e8a136d789e5b68ac1498ced543b6e2a8b1a13e892f6f63702bc541dfcad5c0169948f6779de531cbae709e5da46e4a73670ceca7d1bf44fc60642392ab5bf7519d2ff3b96b1f5655a9d903e87f982235602c67f53ecec6f4989d690afc1ceb788b6b42606eaf2d60d97105cbd4fc25dc103d34c8521be5c78ea7c7580ddc3971e2d0ca63cb346b546df84cba74639f300484f7bcfadc48c52e3e9a2ad7e5de3d72a82b984c2ac04e61f3d9972f96cb00b7cda5824a7151fcb12ba47800ec13c1d56aaa44ea37d251c7b81de9bc76360b8c264a65dcd51fdf0203010001a3533051301d0603551d0e041604143d0e0e9d1a839b6e43958786a3ad87bfd92e9f17301f0603551d230418301680143d0e0e9d1a839b6e43958786a3ad87bfd92e9f17300f0603551d130101ff040530030101ff300d06092a864886f70d01010b0500038201010013fcff4a52bfb774ee7c0a14b8253784204e50466d28c9d1b45234f9dc778a1dadeafcb1a899504a91e34044fab21e54a72d4a650c6b8aba7c32588376e4289abd146f942472c4ba5dfb7d7e79c95c549a6f871f14b29873d6b2cf90b34db24e57f09d076705d7eab2dd861131dc4fadaf51f0b66eb8f4b9d18ece1faad4a4a1472c331461545a501b65d69181910ff33c5954aa9fa3695e451dbd72823608f2e3329b1695d747b763d9b499c44467b1013a3277df7a7fa92cf0ed768725ea32c9b3ab328baa364ae3dba5fad928620c1002197258266b771df0570ceb97a69a9c7f353ba942132302dc5e4a0a2cf0308d4fe6b25c0098fe53c14d0a8235acc6" timestamp="1798176307" url="https://souirtommer.github.io/pigeon-memory/fdroid/repo" version="20002"><description>Pigeon Memory FOSS builds</description></repo><application id="com.tommer.pigeonmemory"><id>com.tommer.pigeonmemory</id><added>2026-12-25</added><lastupdated>2026-12-25</lastupdated><name>鴿子記憶倉</name><summary>Turn screenshots into searchable memories with on-device or cloud AI.</summary><desc>Pigeon Memory turns screenshots into searchable memories so you do not have to scroll through your gallery to find them later.
+
+Features:
+- Watches for new screenshots automatically, or captures the screen on demand from a Quick Settings tile or quick-capture icon.
+- Extracts a title, short summary, tags, two-level categories, dates, places, phone numbers, and pickup codes.
+- Search across titles, summaries, tags, and categories, with favorites, archive, and multi-select.
+- Persistent notification for pickup codes until marked done.
+- Home screen widget showing recent memories and a capture button.
+- Keeps original screenshots in your gallery unless you turn on cleanup.
+
+Analysis engines:
+- On-device AI: Gemma 4 E2B via LiteRT-LM (downloaded on demand in Settings, runs fully offline).
+- Cloud AI (optional, off by default): bring your own API key for OpenCode Go, Gemini, OpenAI, or OpenRouter. Screenshots only leave the device if you enable cloud AI.
+
+Note on the FOSS build:
+This FOSS build excludes proprietary Google ML Kit OCR. Image analysis works directly through the on-device Gemma model or your chosen cloud provider without a separate OCR step.
+
+Languages:
+Supports English and Traditional Chinese.
+
+License:
+Free and open source software licensed under GPL-3.0.
+</desc><license>Unknown</license><categories>fdroid</categories><category>fdroid</category><web></web><source></source><tracker></tracker><marketversion></marketversion><marketvercode>2147483647</marketvercode><package><version>1.4.26</version><versioncode>10426</versioncode><apkname>app-foss-release.apk</apkname><hash type="sha256">b94d003e3d7a25c25419f6ebf6fe034c1b7bb4b0dc815ce520106b86f70df203</hash><size>26370674</size><sdkver>30</sdkver><targetSdkVersion>35</targetSdkVersion><added>2026-12-25</added><sig>841e64c1e836eb9208af7001ce230f7e</sig><permissions>ACCESS_NETWORK_STATE,FOREGROUND_SERVICE,FOREGROUND_SERVICE_DATA_SYNC,FOREGROUND_SERVICE_MEDIA_PROJECTION,INTERNET,PACKAGE_USAGE_STATS,POST_NOTIFICATIONS,POST_PROMOTED_NOTIFICATIONS,READ_EXTERNAL_STORAGE,READ_MEDIA_IMAGES,RECEIVE_BOOT_COMPLETED,REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,VIBRATE,WAKE_LOCK,com.tommer.pigeonmemory.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION</permissions><uses-permission maxSdkVersion="32" name="android.permission.READ_EXTERNAL_STORAGE"/><nativecode>arm64-v8a</nativecode></package></application></fdroid>
