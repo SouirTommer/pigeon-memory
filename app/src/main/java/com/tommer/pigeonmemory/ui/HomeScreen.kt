@@ -550,7 +550,14 @@ fun HomeScreen(
             ) { selecting ->
                 if (selecting) {
                     TopAppBar(
-                        title = { Text(stringResource(R.string.common_selected_count, selectedIds.size)) },
+                        title = {
+                            Text(
+                                stringResource(R.string.common_selected_count, selectedIds.size),
+                                maxLines = 1,
+                                softWrap = false,
+                                style = MaterialTheme.typography.titleLarge
+                            )
+                        },
                         navigationIcon = {
                             IconButton(onClick = { exitSelection() }) {
                                 Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.common_cancel_selection))
