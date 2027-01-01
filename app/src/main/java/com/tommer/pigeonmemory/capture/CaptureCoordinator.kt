@@ -26,6 +26,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -373,8 +375,9 @@ object CaptureCoordinator {
         var bmp: Bitmap? = null
         var bmpDecoded = false
         fun ensureBitmap(): Bitmap? {
-            if (!bmpDecoded) {
+            if (!bmpDecoded || bmp?.isRecycled == true) {
                 bmpDecoded = true
+                bmp = null
                 val path = item.screenshotPath
                 if (!path.isNullOrBlank()) {
                     bmp = com.tommer.pigeonmemory.util.decodeBitmapDownsampled(path, 2048)
@@ -385,6 +388,7 @@ object CaptureCoordinator {
         fun recycleBitmap() {
             val current = bmp
             bmp = null
+            bmpDecoded = false
             if (current != null && !current.isRecycled) {
                 current.recycle()
             }
@@ -486,16 +490,34 @@ object CaptureCoordinator {
                         localizedCtx.getString(R.string.notif_short_analyzing)
                     )
                     AnalysisLog.log(appContext, TAG, "使用本機模型分析 #$itemId")
-                    val localBmp = ensureBitmap()
-                    MediaPipeAnalyzer.analyze(
+                    val firstAttempt = MediaPipeAnalyzer.analyze(
                         appContext,
                         item.rawText,
                         ocrText,
                         item.sourceLabel,
                         categoryTree,
-                        localBmp,
+                        ensureBitmap(),
                         onBitmapEncoded = { recycleBitmap() }
                     )
+                    if (firstAttempt != null) {
+                        firstAttempt
+                    } else {
+                        currentCoroutineContext().ensureActive()
+                        if (MediaPipeAnalyzer.isReady(appContext)) {
+                            AnalysisLog.log(appContext, TAG, "本機模型無結果，重試一次 #$itemId")
+                            MediaPipeAnalyzer.analyze(
+                                appContext,
+                                item.rawText,
+                                ocrText,
+                                item.sourceLabel,
+                                categoryTree,
+                                ensureBitmap(),
+                                onBitmapEncoded = { recycleBitmap() }
+                            )
+                        } else {
+                            null
+                        }
+                    }
                 } else {
                     AnalysisLog.log(appContext, TAG, "本機模型未就緒，直接建立基本記錄 #$itemId")
                     null

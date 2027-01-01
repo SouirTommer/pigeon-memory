@@ -41,6 +41,9 @@ object LiveUpdateManager {
     /** 待分析提示專用 channel：高重要性，通知會以 heads-up 橫幅彈出，「分析／取消」掣即刻見到。 */
     private const val PENDING_CHANNEL_ID = "pending_alert"
 
+    /** 快速擷取前景通知專用 channel：低重要性、無 heads-up、無 Live Update 膠囊，避免「擷取中」通知被截入畫面。 */
+    private const val CAPTURE_CHANNEL_ID = "quick_capture"
+
     /** 取餐碼／取件碼專用：常駐到用戶撳「完成」為止，同分析流程分開唔會互相覆蓋。 */
     private const val NOTIF_ID_CODE = 3100
 
@@ -375,15 +378,31 @@ object LiveUpdateManager {
     /** 前景服務 startForeground 使用的通知 ID：固定為 3000。 */
     const val ANALYZING_NOTIFICATION_ID = NOTIF_ID
 
-    /** 前景服務用：建立「擷取中」通知供 QuickCaptureService 的 startForeground 使用（固定 id 3000）。 */
+    /** 前景服務用：建立靜音「擷取中」通知供 QuickCaptureService 的 startForeground 使用（固定 id 3000，低重要性無膠囊／heads-up）。 */
     fun buildCapturingNotification(context: Context): Notification {
         val localizedCtx = localizedContext(context)
-        return buildForegroundProgressNotification(
-            context = context,
-            itemId = 0L,
-            title = localizedCtx.getString(R.string.notif_capturing_title),
-            shortText = localizedCtx.getString(R.string.notif_short_capturing)
+        context.getSystemService(NotificationManager::class.java)?.let { nm ->
+            ensureChannel(
+                nm,
+                CAPTURE_CHANNEL_ID,
+                localizedCtx.getString(R.string.notif_channel_capture),
+                NotificationManager.IMPORTANCE_LOW
+            )
+        }
+        val openIntent = PendingIntent.getActivity(
+            context, 0,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        return Notification.Builder(context, CAPTURE_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification_dove)
+            .setContentTitle(localizedCtx.getString(R.string.notif_capturing_title))
+            .setSubText(localizedCtx.getString(R.string.app_name))
+            .setContentIntent(openIntent)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setOnlyAlertOnce(true)
+            .build()
     }
 
     /** 前景服務用：建立「AI 分析中」通知供 startForeground 使用（固定 id 3000）。 */

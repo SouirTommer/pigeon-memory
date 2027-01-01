@@ -424,6 +424,7 @@
     <!-- Notifications -->
     <string name="notif_channel_pending">待分析提示</string>
     <string name="notif_channel_progress">分析進度</string>
+    <string name="notif_channel_capture">快速擷取</string>
     <string name="notif_pending_title">已擷取畫面</string>
     <string name="notif_pending_text_with_source">%1$s · 點按「分析」加入記憶倉</string>
     <string name="notif_pending_text">點按「分析」加入記憶倉</string>

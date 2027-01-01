@@ -441,6 +441,7 @@
     <!-- Notifications -->
     <string name="notif_channel_pending">Pending analysis alerts</string>
     <string name="notif_channel_progress">Analysis progress</string>
+    <string name="notif_channel_capture">Quick capture</string>
     <string name="notif_pending_title">Screen captured</string>
     <string name="notif_pending_text_with_source">%1$s · Tap \"Analyze\" to save to vault</string>
     <string name="notif_pending_text">Tap \"Analyze\" to save to vault</string>
